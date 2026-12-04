@@ -1,0 +1,125 @@
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[];
+
+export interface Database {
+  public: {
+    Tables: {
+      profiles: {
+        Row: {
+          id: string;
+          username: string | null;
+          balance_ovk: number;
+          last_sync_at: string;
+          office_slots: number;
+          max_power_watts: number;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id: string;
+          username?: string | null;
+          balance_ovk?: number;
+          last_sync_at?: string;
+          office_slots?: number;
+          max_power_watts?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          username?: string | null;
+          balance_ovk?: number;
+          last_sync_at?: string;
+          office_slots?: number;
+          max_power_watts?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+      };
+      miners: {
+        Row: {
+          id: number;
+          name: string;
+          tier: number;
+          price_ovk: number;
+          ovk_per_minute: number;
+          power_watts: number;
+          image_url: string | null;
+          description: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id: number;
+          name: string;
+          tier: number;
+          price_ovk: number;
+          ovk_per_minute: number;
+          power_watts: number;
+          image_url?: string | null;
+          description?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: number;
+          name?: string;
+          tier?: number;
+          price_ovk?: number;
+          ovk_per_minute?: number;
+          power_watts?: number;
+          image_url?: string | null;
+          description?: string | null;
+          created_at?: string;
+        };
+      };
+      user_miners: {
+        Row: {
+          id: string;
+          user_id: string;
+          miner_id: number;
+          slot_index: number | null;
+          purchased_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          miner_id: number;
+          slot_index?: number | null;
+          purchased_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          miner_id?: number;
+          slot_index?: number | null;
+          purchased_at?: string;
+        };
+      };
+    };
+    Functions: {
+      calculate_offline_earnings: {
+        Args: { p_user_id: string };
+        Returns: number;
+      };
+      sync_player_state: {
+        Args: { p_user_id: string };
+        Returns: {
+          balance: number;
+          offline_earnings: number;
+          minutes_offline: number;
+        }[];
+      };
+    };
+  };
+}
+
+export type Tables<T extends keyof Database["public"]["Tables"]> =
+  Database["public"]["Tables"][T]["Row"];
+export type InsertTables<T extends keyof Database["public"]["Tables"]> =
+  Database["public"]["Tables"][T]["Insert"];
+export type UpdateTables<T extends keyof Database["public"]["Tables"]> =
+  Database["public"]["Tables"][T]["Update"];

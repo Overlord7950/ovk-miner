@@ -1,0 +1,189 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 15 23 42;
+    --foreground: 226 232 240;
+  }
+
+  html {
+    @apply scroll-smooth;
+  }
+
+  body {
+    @apply bg-dark-bg text-dark-text antialiased;
+    font-feature-settings: "rlig" 1, "calt" 1;
+  }
+}
+
+@layer utilities {
+  .scrollbar-hide {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .scrollbar-hide::-webkit-scrollbar {
+    display: none;
+  }
+
+  .glass {
+    @apply bg-dark-card/80 backdrop-blur-md border border-dark-border;
+  }
+
+  .glow-ovk {
+    box-shadow: 0 0 20px rgba(34, 197, 94, 0.3);
+  }
+
+  .text-gradient-ovk {
+    @apply bg-gradient-to-r from-ovk-400 to-ovk-600 bg-clip-text text-transparent;
+  }
+}
+
+@layer components {
+  .miner-working {
+    animation: miner-pulse 2s ease-in-out infinite;
+  }
+
+  @keyframes miner-pulse {
+    0%, 100% {
+      transform: scale(1);
+      filter: brightness(1);
+    }
+    50% {
+      transform: scale(1.02);
+      filter: brightness(1.1);
+    }
+  }
+
+  .balance-tick {
+    animation: balance-flash 0.3s ease-out;
+  }
+
+  @keyframes balance-flash {
+    0% {
+      color: rgb(34, 197, 94);
+      transform: scale(1.05);
+    }
+    100% {
+      color: inherit;
+      transform: scale(1);
+    }
+  }
+
+  .slot-hover {
+    @apply transition-all duration-200;
+  }
+
+  .slot-hover:hover {
+    @apply border-ovk-500/50 bg-ovk-500/5;
+  }
+
+  .card {
+    @apply bg-dark-card border border-dark-border rounded-xl p-4;
+  }
+
+  .btn {
+    @apply px-4 py-2 rounded-lg font-medium transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .btn-primary {
+    @apply btn bg-ovk-600 hover:bg-ovk-500 text-white;
+  }
+
+  .btn-secondary {
+    @apply btn bg-dark-card border border-dark-border hover:bg-dark-border text-dark-text;
+  }
+
+  .btn-ghost {
+    @apply btn hover:bg-dark-card/50;
+  }
+}
+
+@keyframes spin-slow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes spin-fast {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes spin-reverse {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+@keyframes glow {
+  0%, 100% { opacity: 0.5; }
+  50% { opacity: 1; }
+}
+
+@keyframes dash {
+  to { stroke-dashoffset: -20; }
+}
+
+@keyframes vibrate {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-1px); }
+  75% { transform: translateX(1px); }
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+
+.animate-spin-slow {
+  animation: spin-slow 4s linear infinite;
+}
+
+.animate-spin-fast {
+  animation: spin-fast 1s linear infinite;
+}
+
+.animate-spin-reverse {
+  animation: spin-reverse 6s linear infinite;
+}
+
+.animate-blink {
+  animation: blink 1s ease-in-out infinite;
+}
+
+.animate-glow {
+  animation: glow 2s ease-in-out infinite;
+}
+
+.animate-dash {
+  animation: dash 1s linear infinite;
+}
+
+.animate-vibrate {
+  animation: vibrate 0.1s linear infinite;
+}
+
+.animate-float {
+  animation: float 3s ease-in-out infinite;
+}
+
+.miner-active {
+  filter: drop-shadow(0 0 8px rgba(34, 197, 94, 0.4));
+}
+
+.miner-idle {
+  filter: grayscale(0.3) brightness(0.8);
+}
+
+.slot-empty {
+  @apply border-dashed border-dark-border/50 bg-dark-bg/30;
+}
+
+.slot-filled {
+  @apply border-solid border-ovk-500/30 bg-dark-card;
+}
