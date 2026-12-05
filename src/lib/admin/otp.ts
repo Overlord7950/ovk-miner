@@ -63,8 +63,16 @@ export async function createOTPCode(userId: string): Promise<{ code: string; can
   });
 
   if (error) {
-    console.error("OTP insert error:", error);
-    throw new Error("Failed to create OTP code. Run admin-migration.sql first.");
+    console.error("OTP insert error:", {
+      code: error.code,
+      message: error.message,
+      details: error.details,
+      hint: error.hint,
+    });
+    if (error.code === "42P01") {
+      throw new Error("Table admin_otp_codes not found. Run admin-migration.sql.");
+    }
+    throw new Error(`OTP error (${error.code || "unknown"}). Check server logs.`);
   }
 
   return { code, canResend: true };

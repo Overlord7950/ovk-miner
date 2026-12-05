@@ -60,14 +60,23 @@ export async function adminLogin(formData: FormData): Promise<AdminAuthResult> {
       .single();
 
     if (profileError) {
+      console.error("Admin profile query error:", {
+        code: profileError.code,
+        message: profileError.message,
+        details: profileError.details,
+        hint: profileError.hint,
+      });
       await supabase.auth.signOut();
       if (profileError.code === "PGRST116") {
         return { success: false, error: "Profile not found. Register first." };
       }
-      if (profileError.message?.includes("role")) {
-        return { success: false, error: "Run admin-migration.sql in Supabase." };
+      if (profileError.code === "42703" || profileError.message?.includes("role")) {
+        return { success: false, error: "Column 'role' missing. Run admin-migration.sql." };
       }
-      return { success: false, error: "Database error. Check service key permissions." };
+      if (profileError.code === "42501") {
+        return { success: false, error: "Permission denied. Check RLS or service key." };
+      }
+      return { success: false, error: `Database error (${profileError.code || "unknown"}). Check server logs.` };
     }
 
     if (!profile) {
