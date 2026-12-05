@@ -103,7 +103,21 @@ export async function adminLogin(formData: FormData): Promise<AdminAuthResult> {
       return { success: false, error: "User role is not admin. Set role='admin' in profiles table." };
     }
 
-    const { code, canResend } = await createOTPCode(data.user.id);
+    let otpCode: string;
+    let canResend: boolean;
+
+    try {
+      const otpResult = await createOTPCode(data.user.id);
+      otpCode = otpResult.code;
+      canResend = otpResult.canResend;
+    } catch (otpErr) {
+      console.error("OTP_INSERT_ERROR:", {
+        stage: "otp_insert",
+        userId: data.user.id,
+        error: otpErr instanceof Error ? otpErr.message : String(otpErr),
+      });
+      return { success: false, error: "OTP_INSERT: " + (otpErr instanceof Error ? otpErr.message : "Unknown error") };
+    }
 
     if (!canResend) {
       const cooldown = await getResendCooldown(data.user.id);
@@ -116,14 +130,27 @@ export async function adminLogin(formData: FormData): Promise<AdminAuthResult> {
       };
     }
 
+    console.error("EMAIL_CONFIG:", {
+      stage: "send_email",
+      hasResendKey: !!process.env.RESEND_API_KEY,
+      hasSmtpHost: !!process.env.SMTP_HOST,
+      emailFrom: process.env.EMAIL_FROM || "noreply@ovk-miner.com",
+    });
+
     const sent = await sendEmail({
       to: data.user.email!,
       subject: "OVK Miner Admin - Verification Code",
-      html: generateOTPEmailHTML(code),
+      html: generateOTPEmailHTML(otpCode),
     });
 
     if (!sent) {
-      return { success: false, error: "Failed to send email. Check RESEND_API_KEY or SMTP config." };
+      console.error("SEND_EMAIL_FAILED:", {
+        stage: "send_email",
+        to: data.user.email,
+        hasResendKey: !!process.env.RESEND_API_KEY,
+        hasSmtpHost: !!process.env.SMTP_HOST,
+      });
+      return { success: false, error: "SEND_EMAIL: No provider configured. Set RESEND_API_KEY or SMTP_HOST." };
     }
 
     return {
@@ -133,8 +160,11 @@ export async function adminLogin(formData: FormData): Promise<AdminAuthResult> {
       email: data.user.email!,
     };
   } catch (err) {
-    console.error("Admin login error:", err);
-    return { success: false, error: "Server error. Check logs." };
+    console.error("ADMIN_LOGIN_ERROR:", {
+      stage: "unknown",
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return { success: false, error: "SERVER_ERROR: " + (err instanceof Error ? err.message : "Check logs") };
   }
 }
 

@@ -25,8 +25,17 @@ async function sendViaResend(options: SendEmailOptions): Promise<boolean> {
       }),
     });
 
+    if (!response.ok) {
+      const text = await response.text().catch(() => "");
+      console.error("RESEND_ERROR:", {
+        status: response.status,
+        body: text.substring(0, 200),
+      });
+    }
+
     return response.ok;
-  } catch {
+  } catch (err) {
+    console.error("RESEND_EXCEPTION:", err instanceof Error ? err.message : String(err));
     return false;
   }
 }
