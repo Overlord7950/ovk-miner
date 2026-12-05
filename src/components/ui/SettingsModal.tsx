@@ -1,7 +1,8 @@
 "use client";
 
 import { useSettings } from "@/context/SettingsContext";
-import { X, Volume2, VolumeX, Sparkles, Eye, Grid3X3, Hash, Bell, RotateCcw } from "lucide-react";
+import { useMusic, MusicPreset } from "@/context/MusicContext";
+import { X, Volume2, VolumeX, Sparkles, Eye, Grid3X3, Hash, Bell, RotateCcw, Music, Music2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface ToggleProps {
@@ -33,10 +34,22 @@ function Toggle({ enabled, onChange, label, description, iconOn, iconOff }: Togg
   );
 }
 
+const PRESET_LABELS: Record<MusicPreset, string> = {
+  chiptune1: "Chiptune 1",
+  chiptune2: "Chiptune 2",
+  ambient: "Ambient",
+  arcade: "Arcade",
+  custom: "Custom",
+};
+
 export function SettingsModal() {
   const { settings, updateSetting, resetSettings, isSettingsOpen, closeSettings } = useSettings();
+  const { settings: musicSettings, globalConfig, updateMusicSetting, isPlaying, toggle } = useMusic();
 
   if (!isSettingsOpen) return null;
+
+  const activePreset = globalConfig?.preset || musicSettings.preset;
+  const hasCustomUrl = !!(globalConfig?.customUrl || musicSettings.customUrl);
 
   return (
     <div className="settings-overlay" onClick={closeSettings}>
@@ -49,6 +62,59 @@ export function SettingsModal() {
         </div>
 
         <div className="settings-content">
+          <div className="settings-section">
+            <h3 className="settings-section-title">Музыка</h3>
+            <Toggle
+              enabled={musicSettings.enabled}
+              onChange={(v) => updateMusicSetting("enabled", v)}
+              label="Фоновая музыка"
+              description={isPlaying ? `Играет: ${PRESET_LABELS[activePreset]}` : "8-bit мелодии"}
+              iconOn={<Music className="w-5 h-5 text-pink-400" />}
+              iconOff={<Music2 className="w-5 h-5 text-gray-500" />}
+            />
+
+            {musicSettings.enabled && (
+              <div className="settings-music-controls">
+                <div className="settings-volume-row">
+                  <span className="settings-volume-label">Громкость</span>
+                  <input
+                    type="range"
+                    min="0"
+                    max="1"
+                    step="0.05"
+                    value={musicSettings.volume}
+                    onChange={(e) => updateMusicSetting("volume", parseFloat(e.target.value))}
+                    className="settings-volume-slider"
+                  />
+                  <span className="settings-volume-value">{Math.round(musicSettings.volume * 100)}%</span>
+                </div>
+
+                {!globalConfig && (
+                  <div className="settings-preset-row">
+                    <span className="settings-preset-label">Трек</span>
+                    <select
+                      value={musicSettings.preset}
+                      onChange={(e) => updateMusicSetting("preset", e.target.value as MusicPreset)}
+                      className="settings-preset-select"
+                    >
+                      <option value="chiptune1">Chiptune 1</option>
+                      <option value="chiptune2">Chiptune 2</option>
+                      <option value="ambient">Ambient</option>
+                      <option value="arcade">Arcade</option>
+                      {hasCustomUrl && <option value="custom">Custom</option>}
+                    </select>
+                  </div>
+                )}
+
+                {globalConfig && (
+                  <div className="settings-info-row">
+                    <span className="text-xs text-gray-500">Трек установлен админом</span>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
           <div className="settings-section">
             <h3 className="settings-section-title">Визуал и звук</h3>
             <Toggle
