@@ -33,13 +33,7 @@ export function GeneratorSlot2D({
         onMouseLeave={() => setIsHovered(false)}
         className="gen-slot-2d-locked group"
       >
-        <Lock className={cn(
-          "w-4 h-4 md:w-5 md:h-5 transition-all",
-          "text-gray-600 group-hover:text-yellow-500/50"
-        )} />
-        <div className="text-[8px] md:text-[10px] text-gray-600 mt-1">
-          #{slotIndex}
-        </div>
+        <Lock className="w-3 h-3 md:w-4 md:h-4 text-gray-600" />
       </div>
     );
   }
@@ -55,16 +49,10 @@ export function GeneratorSlot2D({
           isSelected && "gen-slot-2d-selected"
         )}
       >
-        <div className="gen-slot-2d-number">#{slotIndex}</div>
         <Plus className={cn(
-          "w-5 h-5 md:w-6 md:h-6 transition-all",
+          "w-4 h-4 md:w-5 md:h-5 transition-all",
           isSelected ? "text-yellow-400 scale-110" : "text-gray-500 group-hover:text-yellow-400 group-hover:scale-110"
         )} />
-        {isSelected && (
-          <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 text-[8px] text-yellow-400 whitespace-nowrap">
-            Выберите
-          </div>
-        )}
       </button>
     );
   }
@@ -91,11 +79,9 @@ export function GeneratorSlot2D({
         "gen-slot-2d-filled group",
         tierGlow[generator.tier as keyof typeof tierGlow] || tierGlow[1],
         isHovered && "gen-slot-2d-hover",
-        isSelected && "ring-2 ring-yellow-400/50"
+        isSelected && "ring-1 ring-yellow-400/50"
       )}
     >
-      <div className="gen-slot-2d-number">#{slotIndex}</div>
-
       <div className={cn(
         "gen-slot-2d-tier",
         getTierColor(generator.tier)
@@ -119,11 +105,9 @@ export function GeneratorSlot2D({
       </div>
 
       <div className="gen-slot-2d-output">
-        <Zap className="w-3 h-3 text-yellow-400" />
-        <span>{formatPower(generator.power_output_watts)}</span>
+        <Zap className="w-2 h-2 md:w-3 md:h-3 text-yellow-400" />
+        <span className="text-[7px] md:text-[9px]">{formatPower(generator.power_output_watts)}</span>
       </div>
-
-      <div className="gen-slot-2d-name">{generator.name}</div>
     </button>
   );
 }

@@ -7,6 +7,8 @@ import { GeneratorSlot2D } from "./GeneratorSlot2D";
 import { RoomInventory } from "./RoomInventory";
 import { GeneratorShopModal } from "@/components/generators/GeneratorShopModal";
 import { cn } from "@/lib/utils";
+import { formatPower } from "@/lib/utils";
+import { Zap, AlertTriangle } from "lucide-react";
 
 export function Room2D() {
   const { profile, stats, generators, userGenerators, isLoading, error } = useGame();
@@ -16,7 +18,7 @@ export function Room2D() {
 
   if (isLoading) {
     return (
-      <div className="relative w-full aspect-[16/10] md:aspect-[16/8] bg-gradient-to-b from-room-wall to-room-wall-dark rounded-2xl overflow-hidden animate-pulse">
+      <div className="pixel-room-container animate-pulse">
         <div className="absolute inset-0 flex items-center justify-center">
           <div className="w-16 h-16 rounded-full bg-ovk-500/20 animate-pulse" />
         </div>
@@ -64,36 +66,124 @@ export function Room2D() {
     setSelectedGenSlot(null);
   };
 
-  const minerRows = Math.ceil(totalSlots / 6);
-  const minersPerRow = Math.min(totalSlots, 6);
+  const slotsPerRack = 3;
+  const racksPerRow = 3;
+  const slotsPerRow = slotsPerRack * racksPerRow;
+  const numRows = Math.ceil(totalSlots / slotsPerRow);
+
+  const powerPercent = stats.availablePowerWatts > 0
+    ? Math.min((stats.totalPowerWatts / stats.availablePowerWatts) * 100, 100)
+    : 0;
 
   return (
     <>
-      <div className="relative w-full overflow-hidden rounded-2xl border-4 border-room-frame shadow-2xl">
-        <div className="relative aspect-[16/10] md:aspect-[16/8] bg-gradient-to-b from-room-wall to-room-wall-dark overflow-hidden">
-          <div className="absolute inset-0 opacity-10">
-            <div className="absolute inset-0 bg-[repeating-linear-gradient(90deg,transparent,transparent_40px,rgba(255,255,255,0.03)_40px,rgba(255,255,255,0.03)_41px)]" />
-            <div className="absolute inset-0 bg-[repeating-linear-gradient(0deg,transparent,transparent_40px,rgba(255,255,255,0.03)_40px,rgba(255,255,255,0.03)_41px)]" />
+      <div className="pixel-room-container">
+        <div className="pixel-room">
+          <div className="pixel-wall">
+            <div className="pixel-wall-texture" />
+
+            <div className="pixel-window pixel-window-1">
+              <div className="pixel-window-glass" />
+              <div className="pixel-window-blinds">
+                {[...Array(6)].map((_, i) => (
+                  <div key={i} className="pixel-blind-slat" />
+                ))}
+              </div>
+              <div className="pixel-window-frame-h pixel-window-frame-top" />
+              <div className="pixel-window-frame-h pixel-window-frame-bottom" />
+              <div className="pixel-window-frame-v pixel-window-frame-left" />
+              <div className="pixel-window-frame-v pixel-window-frame-right" />
+            </div>
+
+            <div className="pixel-window pixel-window-2">
+              <div className="pixel-window-glass" />
+              <div className="pixel-window-blinds">
+                {[...Array(6)].map((_, i) => (
+                  <div key={i} className="pixel-blind-slat" />
+                ))}
+              </div>
+              <div className="pixel-window-frame-h pixel-window-frame-top" />
+              <div className="pixel-window-frame-h pixel-window-frame-bottom" />
+              <div className="pixel-window-frame-v pixel-window-frame-left" />
+              <div className="pixel-window-frame-v pixel-window-frame-right" />
+            </div>
+
+            <div className="pixel-poster">
+              <div className="pixel-poster-content">
+                <span className="pixel-poster-text">OVK</span>
+                <span className="pixel-poster-subtext">MINE</span>
+              </div>
+            </div>
+
+            <div className="pixel-clock">
+              <div className="pixel-clock-face">
+                <div className="pixel-clock-hand pixel-clock-hand-h" />
+                <div className="pixel-clock-hand pixel-clock-hand-m animate-spin-slow" />
+              </div>
+            </div>
+
+            <div className="pixel-shelf-decor">
+              <div className="pixel-shelf-board" />
+              <div className="pixel-trophy" />
+              <div className="pixel-book pixel-book-1" />
+              <div className="pixel-book pixel-book-2" />
+            </div>
           </div>
 
-          <div className="absolute top-2 left-4 right-4 flex items-center gap-2 z-20">
-            <div className="room-window">
-              <div className="absolute inset-1 bg-gradient-to-b from-sky-900/40 to-sky-800/20 rounded" />
-              <div className="absolute top-2 left-2 w-4 h-4 rounded-full bg-yellow-200/30 blur-sm" />
+          <div className="pixel-floor">
+            <div className="pixel-floor-tiles" />
+          </div>
+
+          <div className="pixel-desk-area">
+            <div className="pixel-desk">
+              <div className="pixel-desk-top" />
+              <div className="pixel-desk-front" />
+              <div className="pixel-desk-leg pixel-desk-leg-l" />
+              <div className="pixel-desk-leg pixel-desk-leg-r" />
             </div>
-            <div className="flex-1" />
-            <div className="room-ac-unit">
-              <div className="room-ac-vent" />
-              <div className="room-ac-vent" />
-              <div className="room-ac-vent" />
+
+            <div className="pixel-monitor">
+              <div className="pixel-monitor-screen">
+                <div className="pixel-monitor-glow animate-pulse" />
+              </div>
+              <div className="pixel-monitor-stand" />
+            </div>
+
+            <div className="pixel-chair">
+              <div className="pixel-chair-back" />
+              <div className="pixel-chair-seat" />
+              <div className="pixel-chair-base" />
+            </div>
+
+            <div className="pixel-character">
+              <div className="pixel-char-head" />
+              <div className="pixel-char-body" />
+              <div className="pixel-char-arm pixel-char-arm-l" />
+              <div className="pixel-char-arm pixel-char-arm-r animate-typing" />
+            </div>
+
+            <div className="pixel-plant">
+              <div className="pixel-plant-pot" />
+              <div className="pixel-plant-leaf pixel-plant-leaf-1" />
+              <div className="pixel-plant-leaf pixel-plant-leaf-2" />
+              <div className="pixel-plant-leaf pixel-plant-leaf-3" />
             </div>
           </div>
 
-          <div className="absolute top-[15%] left-4 right-4 z-10">
-            <div className="room-shelf-label">Генераторы</div>
-            <div className="room-shelf">
-              <div className="room-shelf-top" />
-              <div className="flex items-end justify-center gap-2 md:gap-4 px-2 py-2">
+          <div className="pixel-generators-section">
+            <div className="pixel-section-label">
+              <Zap className="w-3 h-3 md:w-4 md:h-4" />
+              <span>Генераторы</span>
+              <span className={cn(
+                "text-[10px] md:text-xs font-mono",
+                stats.isPowerDeficit ? "text-red-400" : "text-yellow-400"
+              )}>
+                {formatPower(stats.totalPowerWatts)}/{formatPower(stats.availablePowerWatts)}
+              </span>
+            </div>
+            <div className="pixel-generators-rack">
+              <div className="pixel-rack-top-bar" />
+              <div className="pixel-generators-grid">
                 {[1, 2, 3, 4].map((slotIndex) => {
                   const isUnlocked = slotIndex <= unlockedGenSlots;
                   const userGen = generatorMap.get(slotIndex);
@@ -109,66 +199,107 @@ export function Room2D() {
                   );
                 })}
               </div>
-            </div>
-          </div>
-
-          <div className="absolute bottom-0 left-0 right-0 h-[45%] bg-gradient-to-t from-room-floor via-room-floor to-room-floor-light">
-            <div className="absolute inset-0 opacity-20">
-              <div className="absolute inset-0 bg-[repeating-linear-gradient(90deg,transparent,transparent_60px,rgba(0,0,0,0.1)_60px,rgba(0,0,0,0.1)_61px)]" />
-            </div>
-            <div className="absolute top-0 left-0 right-0 h-2 bg-gradient-to-b from-black/20 to-transparent" />
-          </div>
-
-          <div className="absolute bottom-[10%] left-4 right-4 z-10">
-            <div className="room-shelf-label">Серверная стойка</div>
-            <div className="room-rack">
-              <div className="room-rack-frame">
-                <div className="room-rack-top" />
-                <div className={cn(
-                  "grid gap-1.5 md:gap-2 p-2 md:p-3",
-                  minersPerRow <= 3 ? "grid-cols-3" : minersPerRow <= 4 ? "grid-cols-4" : minersPerRow <= 5 ? "grid-cols-5" : "grid-cols-6"
-                )}>
-                  {Array.from({ length: totalSlots }, (_, i) => i).map((slotIndex) => (
-                    <MinerSlot2D
-                      key={slotIndex}
-                      slotIndex={slotIndex}
-                      userMiner={slotMiners.get(slotIndex)}
-                      isSelected={selectedMinerSlot === slotIndex}
-                      onPlaceClick={handleMinerSlotClick}
-                    />
-                  ))}
-                </div>
-                <div className="room-rack-bottom">
-                  <div className="room-rack-led room-rack-led-green" />
-                  <div className="room-rack-led room-rack-led-red" />
-                  <div className="room-rack-led room-rack-led-yellow" />
-                </div>
+              <div className="pixel-power-bar">
+                <div
+                  className={cn(
+                    "pixel-power-fill",
+                    stats.isPowerDeficit ? "bg-red-500" : powerPercent > 80 ? "bg-yellow-500" : "bg-green-500"
+                  )}
+                  style={{ width: `${powerPercent}%` }}
+                />
               </div>
             </div>
           </div>
 
-          <div className="absolute bottom-2 right-4 w-8 h-12 md:w-10 md:h-16 bg-gradient-to-t from-gray-700 to-gray-600 rounded-t-lg shadow-lg">
-            <div className="absolute top-2 left-1/2 -translate-x-1/2 w-4 h-4 md:w-5 md:h-5 rounded-sm bg-gray-800" />
-            <div className={cn(
-              "absolute top-1 left-1/2 -translate-x-1/2 w-2 h-2 rounded-full",
-              stats.usedSlots > 0 ? "bg-green-400 animate-pulse shadow-lg shadow-green-400/50" : "bg-gray-500"
-            )} />
-          </div>
+          <div className="pixel-miners-section">
+            <div className="pixel-section-label">
+              <div className={cn(
+                "w-2 h-2 rounded-full",
+                stats.usedSlots > 0 ? "bg-green-400 animate-pulse" : "bg-gray-500"
+              )} />
+              <span>Майнинг Ферма</span>
+              <span className="text-[10px] md:text-xs text-dark-muted">
+                {stats.usedSlots}/{totalSlots}
+              </span>
+            </div>
 
-          <div className="absolute top-4 right-4 flex gap-2 z-20">
-            {stats.isPowerDeficit && (
-              <div className="room-warning-light animate-blink" />
-            )}
+            <div className="pixel-racks-container">
+              {Array.from({ length: numRows }, (_, rowIndex) => {
+                const rowStart = rowIndex * slotsPerRow;
+                const rowSlots = Math.min(slotsPerRow, totalSlots - rowStart);
+                const numRacks = Math.ceil(rowSlots / slotsPerRack);
+
+                return (
+                  <div key={rowIndex} className="pixel-rack-row">
+                    {Array.from({ length: numRacks }, (_, rackIndex) => {
+                      const rackStart = rowStart + rackIndex * slotsPerRack;
+                      const rackSlots = Math.min(slotsPerRack, totalSlots - rackStart);
+
+                      return (
+                        <div key={rackIndex} className="pixel-miner-rack">
+                          <div className="pixel-rack-frame">
+                            <div className="pixel-rack-header">
+                              <div className="pixel-rack-led-row">
+                                <div className={cn(
+                                  "pixel-mini-led",
+                                  slotMiners.has(rackStart) || slotMiners.has(rackStart + 1) || slotMiners.has(rackStart + 2)
+                                    ? "bg-green-400 animate-blink"
+                                    : "bg-gray-600"
+                                )} />
+                                <div className={cn(
+                                  "pixel-mini-led",
+                                  stats.isPowerDeficit ? "bg-red-400 animate-blink" : "bg-gray-600"
+                                )} />
+                              </div>
+                              <span className="pixel-rack-num">R{rowIndex * racksPerRow + rackIndex + 1}</span>
+                            </div>
+
+                            <div className="pixel-rack-slots">
+                              {Array.from({ length: rackSlots }, (_, slotInRack) => {
+                                const slotIndex = rackStart + slotInRack;
+                                return (
+                                  <MinerSlot2D
+                                    key={slotIndex}
+                                    slotIndex={slotIndex}
+                                    userMiner={slotMiners.get(slotIndex)}
+                                    isSelected={selectedMinerSlot === slotIndex}
+                                    onPlaceClick={handleMinerSlotClick}
+                                  />
+                                );
+                              })}
+                            </div>
+
+                            <div className="pixel-rack-base">
+                              <div className="pixel-rack-vent" />
+                              <div className="pixel-rack-vent" />
+                              <div className="pixel-rack-vent" />
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
           {stats.isPowerDeficit && (
-            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-30 pointer-events-none">
-              <div className="room-power-warning">
-                <span className="text-xs md:text-sm font-bold">⚡ НЕДОСТАТОК МОЩНОСТИ</span>
-                <span className="text-[10px] md:text-xs opacity-80">Добыча снижена на 50%</span>
+            <div className="pixel-warning-overlay">
+              <div className="pixel-warning-box">
+                <AlertTriangle className="w-4 h-4 md:w-5 md:h-5 text-red-400" />
+                <div className="pixel-warning-text">
+                  <span className="font-bold">НЕДОСТАТОК МОЩНОСТИ</span>
+                  <span className="text-[10px] md:text-xs opacity-80">Добыча снижена на 50%</span>
+                </div>
               </div>
             </div>
           )}
+
+          <div className="pixel-ambient-lights">
+            <div className="pixel-ambient-light pixel-ambient-1" />
+            <div className="pixel-ambient-light pixel-ambient-2" />
+          </div>
         </div>
       </div>
 
