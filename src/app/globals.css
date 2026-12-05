@@ -187,3 +187,279 @@
 .slot-filled {
   @apply border-solid border-ovk-500/30 bg-dark-card;
 }
+
+.room-window {
+  @apply w-16 h-12 md:w-24 md:h-16 rounded-lg bg-gradient-to-b from-sky-900/60 to-sky-800/40 border-2 border-gray-600 relative overflow-hidden;
+}
+
+.room-ac-unit {
+  @apply w-16 h-6 md:w-20 md:h-8 rounded bg-gray-300 flex items-center justify-center gap-1 shadow-md;
+}
+
+.room-ac-vent {
+  @apply w-8 md:w-10 h-1 bg-gray-400 rounded-full;
+}
+
+.room-shelf-label {
+  @apply text-[10px] md:text-xs font-bold text-gray-400/60 uppercase tracking-wider mb-1 pl-2;
+}
+
+.room-shelf {
+  @apply relative bg-gradient-to-b from-room-shelf to-room-shelf-dark rounded-lg border-2 border-gray-600 shadow-xl;
+}
+
+.room-shelf-top {
+  @apply absolute -top-1 left-2 right-2 h-2 bg-gradient-to-r from-gray-500 via-gray-400 to-gray-500 rounded-t-lg;
+}
+
+.room-rack {
+  @apply relative;
+}
+
+.room-rack-frame {
+  @apply bg-gradient-to-b from-room-rack to-room-rack-dark rounded-lg border-2 border-gray-700 shadow-2xl overflow-hidden;
+}
+
+.room-rack-top {
+  @apply h-2 bg-gradient-to-r from-gray-600 via-gray-500 to-gray-600;
+}
+
+.room-rack-bottom {
+  @apply h-4 bg-gray-800 flex items-center justify-center gap-2 border-t border-gray-700;
+}
+
+.room-rack-led {
+  @apply w-2 h-2 rounded-full;
+}
+
+.room-rack-led-green {
+  @apply bg-green-400 shadow-lg shadow-green-400/50 animate-pulse;
+}
+
+.room-rack-led-red {
+  @apply bg-red-400 shadow-lg shadow-red-400/50 animate-blink;
+}
+
+.room-rack-led-yellow {
+  @apply bg-yellow-400 shadow-lg shadow-yellow-400/50;
+}
+
+.room-warning-light {
+  @apply w-4 h-4 rounded-full bg-red-500 shadow-lg shadow-red-500/70;
+}
+
+.room-power-warning {
+  @apply px-4 py-2 bg-red-900/90 border-2 border-red-500 rounded-lg flex flex-col items-center text-red-200 animate-pulse;
+}
+
+.slot-2d-empty {
+  @apply relative aspect-square rounded-lg border-2 border-dashed border-gray-600/50 bg-gray-800/30
+         flex flex-col items-center justify-center
+         transition-all duration-200 cursor-pointer
+         hover:border-ovk-500/50 hover:bg-ovk-500/10;
+}
+
+.slot-2d-selected {
+  @apply border-ovk-500 bg-ovk-500/20 ring-2 ring-ovk-500/40;
+}
+
+.slot-2d-filled {
+  @apply relative aspect-square rounded-lg border border-gray-600 bg-gradient-to-b from-gray-700 to-gray-800
+         flex flex-col items-center justify-between p-1
+         transition-all duration-200 shadow-lg overflow-hidden;
+}
+
+.slot-2d-hover {
+  @apply scale-[1.03] z-10;
+}
+
+.slot-2d-number {
+  @apply absolute -top-1 -left-1 text-[8px] font-mono px-1 rounded bg-gray-900/80 text-gray-400 z-10;
+}
+
+.slot-2d-tier {
+  @apply absolute top-0.5 right-0.5 text-[8px] font-bold px-1 rounded bg-gray-900/80 z-10;
+}
+
+.slot-2d-remove {
+  @apply absolute top-0.5 left-0.5 p-0.5 rounded bg-red-500/80 text-white
+         transition-all duration-200 z-20 hover:bg-red-500;
+}
+
+.slot-2d-led {
+  @apply absolute top-1 left-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full bg-green-400 shadow-lg shadow-green-400/60;
+}
+
+.slot-2d-miner-visual {
+  @apply flex-1 flex items-center justify-center transition-transform duration-200;
+}
+
+.slot-2d-stats {
+  @apply flex items-center justify-between w-full text-[7px] md:text-[8px] font-mono px-0.5;
+}
+
+.slot-2d-stat-rate {
+  @apply text-ovk-400;
+}
+
+.slot-2d-stat-power {
+  @apply text-yellow-400;
+}
+
+.slot-2d-name {
+  @apply text-[7px] md:text-[8px] font-medium text-center truncate w-full px-0.5 text-gray-300;
+}
+
+.gen-slot-2d-locked {
+  @apply w-14 h-16 md:w-20 md:h-24 rounded-lg border-2 border-dashed border-gray-700/50 bg-gray-800/20
+         flex flex-col items-center justify-center
+         transition-all duration-200 opacity-50;
+}
+
+.gen-slot-2d-empty {
+  @apply relative w-14 h-16 md:w-20 md:h-24 rounded-lg border-2 border-dashed border-gray-600/50 bg-gray-800/30
+         flex flex-col items-center justify-center
+         transition-all duration-200 cursor-pointer
+         hover:border-yellow-500/50 hover:bg-yellow-500/10;
+}
+
+.gen-slot-2d-selected {
+  @apply border-yellow-500 bg-yellow-500/20 ring-2 ring-yellow-500/40;
+}
+
+.gen-slot-2d-filled {
+  @apply relative w-14 h-16 md:w-20 md:h-24 rounded-lg border border-gray-600 bg-gradient-to-b from-gray-700 to-gray-800
+         flex flex-col items-center justify-between p-1
+         transition-all duration-200 shadow-lg overflow-hidden cursor-pointer;
+}
+
+.gen-slot-2d-hover {
+  @apply scale-105 z-10;
+}
+
+.gen-slot-2d-number {
+  @apply absolute -top-1 -left-1 text-[8px] font-mono px-1 rounded bg-gray-900/80 text-gray-400 z-10;
+}
+
+.gen-slot-2d-tier {
+  @apply absolute top-0.5 right-0.5 text-[8px] font-bold px-1 rounded bg-gray-900/80 z-10;
+}
+
+.gen-slot-2d-active-led {
+  @apply absolute top-1 left-1/2 -translate-x-1/2 w-2 h-2 rounded-full bg-yellow-400 shadow-lg shadow-yellow-400/60;
+}
+
+.gen-slot-2d-visual {
+  @apply flex-1 flex items-center justify-center transition-transform duration-200;
+}
+
+.gen-slot-2d-output {
+  @apply flex items-center gap-0.5 text-[8px] md:text-[9px] font-mono text-yellow-400;
+}
+
+.gen-slot-2d-name {
+  @apply text-[7px] md:text-[8px] font-medium text-center truncate w-full text-gray-300;
+}
+
+.inventory-item-2d {
+  @apply relative rounded-xl border border-dark-border bg-dark-card/80 p-2
+         flex flex-col items-center gap-1
+         transition-all duration-200;
+}
+
+.inventory-item-2d-active {
+  @apply cursor-pointer hover:border-ovk-500/50 hover:bg-ovk-500/10 hover:scale-[1.02];
+}
+
+.inventory-item-2d-placing {
+  @apply opacity-50 pointer-events-none;
+}
+
+.inventory-item-tier {
+  @apply absolute top-1 right-1 text-[9px] font-bold px-1.5 py-0.5 rounded bg-dark-bg/80;
+}
+
+.inventory-item-visual {
+  @apply w-12 h-12 flex items-center justify-center;
+}
+
+.inventory-item-name {
+  @apply text-[10px] font-medium text-center truncate w-full;
+}
+
+.inventory-item-stats {
+  @apply flex items-center gap-2 text-[9px] font-mono;
+}
+
+.inventory-item-action {
+  @apply absolute inset-0 rounded-xl bg-ovk-500/90 flex flex-col items-center justify-center gap-1
+         text-white text-xs font-medium transition-opacity duration-200;
+}
+
+.shop-card-2d {
+  @apply relative rounded-2xl border-2 border-dark-border bg-gradient-to-b from-dark-card to-dark-bg
+         overflow-hidden transition-all duration-300
+         hover:border-ovk-500/50 hover:shadow-xl hover:shadow-ovk-500/10;
+}
+
+.shop-card-2d-header {
+  @apply relative h-32 md:h-36 bg-gradient-to-br from-gray-800/50 to-gray-900/50
+         flex items-center justify-center overflow-hidden;
+}
+
+.shop-card-2d-tier-badge {
+  @apply absolute top-3 left-3 px-2 py-1 rounded-lg text-xs font-bold
+         bg-dark-bg/80 backdrop-blur-sm border border-white/10;
+}
+
+.shop-card-2d-body {
+  @apply p-4 space-y-3;
+}
+
+.shop-card-2d-name {
+  @apply text-base font-bold truncate;
+}
+
+.shop-card-2d-stats {
+  @apply grid grid-cols-2 gap-2;
+}
+
+.shop-card-2d-stat {
+  @apply flex items-center gap-2 px-3 py-2 rounded-lg bg-dark-bg/50;
+}
+
+.shop-card-2d-price {
+  @apply flex items-center justify-between pt-3 border-t border-dark-border;
+}
+
+.stats-panel-2d {
+  @apply rounded-2xl border-2 border-dark-border bg-gradient-to-b from-dark-card to-dark-bg overflow-hidden;
+}
+
+.stats-panel-2d-balance {
+  @apply relative p-4 md:p-6 bg-gradient-to-br from-ovk-600/20 via-ovk-500/10 to-transparent border-b border-dark-border;
+}
+
+.stats-panel-2d-section {
+  @apply p-3 md:p-4 space-y-3;
+}
+
+.stats-panel-2d-card {
+  @apply rounded-xl p-3 md:p-4 border;
+}
+
+.modal-2d {
+  @apply fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm;
+}
+
+.modal-2d-content {
+  @apply w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border-2 border-dark-border bg-dark-card shadow-2xl;
+}
+
+.modal-2d-header {
+  @apply p-4 border-b border-dark-border flex items-center justify-between;
+}
+
+.modal-2d-body {
+  @apply p-4;
+}

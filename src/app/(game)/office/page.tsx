@@ -3,9 +3,8 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useGame } from "@/context/GameContext";
-import { StatsPanel } from "@/components/office/StatsPanel";
-import { OfficeGrid } from "@/components/office/OfficeGrid";
-import { GeneratorPanel } from "@/components/generators/GeneratorPanel";
+import { StatsPanel2D } from "@/components/office/StatsPanel2D";
+import { Room2D } from "@/components/room/Room2D";
 import { Card, CardContent } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Loader2, AlertTriangle, RefreshCw, Cpu, Wifi } from "lucide-react";
@@ -87,37 +86,34 @@ export default function OfficePage() {
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-dark-bg via-dark-bg to-dark-card/50">
-      <div className="container mx-auto px-4 py-6">
-        <div className="mb-6">
-          <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-ovk-500 to-ovk-600 flex items-center justify-center shadow-lg shadow-ovk-500/20">
-              <Cpu className="w-6 h-6 text-white" />
+      <div className="container mx-auto px-2 md:px-4 py-4 md:py-6">
+        <div className="grid lg:grid-cols-[1fr_320px] gap-4 md:gap-6">
+          <main className="order-1 space-y-4">
+            <div className="flex items-center gap-3 mb-2">
+              <div className="w-10 h-10 md:w-12 md:h-12 rounded-xl bg-gradient-to-br from-ovk-500 to-ovk-600 flex items-center justify-center shadow-lg shadow-ovk-500/20">
+                <Cpu className="w-5 h-5 md:w-6 md:h-6 text-white" />
+              </div>
+              <div>
+                <h1 className="text-xl md:text-2xl font-bold">Майнинг-офис</h1>
+                <p className="text-dark-muted text-xs md:text-sm">
+                  {stats ? (
+                    <span className="flex items-center gap-2">
+                      <span className="w-2 h-2 rounded-full bg-ovk-500 animate-pulse" />
+                      {stats.usedSlots} из {profile?.office_slots || 0} майнеров работают
+                    </span>
+                  ) : (
+                    "Управляйте своими майнерами"
+                  )}
+                </p>
+              </div>
             </div>
-            <div>
-              <h1 className="text-2xl font-bold">Майнинг-офис</h1>
-              <p className="text-dark-muted text-sm">
-                {stats ? (
-                  <span className="flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-ovk-500 animate-pulse" />
-                    {stats.usedSlots} из {profile?.office_slots || 0} майнеров работают
-                  </span>
-                ) : (
-                  "Управляйте своими майнерами"
-                )}
-              </p>
-            </div>
-          </div>
-        </div>
 
-        <div className="grid lg:grid-cols-[340px_1fr] gap-6">
-          <aside className="order-2 lg:order-1 space-y-6">
-            <StatsPanel />
-          </aside>
-
-          <main className="order-1 lg:order-2 space-y-6">
-            <GeneratorPanel />
-            <OfficeGrid />
+            <Room2D />
           </main>
+
+          <aside className="order-2 lg:order-2">
+            <StatsPanel2D />
+          </aside>
         </div>
       </div>
     </div>

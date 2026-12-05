@@ -29,6 +29,18 @@ const config: Config = {
           text: "#e2e8f0",
           muted: "#94a3b8",
         },
+        room: {
+          wall: "#1e3a5f",
+          "wall-dark": "#0f2744",
+          floor: "#2d1f1a",
+          "floor-light": "#3d2f2a",
+          frame: "#0a1929",
+          shelf: "#3d4f5f",
+          "shelf-dark": "#2a3a4a",
+          rack: "#1a2530",
+          "rack-dark": "#0f1a25",
+          metal: "#4a5568",
+        },
       },
       animation: {
         "pulse-slow": "pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite",
