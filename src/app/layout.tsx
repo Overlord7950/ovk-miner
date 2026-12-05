@@ -1,9 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
-import { GameProvider } from "@/context/GameContext";
-import { Header } from "@/components/layout/Header";
-import { MobileNav } from "@/components/layout/MobileNav";
 
 const inter = Inter({ subsets: ["latin", "cyrillic"] });
 
@@ -37,13 +34,7 @@ export default function RootLayout({
         <link rel="apple-touch-icon" href="/icons/icon-192.png" />
       </head>
       <body className={inter.className}>
-        <GameProvider>
-          <div className="min-h-screen flex flex-col">
-            <Header />
-            <main className="flex-1 pb-20 md:pb-0">{children}</main>
-            <MobileNav />
-          </div>
-        </GameProvider>
+        {children}
       </body>
     </html>
   );
