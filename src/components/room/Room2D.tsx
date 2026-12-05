@@ -15,12 +15,12 @@ import { GeneratorVisual } from "@/components/generators/GeneratorVisual";
 export function Room2D() {
   const { profile, stats, generators, userGenerators, isLoading, error } = useGame();
   const [selectedMinerSlot, setSelectedMinerSlot] = useState<number | null>(null);
-  const roomRef = useRef<HTMLDivElement>(null);
+  const roomRef = useRef<HTMLDivElement | null>(null);
 
   const obstacles = useMemo(() => [
-    { x: 0, y: 45, width: 30, height: 55 },
-    { x: 70, y: 55, width: 30, height: 45 },
-    { x: 30, y: 50, width: 45, height: 25 },
+    { x: 0, y: 50, width: 28, height: 50 },
+    { x: 72, y: 50, width: 28, height: 50 },
+    { x: 28, y: 50, width: 44, height: 20 },
   ], []);
 
   const { position, direction, isWalking, walkFrame, handleClick } = useCharacterMovement(
