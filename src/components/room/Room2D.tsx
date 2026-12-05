@@ -9,8 +9,11 @@ import { PixelCharacter } from "./PixelCharacter";
 import { useCharacterMovement } from "@/hooks/useCharacterMovement";
 import { cn } from "@/lib/utils";
 import { formatPower } from "@/lib/utils";
-import { AlertTriangle, Zap, ShoppingBag } from "lucide-react";
+import { AlertTriangle, ShoppingBag } from "lucide-react";
 import { GeneratorVisual } from "@/components/generators/GeneratorVisual";
+
+const MAX_SLOTS = 24;
+const SLOTS_PER_SHELF = 4;
 
 export function Room2D() {
   const { profile, stats, generators, userGenerators, isLoading, error } = useGame();
@@ -18,9 +21,9 @@ export function Room2D() {
   const roomRef = useRef<HTMLDivElement | null>(null);
 
   const obstacles = useMemo(() => [
-    { x: 0, y: 50, width: 28, height: 50 },
-    { x: 72, y: 50, width: 28, height: 50 },
-    { x: 28, y: 50, width: 44, height: 20 },
+    { x: 0, y: 50, width: 25, height: 50 },
+    { x: 75, y: 50, width: 25, height: 50 },
+    { x: 25, y: 50, width: 50, height: 20 },
   ], []);
 
   const { position, direction, isWalking, walkFrame, handleClick } = useCharacterMovement(
@@ -42,7 +45,7 @@ export function Room2D() {
     return null;
   }
 
-  const totalSlots = profile.office_slots;
+  const unlockedSlots = profile.office_slots;
   const slotMiners = new Map(
     stats.placedMiners
       .filter((um) => um.slot_index !== null)
@@ -72,10 +75,18 @@ export function Room2D() {
     ? Math.min((stats.totalPowerWatts / stats.availablePowerWatts) * 100, 100)
     : 0;
 
-  const shelvesPerRow = 4;
-  const slotsPerShelf = 2;
-  const slotsPerRow = shelvesPerRow * slotsPerShelf;
-  const numRows = Math.ceil(totalSlots / slotsPerRow);
+  const numShelves = Math.ceil(MAX_SLOTS / SLOTS_PER_SHELF);
+
+  const shelves = Array.from({ length: numShelves }, (_, shelfIndex) => {
+    const startSlot = shelfIndex * SLOTS_PER_SHELF;
+    const slots = Array.from({ length: SLOTS_PER_SHELF }, (_, i) => {
+      const slotIndex = startSlot + i;
+      const isUnlocked = slotIndex < unlockedSlots;
+      const userMiner = slotMiners.get(slotIndex);
+      return { slotIndex, isUnlocked, userMiner };
+    });
+    return { shelfIndex, slots };
+  });
 
   return (
     <>
@@ -124,13 +135,6 @@ export function Room2D() {
             <div className="pxl-ac">
               <div className="pxl-ac-vents" />
               <div className="pxl-ac-led" />
-            </div>
-
-            <div className="pxl-shelf-deco">
-              <div className="pxl-shelf-wood" />
-              <div className="pxl-trophy" />
-              <div className="pxl-book pxl-book-1" />
-              <div className="pxl-book pxl-book-2" />
             </div>
           </div>
 
@@ -224,71 +228,77 @@ export function Room2D() {
             </div>
           </div>
 
-          <div className="pxl-mining-farm">
-            <div className="pxl-farm-header">
-              <div className={cn(
-                "pxl-farm-led",
-                stats.usedSlots > 0 ? "bg-green-400" : "bg-gray-500"
-              )} />
-              <span className="pxl-farm-title">MINING FARM</span>
-              <span className="pxl-farm-count">{stats.usedSlots}/{totalSlots}</span>
-            </div>
+          <div className="pxl-rack-area">
+            <div className="pxl-rack-frame">
+              <div className="pxl-rack-header">
+                <div className={cn(
+                  "pxl-rack-led",
+                  stats.usedSlots > 0 ? "pxl-led-on" : "pxl-led-off"
+                )} />
+                <span className="pxl-rack-title">MINING RACK</span>
+                <span className="pxl-rack-count">{stats.usedSlots}/{unlockedSlots}</span>
+              </div>
 
-            <div className="pxl-shelves">
-              {Array.from({ length: numRows }, (_, rowIndex) => {
-                const rowStart = rowIndex * slotsPerRow;
-                const rowSlots = Math.min(slotsPerRow, totalSlots - rowStart);
-                const numShelves = Math.ceil(rowSlots / slotsPerShelf);
+              <div className="pxl-rack-body">
+                <div className="pxl-rack-side pxl-rack-left" />
+                <div className="pxl-rack-side pxl-rack-right" />
 
-                return (
-                  <div key={rowIndex} className="pxl-shelf-row">
-                    <div className="pxl-shelf-unit">
-                      <div className="pxl-shelf-frame" />
-                      <div className="pxl-slots-row">
-                        {Array.from({ length: numShelves }, (_, shelfIndex) => {
-                          const shelfStart = rowStart + shelfIndex * slotsPerShelf;
-                          const shelfSlots = Math.min(slotsPerShelf, totalSlots - shelfStart);
-
-                          return (
-                            <div key={shelfIndex} className="pxl-slot-group">
-                              {Array.from({ length: shelfSlots }, (_, slotInShelf) => {
-                                const slotIndex = shelfStart + slotInShelf;
-                                return (
-                                  <div
-                                    key={slotIndex}
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      handleMinerSlotClick(slotIndex);
-                                    }}
-                                  >
-                                    <MinerSlot2D
-                                      slotIndex={slotIndex}
-                                      userMiner={slotMiners.get(slotIndex)}
-                                      isSelected={selectedMinerSlot === slotIndex}
-                                      onPlaceClick={handleMinerSlotClick}
-                                    />
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          );
-                        })}
+                <div className="pxl-rack-shelves">
+                  {shelves.map(({ shelfIndex, slots }) => (
+                    <div key={shelfIndex} className="pxl-shelf">
+                      <div className="pxl-shelf-wood">
+                        <div className="pxl-shelf-highlight" />
                       </div>
-                      <div className="pxl-shelf-base">
-                        {Array.from({ length: 4 }, (_, i) => (
+                      <div className="pxl-shelf-slots">
+                        {slots.map(({ slotIndex, isUnlocked, userMiner }) => (
                           <div
-                            key={i}
+                            key={slotIndex}
+                            className="pxl-slot-wrapper"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (isUnlocked) {
+                                handleMinerSlotClick(slotIndex);
+                              }
+                            }}
+                          >
+                            <MinerSlot2D
+                              slotIndex={slotIndex}
+                              userMiner={userMiner}
+                              isSelected={selectedMinerSlot === slotIndex}
+                              isLocked={!isUnlocked}
+                              onPlaceClick={handleMinerSlotClick}
+                            />
+                          </div>
+                        ))}
+                      </div>
+                      <div className="pxl-shelf-support" />
+                      <div className="pxl-shelf-leds">
+                        {slots.map(({ slotIndex, userMiner }) => (
+                          <div
+                            key={slotIndex}
                             className={cn(
-                              "pxl-base-led",
-                              slotMiners.has(rowStart + i) ? "bg-green-400" : "bg-gray-700"
+                              "pxl-sled",
+                              userMiner ? "pxl-sled-on" : "pxl-sled-off"
                             )}
                           />
                         ))}
                       </div>
                     </div>
-                  </div>
-                );
-              })}
+                  ))}
+                </div>
+
+                <div className="pxl-rack-cables">
+                  <div className="pxl-cable pxl-cable-1" />
+                  <div className="pxl-cable pxl-cable-2" />
+                  <div className="pxl-cable pxl-cable-3" />
+                </div>
+              </div>
+
+              <div className="pxl-rack-footer">
+                <div className="pxl-rack-vent" />
+                <div className="pxl-rack-vent" />
+                <div className="pxl-rack-vent" />
+              </div>
             </div>
           </div>
 
