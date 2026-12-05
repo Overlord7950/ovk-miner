@@ -61,24 +61,43 @@ export async function createOTPCode(userId: string): Promise<{ code: string; can
   const codeHash = hashCode(code);
   const expiresAt = new Date(Date.now() + OTP_EXPIRY_MINUTES * 60 * 1000);
 
-  const { error } = await supabase.from("admin_otp_codes").insert({
+  const insertPayload = {
     user_id: userId,
     code_hash: codeHash,
     expires_at: expiresAt.toISOString(),
     attempts: 0,
+  };
+
+  console.error("OTP_INSERT_PAYLOAD:", {
+    user_id: userId ? `${userId.substring(0, 8)}...` : "NULL",
+    code_hash_len: codeHash?.length,
+    expires_at: expiresAt.toISOString(),
   });
 
+  if (!userId || !codeHash) {
+    throw new Error(`OTP insert: missing required field (user_id=${!!userId}, code_hash=${!!codeHash})`);
+  }
+
+  const { error } = await supabase.from("admin_otp_codes").insert(insertPayload);
+
   if (error) {
-    console.error("OTP insert error:", {
+    console.error("OTP_INSERT_DB_ERROR:", {
       code: error.code,
       message: error.message,
       details: error.details,
       hint: error.hint,
+      payload: insertPayload,
     });
     if (error.code === "42P01") {
-      throw new Error("Table admin_otp_codes not found. Run admin-migration.sql.");
+      throw new Error("Table admin_otp_codes not found. Run admin_2fa.sql.");
     }
-    throw new Error(`OTP error (${error.code || "unknown"}). Check server logs.`);
+    if (error.code === "23502") {
+      throw new Error(`NOT NULL violation: ${error.message}`);
+    }
+    if (error.code === "23503") {
+      throw new Error("Foreign key violation: user not in profiles table.");
+    }
+    throw new Error(`OTP DB error (${error.code}): ${error.message}`);
   }
 
   return { code, canResend: true };
