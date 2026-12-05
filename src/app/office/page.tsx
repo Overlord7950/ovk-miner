@@ -5,10 +5,10 @@ import { useRouter } from "next/navigation";
 import { useGame } from "@/context/GameContext";
 import { StatsPanel } from "@/components/office/StatsPanel";
 import { OfficeGrid } from "@/components/office/OfficeGrid";
+import { GeneratorPanel } from "@/components/generators/GeneratorPanel";
 import { Card, CardContent } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Loader2, AlertTriangle, RefreshCw, Cpu, Wifi } from "lucide-react";
-import { cn } from "@/lib/utils";
 
 export default function OfficePage() {
   const { user, isLoading, error, profile, stats } = useGame();
@@ -110,11 +110,12 @@ export default function OfficePage() {
         </div>
 
         <div className="grid lg:grid-cols-[340px_1fr] gap-6">
-          <aside className="order-2 lg:order-1">
+          <aside className="order-2 lg:order-1 space-y-6">
             <StatsPanel />
           </aside>
 
-          <main className="order-1 lg:order-2">
+          <main className="order-1 lg:order-2 space-y-6">
+            <GeneratorPanel />
             <OfficeGrid />
           </main>
         </div>

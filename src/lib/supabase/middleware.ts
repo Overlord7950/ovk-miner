@@ -1,9 +1,6 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type SupabaseDatabase = any;
-
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({
     request: {
@@ -11,7 +8,7 @@ export async function updateSession(request: NextRequest) {
     },
   });
 
-  const supabase = createServerClient<SupabaseDatabase>(
+  const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {

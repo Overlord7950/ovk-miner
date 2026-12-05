@@ -1,8 +1,5 @@
 import { createBrowserClient } from "@supabase/ssr";
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type SupabaseDatabase = any;
-
 function getConfig(): { url: string; key: string; isValid: boolean } {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
@@ -29,7 +26,7 @@ function getConfig(): { url: string; key: string; isValid: boolean } {
 
 export function createClient() {
   const config = getConfig();
-  return createBrowserClient<SupabaseDatabase>(config.url, config.key);
+  return createBrowserClient(config.url, config.key);
 }
 
 let client: ReturnType<typeof createClient> | null = null;

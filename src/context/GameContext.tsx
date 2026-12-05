@@ -9,7 +9,7 @@ import React, {
   useRef,
 } from "react";
 import { getClient, isSupabaseConfigured } from "@/lib/supabase/client";
-import type { Profile, Miner, UserMiner, GameState, OfficeStats } from "@/types/game";
+import type { Profile, Miner, UserMiner, Generator, UserGenerator, GameState, OfficeStats } from "@/types/game";
 import { getOfficeStats, getOvkPerSecond } from "@/lib/game/economy";
 import type { User } from "@supabase/supabase-js";
 
@@ -18,11 +18,15 @@ interface GameContextValue extends GameState {
   stats: OfficeStats | null;
   refreshProfile: () => Promise<void>;
   refreshMiners: () => Promise<void>;
+  refreshGenerators: () => Promise<void>;
   updateBalance: (newBalance: number) => void;
   updateProfile: (updates: Partial<Profile>) => void;
   addUserMiner: (userMiner: UserMiner) => void;
   updateUserMiner: (id: string, updates: Partial<UserMiner>) => void;
   removeUserMiner: (id: string) => void;
+  addUserGenerator: (userGenerator: UserGenerator) => void;
+  updateUserGenerator: (id: string, updates: Partial<UserGenerator>) => void;
+  removeUserGenerator: (id: string) => void;
 }
 
 const GameContext = createContext<GameContextValue | null>(null);
@@ -32,6 +36,8 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [miners, setMiners] = useState<Miner[]>([]);
   const [userMiners, setUserMiners] = useState<UserMiner[]>([]);
+  const [generators, setGenerators] = useState<Generator[]>([]);
+  const [userGenerators, setUserGenerators] = useState<UserGenerator[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -68,6 +74,26 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     }
   }, [supabase]);
 
+  const fetchGenerators = useCallback(async (): Promise<boolean> => {
+    try {
+      const { data, error: fetchError } = await supabase
+        .from("generators")
+        .select("*")
+        .order("id");
+
+      if (fetchError) {
+        console.error("Error fetching generators:", fetchError);
+        return false;
+      }
+
+      setGenerators((data || []) as Generator[]);
+      return true;
+    } catch (err) {
+      console.error("Exception fetching generators:", err);
+      return false;
+    }
+  }, [supabase]);
+
   const fetchProfile = useCallback(async (userId: string): Promise<boolean> => {
     try {
       try {
@@ -82,7 +108,6 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
           }
         }
       } catch {
-        // Sync RPC may not exist
       }
 
       const { data, error: fetchError } = await supabase
@@ -140,6 +165,26 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     }
   }, [supabase]);
 
+  const fetchUserGenerators = useCallback(async (userId: string): Promise<boolean> => {
+    try {
+      const { data, error: fetchError } = await supabase
+        .from("user_generators")
+        .select("*, generator:generators(*)")
+        .eq("user_id", userId);
+
+      if (fetchError) {
+        console.error("Error fetching user generators:", fetchError);
+        return false;
+      }
+
+      setUserGenerators((data || []) as UserGenerator[]);
+      return true;
+    } catch (err) {
+      console.error("Exception fetching user generators:", err);
+      return false;
+    }
+  }, [supabase]);
+
   useEffect(() => {
     const initGame = async () => {
       setIsLoading(true);
@@ -167,7 +212,10 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
 
         setUser(authUser);
 
-        const minersOk = await fetchMiners();
+        const [minersOk, generatorsOk] = await Promise.all([
+          fetchMiners(),
+          fetchGenerators(),
+        ]);
 
         if (!minersOk) {
           setIsLoading(false);
@@ -175,9 +223,10 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         }
 
         if (authUser) {
-          const [profileOk, userMinersOk] = await Promise.all([
+          const [profileOk, userMinersOk, userGeneratorsOk] = await Promise.all([
             fetchProfile(authUser.id),
             fetchUserMiners(authUser.id),
+            fetchUserGenerators(authUser.id),
           ]);
 
           if (!profileOk || !userMinersOk) {
@@ -206,12 +255,17 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         setError(null);
         try {
           const needsMiners = miners.length === 0;
-          if (needsMiners) {
-            await fetchMiners();
+          const needsGenerators = generators.length === 0;
+          if (needsMiners || needsGenerators) {
+            await Promise.all([
+              needsMiners ? fetchMiners() : Promise.resolve(),
+              needsGenerators ? fetchGenerators() : Promise.resolve(),
+            ]);
           }
           await Promise.all([
             fetchProfile(session.user.id),
             fetchUserMiners(session.user.id),
+            fetchUserGenerators(session.user.id),
           ]);
         } finally {
           setIsLoading(false);
@@ -219,24 +273,32 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       } else {
         setProfile(null);
         setUserMiners([]);
+        setUserGenerators([]);
       }
     });
 
     return () => {
       subscription.unsubscribe();
     };
-  }, [supabase, fetchMiners, fetchProfile, fetchUserMiners]);
+  }, [supabase, fetchMiners, fetchGenerators, fetchProfile, fetchUserMiners, fetchUserGenerators]);
 
   useEffect(() => {
     if (!profile || userMiners.length === 0) return;
 
-    const stats = getOfficeStats(userMiners, miners, profile.office_slots);
-    if (stats.totalOvkPerMinute === 0) return;
+    const stats = getOfficeStats(
+      userMiners,
+      miners,
+      profile.office_slots,
+      userGenerators,
+      generators,
+      profile.unlocked_gen_slots
+    );
+    if (stats.effectiveOvkPerMinute === 0) return;
 
     const interval = setInterval(() => {
       const now = Date.now();
       const secondsElapsed = (now - lastUpdateRef.current) / 1000;
-      const ovkPerSecond = getOvkPerSecond(stats.totalOvkPerMinute);
+      const ovkPerSecond = getOvkPerSecond(stats.effectiveOvkPerMinute);
       const earned = ovkPerSecond * secondsElapsed;
 
       balanceRef.current += earned;
@@ -248,7 +310,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [profile?.id, userMiners, miners, profile?.office_slots]);
+  }, [profile?.id, userMiners, miners, userGenerators, generators, profile?.office_slots, profile?.unlocked_gen_slots]);
 
   useEffect(() => {
     if (!user || !profile) return;
@@ -298,6 +360,12 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     }
   }, [user, fetchUserMiners]);
 
+  const refreshGenerators = useCallback(async () => {
+    if (user) {
+      await fetchUserGenerators(user.id);
+    }
+  }, [user, fetchUserGenerators]);
+
   const updateBalance = useCallback((newBalance: number) => {
     balanceRef.current = newBalance;
     lastUpdateRef.current = Date.now();
@@ -329,8 +397,32 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     setUserMiners((prev) => prev.filter((um) => um.id !== id));
   }, []);
 
+  const addUserGenerator = useCallback((userGenerator: UserGenerator) => {
+    setUserGenerators((prev) => [...prev, userGenerator]);
+  }, []);
+
+  const updateUserGenerator = useCallback(
+    (id: string, updates: Partial<UserGenerator>) => {
+      setUserGenerators((prev) =>
+        prev.map((ug) => (ug.id === id ? { ...ug, ...updates } : ug))
+      );
+    },
+    []
+  );
+
+  const removeUserGenerator = useCallback((id: string) => {
+    setUserGenerators((prev) => prev.filter((ug) => ug.id !== id));
+  }, []);
+
   const stats = profile
-    ? getOfficeStats(userMiners, miners, profile.office_slots)
+    ? getOfficeStats(
+        userMiners,
+        miners,
+        profile.office_slots,
+        userGenerators,
+        generators,
+        profile.unlocked_gen_slots
+      )
     : null;
 
   const value: GameContextValue = {
@@ -338,16 +430,22 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     profile,
     miners,
     userMiners,
+    generators,
+    userGenerators,
     isLoading,
     error,
     stats,
     refreshProfile,
     refreshMiners,
+    refreshGenerators,
     updateBalance,
     updateProfile,
     addUserMiner,
     updateUserMiner,
     removeUserMiner,
+    addUserGenerator,
+    updateUserGenerator,
+    removeUserGenerator,
   };
 
   return <GameContext.Provider value={value}>{children}</GameContext.Provider>;

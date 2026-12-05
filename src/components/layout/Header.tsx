@@ -21,7 +21,6 @@ export function Header() {
     <header className="sticky top-0 z-50 glass border-b border-dark-border">
       <div className="container mx-auto px-4">
         <div className="flex items-center justify-between h-16">
-          {/* Logo */}
           <Link href="/" className="flex items-center gap-2">
             <div className="w-8 h-8 rounded-lg bg-ovk-600 flex items-center justify-center">
               <Coins className="w-5 h-5 text-white" />
@@ -31,7 +30,6 @@ export function Header() {
             </span>
           </Link>
 
-          {/* Desktop Navigation */}
           {user && (
             <nav className="hidden md:flex items-center gap-1">
               {navItems.map((item) => {
@@ -57,11 +55,9 @@ export function Header() {
             </nav>
           )}
 
-          {/* Right side: Balance & Profile */}
           <div className="flex items-center gap-4">
             {user && profile && (
               <>
-                {/* Balance */}
                 <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-dark-card border border-dark-border">
                   <Coins className="w-4 h-4 text-ovk-400" />
                   <span className="font-mono font-semibold text-ovk-400">
@@ -70,7 +66,6 @@ export function Header() {
                   <span className="text-dark-muted text-sm">OVK</span>
                 </div>
 
-                {/* Profile dropdown (simplified) */}
                 <form action={signOut}>
                   <button
                     type="submit"

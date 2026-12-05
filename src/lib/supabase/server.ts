@@ -1,13 +1,10 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { cookies } from "next/headers";
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type SupabaseDatabase = any;
-
 export async function createClient() {
   const cookieStore = await cookies();
 
-  return createServerClient<SupabaseDatabase>(
+  return createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {

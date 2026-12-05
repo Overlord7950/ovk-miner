@@ -4,15 +4,14 @@ import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { useGame } from "@/context/GameContext";
 import { formatOVK, formatOVKRate, formatPower } from "@/lib/utils";
-import { getSlotUpgradeCost, getPowerUpgradeCost, getOvkPerHour, getPowerUpgradeAmount } from "@/lib/game/economy";
-import { upgradeOfficeSlots, upgradeOfficePower } from "@/actions/miners";
-import { Coins, Zap, Server, TrendingUp, Clock, Plus, ArrowUp, Activity, Gauge } from "lucide-react";
+import { getSlotUpgradeCost, getOvkPerHour } from "@/lib/game/economy";
+import { upgradeOfficeSlots } from "@/actions/miners";
+import { Coins, Zap, Server, TrendingUp, Clock, Plus, Activity, Gauge, AlertTriangle } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export function StatsPanel() {
   const { profile, stats, isLoading, error, updateProfile } = useGame();
   const [isUpgradingSlots, setIsUpgradingSlots] = useState(false);
-  const [isUpgradingPower, setIsUpgradingPower] = useState(false);
 
   if (isLoading) {
     return (
@@ -44,16 +43,12 @@ export function StatsPanel() {
     );
   }
 
-  const ovkPerHour = getOvkPerHour(stats.totalOvkPerMinute);
+  const ovkPerHour = getOvkPerHour(stats.effectiveOvkPerMinute);
   const slotCost = getSlotUpgradeCost(profile.office_slots);
-  const powerCost = getPowerUpgradeCost(profile.max_power_watts);
-  const powerIncrease = getPowerUpgradeAmount();
   const canAffordSlot = profile.balance_ovk >= slotCost;
-  const canAffordPower = profile.balance_ovk >= powerCost;
   const maxSlots = profile.office_slots >= 24;
-  const maxPower = profile.max_power_watts >= 10000;
-  const powerPercent = profile.max_power_watts > 0
-    ? (stats.totalPowerWatts / profile.max_power_watts) * 100
+  const powerPercent = stats.availablePowerWatts > 0
+    ? (stats.totalPowerWatts / stats.availablePowerWatts) * 100
     : 0;
   const slotsPercent = profile.office_slots > 0
     ? (stats.usedSlots / profile.office_slots) * 100
@@ -79,26 +74,6 @@ export function StatsPanel() {
     }
   };
 
-  const handleUpgradePower = async () => {
-    if (isUpgradingPower || !canAffordPower || maxPower) return;
-    setIsUpgradingPower(true);
-    try {
-      const result = await upgradeOfficePower();
-      if (result.success) {
-        updateProfile({
-          balance_ovk: result.newBalance,
-          max_power_watts: result.newMaxPower,
-        });
-      } else {
-        alert(result.message);
-      }
-    } catch (err) {
-      console.error("Error upgrading power:", err);
-    } finally {
-      setIsUpgradingPower(false);
-    }
-  };
-
   return (
     <div className="rounded-2xl border border-dark-border bg-gradient-to-b from-dark-card to-dark-bg overflow-hidden lg:sticky lg:top-20">
       <div className="relative p-6 bg-gradient-to-br from-ovk-600/20 via-ovk-500/10 to-transparent border-b border-dark-border">
@@ -116,16 +91,31 @@ export function StatsPanel() {
             </span>
             <span className="text-lg text-dark-muted">OVK</span>
           </div>
-          {stats.totalOvkPerMinute > 0 && (
+          {stats.effectiveOvkPerMinute > 0 && (
             <div className="flex items-center gap-1 mt-2 text-sm text-ovk-400">
               <Activity className="w-3 h-3" />
-              <span>+{formatOVKRate(stats.totalOvkPerMinute)} OVK/мин</span>
+              <span>+{formatOVKRate(stats.effectiveOvkPerMinute)} OVK/мин</span>
+              {stats.isPowerDeficit && (
+                <span className="text-red-400 text-xs ml-2">(50%)</span>
+              )}
             </div>
           )}
         </div>
       </div>
 
       <div className="p-4 space-y-4">
+        {stats.isPowerDeficit && (
+          <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 flex items-center gap-3">
+            <AlertTriangle className="w-5 h-5 text-red-400 flex-shrink-0" />
+            <div>
+              <div className="text-sm font-medium text-red-400">Недостаток мощности</div>
+              <div className="text-xs text-red-300/70">
+                Добыча снижена на 50%
+              </div>
+            </div>
+          </div>
+        )}
+
         <div className="grid grid-cols-2 gap-3">
           <div className="relative overflow-hidden rounded-xl bg-gradient-to-br from-blue-500/10 to-blue-600/5 border border-blue-500/20 p-4">
             <div className="absolute -top-4 -right-4 w-16 h-16 bg-blue-500/10 rounded-full blur-2xl" />
@@ -135,7 +125,7 @@ export function StatsPanel() {
                 <span className="text-xs text-blue-300/70">Доход/мин</span>
               </div>
               <div className="text-xl font-bold text-blue-400 font-mono">
-                {formatOVKRate(stats.totalOvkPerMinute)}
+                {formatOVKRate(stats.effectiveOvkPerMinute)}
               </div>
             </div>
           </div>
@@ -211,31 +201,37 @@ export function StatsPanel() {
               </div>
               <div>
                 <span className="text-sm font-medium text-yellow-300">Мощность</span>
-                <div className="text-xs text-yellow-300/60">Лимит энергии</div>
+                <div className="text-xs text-yellow-300/60">От генераторов</div>
               </div>
             </div>
             <div className="flex items-center gap-1">
               <Gauge className="w-4 h-4 text-yellow-400/60" />
-              <span className="text-sm font-bold text-yellow-400">
+              <span className={cn(
+                "text-sm font-bold",
+                stats.isPowerDeficit ? "text-red-400" : "text-yellow-400"
+              )}>
                 {powerPercent.toFixed(0)}%
               </span>
             </div>
           </div>
 
           <div className="text-center mb-3">
-            <span className="text-lg font-bold text-yellow-400 font-mono">
+            <span className={cn(
+              "text-lg font-bold font-mono",
+              stats.isPowerDeficit ? "text-red-400" : "text-yellow-400"
+            )}>
               {formatPower(stats.totalPowerWatts)}
             </span>
-            <span className="text-yellow-400/50"> / {formatPower(profile.max_power_watts)}</span>
+            <span className="text-yellow-400/50"> / {formatPower(stats.availablePowerWatts)}</span>
           </div>
 
-          <div className="relative h-4 bg-dark-bg rounded-full overflow-hidden mb-3">
+          <div className="relative h-4 bg-dark-bg rounded-full overflow-hidden">
             <div
               className={cn(
                 "absolute inset-y-0 left-0 rounded-full transition-all duration-500",
-                powerPercent > 90
+                powerPercent > 100
                   ? "bg-gradient-to-r from-red-600 to-red-400"
-                  : powerPercent > 70
+                  : powerPercent > 80
                   ? "bg-gradient-to-r from-yellow-600 to-yellow-400"
                   : "bg-gradient-to-r from-green-600 to-green-400"
               )}
@@ -252,26 +248,9 @@ export function StatsPanel() {
             )}
           </div>
 
-          {!maxPower ? (
-            <Button
-              size="sm"
-              variant={canAffordPower ? "primary" : "secondary"}
-              className={cn(
-                "w-full",
-                canAffordPower && "bg-gradient-to-r from-yellow-600 to-orange-500 hover:from-yellow-500 hover:to-orange-400"
-              )}
-              onClick={handleUpgradePower}
-              isLoading={isUpgradingPower}
-              disabled={!canAffordPower || isUpgradingPower}
-            >
-              <ArrowUp className="w-4 h-4 mr-1" />
-              +{formatPower(powerIncrease)} • {formatOVK(powerCost)} OVK
-            </Button>
-          ) : (
-            <div className="text-center py-2 text-xs text-yellow-300/60 font-medium">
-              ✓ Максимум мощности
-            </div>
-          )}
+          <div className="mt-2 text-center text-xs text-yellow-300/60">
+            Установите генераторы выше
+          </div>
         </div>
       </div>
     </div>

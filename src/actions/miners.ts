@@ -3,7 +3,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import type { PurchaseResult, SlotActionResult, UpgradeResult, Miner, UserMiner } from "@/types/game";
-import { getSlotUpgradeCost, getPowerUpgradeCost, getPowerUpgradeAmount } from "@/lib/game/economy";
+import { getSlotUpgradeCost } from "@/lib/game/economy";
 
 export async function purchaseMiner(minerId: number): Promise<PurchaseResult> {
   const supabase = await createClient();
@@ -303,67 +303,6 @@ export async function upgradeOfficeSlots(): Promise<UpgradeResult> {
     message: `Добавлен слот ${newSlots}!`,
     newBalance,
     newSlots,
-  };
-}
-
-export async function upgradeOfficePower(): Promise<UpgradeResult> {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return { success: false, message: "Необходимо войти в аккаунт" };
-  }
-
-  const { data: profile, error: profileError } = await supabase
-    .from("profiles")
-    .select("balance_ovk, max_power_watts")
-    .eq("id", user.id)
-    .single();
-
-  if (profileError || !profile) {
-    return { success: false, message: "Профиль не найден" };
-  }
-
-  const upgradeCost = getPowerUpgradeCost(profile.max_power_watts);
-  const powerIncrease = getPowerUpgradeAmount();
-
-  if (profile.balance_ovk < upgradeCost) {
-    return {
-      success: false,
-      message: `Недостаточно OVK. Нужно: ${upgradeCost.toFixed(2)}`,
-    };
-  }
-
-  if (profile.max_power_watts >= 10000) {
-    return { success: false, message: "Достигнут максимум мощности (10kW)" };
-  }
-
-  const newBalance = profile.balance_ovk - upgradeCost;
-  const newMaxPower = profile.max_power_watts + powerIncrease;
-
-  const { error: updateError } = await supabase
-    .from("profiles")
-    .update({
-      balance_ovk: newBalance,
-      max_power_watts: newMaxPower,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", user.id);
-
-  if (updateError) {
-    return { success: false, message: "Ошибка обновления профиля" };
-  }
-
-  revalidatePath("/office");
-
-  return {
-    success: true,
-    message: `Мощность увеличена до ${newMaxPower}W!`,
-    newBalance,
-    newMaxPower,
   };
 }
 

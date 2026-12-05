@@ -13,7 +13,6 @@ export default function ShopPage() {
   const { user, profile, isLoading, error } = useGame();
   const router = useRouter();
 
-  // Redirect to login if not authenticated
   useEffect(() => {
     if (!isLoading && !user) {
       router.push("/login");
@@ -54,12 +53,11 @@ export default function ShopPage() {
   }
 
   if (!user) {
-    return null; // Redirecting...
+    return null;
   }
 
   return (
     <div className="container mx-auto px-4 py-6">
-      {/* Header with balance */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-lg bg-ovk-600 flex items-center justify-center">
@@ -73,7 +71,6 @@ export default function ShopPage() {
           </div>
         </div>
 
-        {/* Balance card */}
         <Card className="sm:min-w-[200px]">
           <CardContent className="py-3 flex items-center gap-3">
             <div className="w-10 h-10 rounded-lg bg-ovk-500/10 flex items-center justify-center">
@@ -89,7 +86,6 @@ export default function ShopPage() {
         </Card>
       </div>
 
-      {/* Shop Grid */}
       <ShopGrid />
     </div>
   );

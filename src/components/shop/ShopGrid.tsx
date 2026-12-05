@@ -18,7 +18,6 @@ export function ShopGrid() {
 
   const balance = profile?.balance_ovk ?? 0;
 
-  // Filter miners by tier and affordability
   const filteredMiners = useMemo(() => {
     let filtered = miners;
 
@@ -33,7 +32,6 @@ export function ShopGrid() {
     return filtered;
   }, [miners, selectedTier, showAffordableOnly, balance]);
 
-  // Sort miners
   const sortedMiners = useMemo(() => {
     return [...filteredMiners].sort((a, b) => {
       let comparison = 0;
@@ -58,12 +56,10 @@ export function ShopGrid() {
     });
   }, [filteredMiners, sortBy, sortAsc]);
 
-  // Count affordable miners
   const affordableCount = useMemo(() => {
     return miners.filter((m) => balance >= m.price_ovk).length;
   }, [miners, balance]);
 
-  // Count miners per tier
   const tierCounts = useMemo(() => {
     const counts: Record<number, { total: number; affordable: number }> = {};
     for (let i = 1; i <= 10; i++) {
@@ -97,10 +93,8 @@ export function ShopGrid() {
 
   return (
     <div className="space-y-4">
-      {/* Filters row */}
       <Card>
         <CardContent className="py-3">
-          {/* Tier filter */}
           <div className="flex items-center gap-2 overflow-x-auto scrollbar-hide pb-2">
             {tiers.map((tier) => {
               const isSelected = selectedTier === tier;
@@ -141,7 +135,6 @@ export function ShopGrid() {
             })}
           </div>
 
-          {/* Sort and filter controls */}
           <div className="flex flex-wrap items-center gap-2 mt-3 pt-3 border-t border-dark-border">
             <div className="flex items-center gap-1 text-sm text-dark-muted">
               <Filter className="w-4 h-4" />
@@ -183,12 +176,10 @@ export function ShopGrid() {
         </CardContent>
       </Card>
 
-      {/* Results count */}
       <div className="text-sm text-dark-muted">
         Показано: {sortedMiners.length} из {miners.length} майнеров
       </div>
 
-      {/* Miners grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {sortedMiners.map((miner) => (
           <MinerCard
@@ -199,7 +190,6 @@ export function ShopGrid() {
         ))}
       </div>
 
-      {/* Empty state */}
       {sortedMiners.length === 0 && (
         <Card>
           <CardContent className="py-12 text-center text-dark-muted">

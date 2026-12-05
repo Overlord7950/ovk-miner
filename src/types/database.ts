@@ -16,7 +16,7 @@ export interface Database {
           balance_ovk: number;
           last_sync_at: string;
           office_slots: number;
-          max_power_watts: number;
+          unlocked_gen_slots: number;
           created_at: string;
           updated_at: string;
         };
@@ -26,7 +26,7 @@ export interface Database {
           balance_ovk?: number;
           last_sync_at?: string;
           office_slots?: number;
-          max_power_watts?: number;
+          unlocked_gen_slots?: number;
           created_at?: string;
           updated_at?: string;
         };
@@ -36,7 +36,7 @@ export interface Database {
           balance_ovk?: number;
           last_sync_at?: string;
           office_slots?: number;
-          max_power_watts?: number;
+          unlocked_gen_slots?: number;
           created_at?: string;
           updated_at?: string;
         };
@@ -96,6 +96,64 @@ export interface Database {
           user_id?: string;
           miner_id?: number;
           slot_index?: number | null;
+          purchased_at?: string;
+        };
+      };
+      generators: {
+        Row: {
+          id: number;
+          name: string;
+          tier: number;
+          price_ovk: number;
+          power_output_watts: number;
+          is_starter: boolean;
+          icon_key: string;
+          description: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id: number;
+          name: string;
+          tier: number;
+          price_ovk: number;
+          power_output_watts: number;
+          is_starter?: boolean;
+          icon_key: string;
+          description?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: number;
+          name?: string;
+          tier?: number;
+          price_ovk?: number;
+          power_output_watts?: number;
+          is_starter?: boolean;
+          icon_key?: string;
+          description?: string | null;
+          created_at?: string;
+        };
+      };
+      user_generators: {
+        Row: {
+          id: string;
+          user_id: string;
+          generator_id: number;
+          slot_index: number;
+          purchased_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          generator_id: number;
+          slot_index: number;
+          purchased_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          generator_id?: number;
+          slot_index?: number;
           purchased_at?: string;
         };
       };
