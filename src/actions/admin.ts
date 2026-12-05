@@ -59,9 +59,25 @@ export async function adminLogin(formData: FormData): Promise<AdminAuthResult> {
       .eq("id", data.user.id)
       .single();
 
-    if (profileError || !profile || profile.role !== "admin") {
+    if (profileError) {
       await supabase.auth.signOut();
-      return { success: false, error: "Access denied" };
+      if (profileError.code === "PGRST116") {
+        return { success: false, error: "Profile not found. Register first." };
+      }
+      if (profileError.message?.includes("role")) {
+        return { success: false, error: "Run admin-migration.sql in Supabase." };
+      }
+      return { success: false, error: "Database error. Check service key permissions." };
+    }
+
+    if (!profile) {
+      await supabase.auth.signOut();
+      return { success: false, error: "Profile not found for this user." };
+    }
+
+    if (profile.role !== "admin") {
+      await supabase.auth.signOut();
+      return { success: false, error: "User role is not admin. Set role='admin' in profiles table." };
     }
 
     const { code, canResend } = await createOTPCode(data.user.id);
