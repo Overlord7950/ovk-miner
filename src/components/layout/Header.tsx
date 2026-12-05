@@ -8,9 +8,14 @@ import { useGame } from "@/context/GameContext";
 import { Building2, Store, User, LogOut, Coins } from "lucide-react";
 import { signOut } from "@/actions/auth";
 
+const authRoutes = ["/login", "/register"];
+
 export function Header() {
   const pathname = usePathname();
   const { user, profile, isLoading } = useGame();
+
+  const isAuthPage = authRoutes.some((route) => pathname.startsWith(route));
+  const showGameUI = user && profile && !isAuthPage;
 
   const navItems = [
     { href: "/office", label: "Офис", icon: Building2 },
@@ -30,7 +35,7 @@ export function Header() {
             </span>
           </Link>
 
-          {user && (
+          {showGameUI && (
             <nav className="hidden md:flex items-center gap-1">
               {navItems.map((item) => {
                 const Icon = item.icon;
@@ -56,7 +61,7 @@ export function Header() {
           )}
 
           <div className="flex items-center gap-4">
-            {user && profile && (
+            {showGameUI && (
               <>
                 <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-dark-card border border-dark-border">
                   <Coins className="w-4 h-4 text-ovk-400" />
@@ -79,7 +84,7 @@ export function Header() {
               </>
             )}
 
-            {!user && !isLoading && (
+            {!user && !isLoading && !isAuthPage && (
               <Link
                 href="/login"
                 className="flex items-center gap-2 px-4 py-2 rounded-lg bg-ovk-600 hover:bg-ovk-500 text-white transition-all"

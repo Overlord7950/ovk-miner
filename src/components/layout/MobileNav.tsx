@@ -6,11 +6,15 @@ import { cn } from "@/lib/utils";
 import { useGame } from "@/context/GameContext";
 import { Building2, Store, Package } from "lucide-react";
 
+const authRoutes = ["/login", "/register"];
+
 export function MobileNav() {
   const pathname = usePathname();
   const { user, stats } = useGame();
 
-  if (!user) return null;
+  const isAuthPage = authRoutes.some((route) => pathname.startsWith(route));
+
+  if (!user || isAuthPage) return null;
 
   const navItems = [
     {
