@@ -5,7 +5,8 @@ import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { formatOVK } from "@/lib/utils";
 import { useGame } from "@/context/GameContext";
-import { Building2, Store, User, LogOut, Coins } from "lucide-react";
+import { useSettings } from "@/context/SettingsContext";
+import { Building2, Store, User, LogOut, Coins, Settings } from "lucide-react";
 import { signOut } from "@/actions/auth";
 
 const authRoutes = ["/login", "/register"];
@@ -13,9 +14,14 @@ const authRoutes = ["/login", "/register"];
 export function Header() {
   const pathname = usePathname();
   const { user, profile, isLoading } = useGame();
+  const { openSettings, settings } = useSettings();
 
   const isAuthPage = authRoutes.some((route) => pathname.startsWith(route));
   const showGameUI = user && profile && !isAuthPage;
+
+  const displayBalance = settings.compactNumbers
+    ? formatCompact(profile?.balance_ovk || 0)
+    : formatOVK(profile?.balance_ovk || 0);
 
   const navItems = [
     { href: "/office", label: "Офис", icon: Building2 },
@@ -60,16 +66,24 @@ export function Header() {
             </nav>
           )}
 
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2 md:gap-4">
             {showGameUI && (
               <>
                 <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-dark-card border border-dark-border">
                   <Coins className="w-4 h-4 text-ovk-400" />
                   <span className="font-mono font-semibold text-ovk-400">
-                    {isLoading ? "..." : formatOVK(profile.balance_ovk)}
+                    {isLoading ? "..." : displayBalance}
                   </span>
-                  <span className="text-dark-muted text-sm">OVK</span>
+                  <span className="text-dark-muted text-sm hidden sm:inline">OVK</span>
                 </div>
+
+                <button
+                  onClick={openSettings}
+                  className="flex items-center justify-center w-9 h-9 rounded-lg text-dark-muted hover:text-dark-text hover:bg-dark-card/50 transition-all"
+                  title="Настройки"
+                >
+                  <Settings className="w-5 h-5" />
+                </button>
 
                 <form action={signOut}>
                   <button
@@ -98,4 +112,11 @@ export function Header() {
       </div>
     </header>
   );
+}
+
+function formatCompact(value: number): string {
+  if (value >= 1_000_000_000) return `${(value / 1_000_000_000).toFixed(1)}B`;
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
+  if (value >= 1_000) return `${(value / 1_000).toFixed(1)}K`;
+  return value.toFixed(2);
 }

@@ -3,6 +3,7 @@
 import { useState, useRef, useMemo } from "react";
 import Link from "next/link";
 import { useGame } from "@/context/GameContext";
+import { useSettings } from "@/context/SettingsContext";
 import { MinerSlot2D } from "./MinerSlot2D";
 import { RoomInventory } from "./RoomInventory";
 import { PixelCharacter } from "./PixelCharacter";
@@ -17,6 +18,7 @@ const SLOTS_PER_SHELF = 4;
 
 export function Room2D() {
   const { profile, stats, generators, userGenerators, isLoading, error } = useGame();
+  const { settings } = useSettings();
   const [selectedMinerSlot, setSelectedMinerSlot] = useState<number | null>(null);
   const roomRef = useRef<HTMLDivElement | null>(null);
 
@@ -320,9 +322,13 @@ export function Room2D() {
             </div>
           )}
 
-          <div className="pxl-controls-hint">
-            <span>WASD / Стрелки / Клик</span>
-          </div>
+          {settings.showHints && (
+            <div className="pxl-controls-hint">
+              <span>WASD / Стрелки / Клик</span>
+            </div>
+          )}
+
+          {settings.showGrid && <div className="pxl-room-grid" />}
         </div>
       </div>
 

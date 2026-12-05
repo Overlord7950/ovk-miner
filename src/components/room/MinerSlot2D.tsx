@@ -2,10 +2,12 @@
 
 import { useState } from "react";
 import { cn } from "@/lib/utils";
-import { formatOVKRate, formatPower, getTierColor } from "@/lib/utils";
+import { formatOVKRate, formatPower } from "@/lib/utils";
 import type { UserMiner, Miner } from "@/types/game";
 import { removeMiner } from "@/actions/miners";
 import { useGame } from "@/context/GameContext";
+import { useSettings } from "@/context/SettingsContext";
+import { MinerVisual } from "@/components/miners/MinerVisual";
 import { X, Loader2, Lock } from "lucide-react";
 
 interface MinerSlot2DProps {
@@ -33,6 +35,7 @@ export function MinerSlot2D({ slotIndex, userMiner, onPlaceClick, isSelected, is
   const [isRemoving, setIsRemoving] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
   const { updateUserMiner, refreshProfile } = useGame();
+  const { settings } = useSettings();
 
   const miner = userMiner?.miner as Miner | undefined;
   const isEmpty = !userMiner || !miner;
@@ -84,7 +87,7 @@ export function MinerSlot2D({ slotIndex, userMiner, onPlaceClick, isSelected, is
       >
         <div className="pxl-mslot-empty-inner">
           <div className="pxl-mslot-plus">+</div>
-          <div className="pxl-mslot-num">#{slotIndex + 1}</div>
+          {settings.showHints && <div className="pxl-mslot-num">#{slotIndex + 1}</div>}
         </div>
         <div className="pxl-mslot-platform" />
       </button>
@@ -92,6 +95,7 @@ export function MinerSlot2D({ slotIndex, userMiner, onPlaceClick, isSelected, is
   }
 
   const tierStyle = TIER_COLORS[miner.tier] || TIER_COLORS[1];
+  const animate = settings.animations;
 
   return (
     <div
@@ -121,26 +125,13 @@ export function MinerSlot2D({ slotIndex, userMiner, onPlaceClick, isSelected, is
 
       <div className="pxl-mslot-tier">T{miner.tier}</div>
 
-      <div className="pxl-mslot-case">
-        <div className="pxl-mslot-case-top" />
-        <div className="pxl-mslot-case-body">
-          <div className="pxl-mslot-vents">
-            {[...Array(4)].map((_, i) => (
-              <div key={i} className="pxl-mslot-vent" />
-            ))}
-          </div>
-          <div className="pxl-mslot-fan">
-            <div className={cn("pxl-mslot-fan-blade", "pxl-fan-spin")} />
-          </div>
-          <div className="pxl-mslot-leds">
-            <div className="pxl-mslot-led pxl-led-blink" />
-            <div className="pxl-mslot-led pxl-led-blink-delay" />
-          </div>
-        </div>
-        <div className="pxl-mslot-case-bottom">
-          <div className="pxl-mslot-port" />
-          <div className="pxl-mslot-port" />
-        </div>
+      <div className="pxl-mslot-visual">
+        <MinerVisual
+          minerId={miner.id}
+          tier={miner.tier}
+          isActive={true}
+          size="sm"
+        />
       </div>
 
       <div className="pxl-mslot-info">
@@ -149,7 +140,7 @@ export function MinerSlot2D({ slotIndex, userMiner, onPlaceClick, isSelected, is
       </div>
 
       <div className="pxl-mslot-platform" />
-      <div className="pxl-mslot-shadow" />
+      {animate && <div className="pxl-mslot-shadow" />}
     </div>
   );
 }
