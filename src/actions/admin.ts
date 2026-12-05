@@ -1,0 +1,249 @@
+"use server";
+
+import { createClient } from "@/lib/supabase/server";
+import { createClient as createServiceClient } from "@supabase/supabase-js";
+import { createAdminSession, clearAdminSession, getAdminSession } from "@/lib/admin/session";
+import { createOTPCode, verifyOTPCode, getResendCooldown } from "@/lib/admin/otp";
+import { sendEmail, generateOTPEmailHTML } from "@/lib/admin/email";
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+
+interface AdminAuthResult {
+  success: boolean;
+  error?: string;
+  stage?: "otp";
+  userId?: string;
+  email?: string;
+  cooldown?: number;
+}
+
+function getServiceSupabase() {
+  return createServiceClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!
+  );
+}
+
+export async function adminLogin(formData: FormData): Promise<AdminAuthResult> {
+  const email = formData.get("email") as string;
+  const password = formData.get("password") as string;
+
+  if (!email || !password) {
+    return { success: false, error: "Email and password required" };
+  }
+
+  const supabase = await createClient();
+
+  const { data, error } = await supabase.auth.signInWithPassword({
+    email,
+    password,
+  });
+
+  if (error || !data.user) {
+    return { success: false, error: "Invalid credentials" };
+  }
+
+  const serviceSupabase = getServiceSupabase();
+  const { data: profile } = await serviceSupabase
+    .from("profiles")
+    .select("role")
+    .eq("id", data.user.id)
+    .single();
+
+  if (!profile || profile.role !== "admin") {
+    await supabase.auth.signOut();
+    return { success: false, error: "Access denied" };
+  }
+
+  const { code, canResend } = await createOTPCode(data.user.id);
+
+  if (!canResend) {
+    const cooldown = await getResendCooldown(data.user.id);
+    return {
+      success: true,
+      stage: "otp",
+      userId: data.user.id,
+      email: data.user.email!,
+      cooldown,
+    };
+  }
+
+  const sent = await sendEmail({
+    to: data.user.email!,
+    subject: "OVK Miner Admin - Verification Code",
+    html: generateOTPEmailHTML(code),
+  });
+
+  if (!sent) {
+    return { success: false, error: "Failed to send verification email" };
+  }
+
+  return {
+    success: true,
+    stage: "otp",
+    userId: data.user.id,
+    email: data.user.email!,
+  };
+}
+
+export async function adminVerifyOTP(formData: FormData): Promise<AdminAuthResult> {
+  const userId = formData.get("userId") as string;
+  const email = formData.get("email") as string;
+  const code = formData.get("code") as string;
+
+  if (!userId || !email || !code) {
+    return { success: false, error: "Missing required fields" };
+  }
+
+  if (!/^\d{6}$/.test(code)) {
+    return { success: false, error: "Code must be 6 digits" };
+  }
+
+  const result = await verifyOTPCode(userId, code);
+
+  if (!result.success) {
+    return {
+      success: false,
+      error: result.error,
+    };
+  }
+
+  await createAdminSession(userId, email);
+
+  return { success: true };
+}
+
+export async function adminResendOTP(formData: FormData): Promise<AdminAuthResult> {
+  const userId = formData.get("userId") as string;
+  const email = formData.get("email") as string;
+
+  if (!userId || !email) {
+    return { success: false, error: "Missing required fields" };
+  }
+
+  const cooldown = await getResendCooldown(userId);
+  if (cooldown > 0) {
+    return { success: false, error: `Wait ${cooldown}s before resending`, cooldown };
+  }
+
+  const { code, canResend } = await createOTPCode(userId);
+
+  if (!canResend) {
+    return { success: false, error: "Please wait before requesting new code" };
+  }
+
+  const sent = await sendEmail({
+    to: email,
+    subject: "OVK Miner Admin - Verification Code",
+    html: generateOTPEmailHTML(code),
+  });
+
+  if (!sent) {
+    return { success: false, error: "Failed to send verification email" };
+  }
+
+  return { success: true };
+}
+
+export async function adminLogout() {
+  await clearAdminSession();
+  const supabase = await createClient();
+  await supabase.auth.signOut();
+  redirect("/admin/login");
+}
+
+export async function getPlayers(page: number = 1, search: string = "") {
+  const session = await getAdminSession();
+  if (!session) {
+    throw new Error("Unauthorized");
+  }
+
+  const serviceSupabase = getServiceSupabase();
+  const pageSize = 20;
+  const offset = (page - 1) * pageSize;
+
+  let query = serviceSupabase
+    .from("profiles")
+    .select("id, username, balance_ovk, office_slots, role, created_at, updated_at", { count: "exact" });
+
+  if (search) {
+    query = query.or(`username.ilike.%${search}%,id.eq.${search}`);
+  }
+
+  const { data, error, count } = await query
+    .order("created_at", { ascending: false })
+    .range(offset, offset + pageSize - 1);
+
+  if (error) {
+    throw new Error("Failed to fetch players");
+  }
+
+  return {
+    players: data || [],
+    total: count || 0,
+    page,
+    pageSize,
+    totalPages: Math.ceil((count || 0) / pageSize),
+  };
+}
+
+export async function updatePlayerBalance(
+  playerId: string,
+  newBalance: number
+): Promise<{ success: boolean; error?: string }> {
+  const session = await getAdminSession();
+  if (!session) {
+    return { success: false, error: "Unauthorized" };
+  }
+
+  if (newBalance < 0) {
+    return { success: false, error: "Balance cannot be negative" };
+  }
+
+  const serviceSupabase = getServiceSupabase();
+
+  const { error } = await serviceSupabase
+    .from("profiles")
+    .update({ balance_ovk: newBalance, updated_at: new Date().toISOString() })
+    .eq("id", playerId);
+
+  if (error) {
+    return { success: false, error: "Failed to update balance" };
+  }
+
+  revalidatePath("/admin");
+  return { success: true };
+}
+
+export async function updatePlayerSlots(
+  playerId: string,
+  newSlots: number
+): Promise<{ success: boolean; error?: string }> {
+  const session = await getAdminSession();
+  if (!session) {
+    return { success: false, error: "Unauthorized" };
+  }
+
+  if (newSlots < 1 || newSlots > 100) {
+    return { success: false, error: "Slots must be between 1 and 100" };
+  }
+
+  const serviceSupabase = getServiceSupabase();
+
+  const { error } = await serviceSupabase
+    .from("profiles")
+    .update({ office_slots: newSlots, updated_at: new Date().toISOString() })
+    .eq("id", playerId);
+
+  if (error) {
+    return { success: false, error: "Failed to update slots" };
+  }
+
+  revalidatePath("/admin");
+  return { success: true };
+}
+
+export async function checkAdminAccess(): Promise<boolean> {
+  const session = await getAdminSession();
+  return !!session;
+}

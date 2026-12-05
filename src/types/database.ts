@@ -17,6 +17,7 @@ export interface Database {
           last_sync_at: string;
           office_slots: number;
           unlocked_gen_slots: number;
+          role: string;
           created_at: string;
           updated_at: string;
         };
@@ -27,6 +28,7 @@ export interface Database {
           last_sync_at?: string;
           office_slots?: number;
           unlocked_gen_slots?: number;
+          role?: string;
           created_at?: string;
           updated_at?: string;
         };
@@ -37,8 +39,38 @@ export interface Database {
           last_sync_at?: string;
           office_slots?: number;
           unlocked_gen_slots?: number;
+          role?: string;
           created_at?: string;
           updated_at?: string;
+        };
+      };
+      admin_otp_codes: {
+        Row: {
+          id: string;
+          user_id: string;
+          code_hash: string;
+          expires_at: string;
+          attempts: number;
+          used_at: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          code_hash: string;
+          expires_at: string;
+          attempts?: number;
+          used_at?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          code_hash?: string;
+          expires_at?: string;
+          attempts?: number;
+          used_at?: string | null;
+          created_at?: string;
         };
       };
       miners: {
