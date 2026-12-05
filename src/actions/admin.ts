@@ -256,7 +256,7 @@ export async function getPlayers(page: number = 1, search: string = "") {
 
   let query = serviceSupabase
     .from("profiles")
-    .select("id, username, balance_ovk, office_slots, role, created_at, updated_at", { count: "exact" });
+    .select("id, username, balance_ovk, office_slots, role, is_banned, banned_at, ban_reason, created_at, updated_at", { count: "exact" });
 
   if (search) {
     query = query.or(`username.ilike.%${search}%,id.eq.${search}`);
@@ -277,6 +277,82 @@ export async function getPlayers(page: number = 1, search: string = "") {
     pageSize,
     totalPages: Math.ceil((count || 0) / pageSize),
   };
+}
+
+export async function getAdminUserId(): Promise<string | null> {
+  const session = await getAdminSession();
+  return session?.userId || null;
+}
+
+export async function banPlayer(
+  playerId: string,
+  reason?: string
+): Promise<{ success: boolean; error?: string }> {
+  const session = await getAdminSession();
+  if (!session) {
+    return { success: false, error: "Unauthorized" };
+  }
+
+  if (session.userId === playerId) {
+    return { success: false, error: "Cannot ban yourself" };
+  }
+
+  const serviceSupabase = getServiceSupabase();
+
+  const { data: targetProfile } = await serviceSupabase
+    .from("profiles")
+    .select("role")
+    .eq("id", playerId)
+    .single();
+
+  if (targetProfile?.role === "admin") {
+    return { success: false, error: "Cannot ban another admin" };
+  }
+
+  const { error } = await serviceSupabase
+    .from("profiles")
+    .update({
+      is_banned: true,
+      banned_at: new Date().toISOString(),
+      ban_reason: reason || null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", playerId);
+
+  if (error) {
+    return { success: false, error: "Failed to ban player" };
+  }
+
+  revalidatePath("/admin");
+  return { success: true };
+}
+
+export async function unbanPlayer(
+  playerId: string
+): Promise<{ success: boolean; error?: string }> {
+  const session = await getAdminSession();
+  if (!session) {
+    return { success: false, error: "Unauthorized" };
+  }
+
+  const serviceSupabase = getServiceSupabase();
+
+  const { error } = await serviceSupabase
+    .from("profiles")
+    .update({
+      is_banned: false,
+      banned_at: null,
+      ban_reason: null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", playerId);
+
+  if (error) {
+    return { success: false, error: "Failed to unban player" };
+  }
+
+  revalidatePath("/admin");
+  return { success: true };
 }
 
 export async function updatePlayerBalance(

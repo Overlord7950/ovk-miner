@@ -5,8 +5,11 @@ import { useRouter } from "next/navigation";
 import {
   checkAdminAccess,
   getPlayers,
+  getAdminUserId,
   updatePlayerBalance,
   updatePlayerSlots,
+  banPlayer,
+  unbanPlayer,
   adminLogout,
 } from "@/actions/admin";
 import { Button } from "@/components/ui/Button";
@@ -23,6 +26,10 @@ import {
   Save,
   X,
   Loader2,
+  Ban,
+  CheckCircle,
+  Eye,
+  AlertTriangle,
 } from "lucide-react";
 
 interface Player {
@@ -31,6 +38,9 @@ interface Player {
   balance_ovk: number;
   office_slots: number;
   role: string;
+  is_banned: boolean;
+  banned_at: string | null;
+  ban_reason: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -53,6 +63,9 @@ export default function AdminPage() {
   const [editState, setEditState] = useState<EditState | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [selectedPlayer, setSelectedPlayer] = useState<Player | null>(null);
+  const [banReason, setBanReason] = useState("");
+  const [adminId, setAdminId] = useState<string | null>(null);
 
   const loadPlayers = useCallback(async () => {
     setLoading(true);
@@ -73,6 +86,7 @@ export default function AdminPage() {
         router.push("/admin/login");
       } else {
         loadPlayers();
+        getAdminUserId().then(setAdminId);
       }
     });
   }, [router, loadPlayers]);
@@ -125,6 +139,33 @@ export default function AdminPage() {
     }
 
     setEditState(null);
+    loadPlayers();
+  }
+
+  async function handleBan() {
+    if (!selectedPlayer) return;
+    setSaving(true);
+    const result = await banPlayer(selectedPlayer.id, banReason || undefined);
+    setSaving(false);
+    if (!result.success) {
+      setError(result.error || "Failed to ban");
+      return;
+    }
+    setBanReason("");
+    setSelectedPlayer(null);
+    loadPlayers();
+  }
+
+  async function handleUnban() {
+    if (!selectedPlayer) return;
+    setSaving(true);
+    const result = await unbanPlayer(selectedPlayer.id);
+    setSaving(false);
+    if (!result.success) {
+      setError(result.error || "Failed to unban");
+      return;
+    }
+    setSelectedPlayer(null);
     loadPlayers();
   }
 
@@ -238,6 +279,9 @@ export default function AdminPage() {
                     Player
                   </th>
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-400 uppercase tracking-wider">
+                    Status
+                  </th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-400 uppercase tracking-wider">
                     Balance
                   </th>
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-400 uppercase tracking-wider">
@@ -247,7 +291,7 @@ export default function AdminPage() {
                     Role
                   </th>
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-400 uppercase tracking-wider">
-                    Registered
+                    Actions
                   </th>
                 </tr>
               </thead>
@@ -263,6 +307,19 @@ export default function AdminPage() {
                           {player.id.slice(0, 8)}...
                         </div>
                       </div>
+                    </td>
+                    <td className="px-4 py-4">
+                      {player.is_banned ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded-full bg-red-500/20 text-red-400">
+                          <Ban className="w-3 h-3" />
+                          Banned
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded-full bg-green-500/20 text-green-400">
+                          <CheckCircle className="w-3 h-3" />
+                          Active
+                        </span>
+                      )}
                     </td>
                     <td className="px-4 py-4">
                       {editState?.playerId === player.id && editState.field === "balance" ? (
@@ -350,14 +407,20 @@ export default function AdminPage() {
                         {player.role}
                       </span>
                     </td>
-                    <td className="px-4 py-4 text-sm text-gray-400">
-                      {formatDate(player.created_at)}
+                    <td className="px-4 py-4">
+                      <button
+                        onClick={() => setSelectedPlayer(player)}
+                        className="p-2 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition-colors"
+                        title="View details"
+                      >
+                        <Eye className="w-4 h-4" />
+                      </button>
                     </td>
                   </tr>
                 ))}
                 {players.length === 0 && (
                   <tr>
-                    <td colSpan={5} className="px-4 py-8 text-center text-gray-500">
+                    <td colSpan={6} className="px-4 py-8 text-center text-gray-500">
                       No players found
                     </td>
                   </tr>
@@ -393,6 +456,159 @@ export default function AdminPage() {
           )}
         </div>
       </main>
+
+      {selectedPlayer && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50">
+          <div className="bg-gray-800 rounded-2xl border border-gray-700 w-full max-w-lg max-h-[90vh] overflow-y-auto">
+            <div className="p-6 border-b border-gray-700 flex items-center justify-between">
+              <h2 className="text-xl font-bold text-white">Player Details</h2>
+              <button
+                onClick={() => {
+                  setSelectedPlayer(null);
+                  setBanReason("");
+                  setError("");
+                }}
+                className="p-2 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <div className="text-xs text-gray-500 uppercase mb-1">Username</div>
+                  <div className="text-white font-medium">{selectedPlayer.username || "Anonymous"}</div>
+                </div>
+                <div>
+                  <div className="text-xs text-gray-500 uppercase mb-1">Role</div>
+                  <span
+                    className={`inline-flex px-2 py-1 text-xs font-medium rounded-full ${
+                      selectedPlayer.role === "admin"
+                        ? "bg-amber-500/20 text-amber-400"
+                        : "bg-gray-600/50 text-gray-400"
+                    }`}
+                  >
+                    {selectedPlayer.role}
+                  </span>
+                </div>
+              </div>
+
+              <div>
+                <div className="text-xs text-gray-500 uppercase mb-1">User ID</div>
+                <div className="text-white font-mono text-sm bg-gray-900/50 p-2 rounded break-all">
+                  {selectedPlayer.id}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <div className="text-xs text-gray-500 uppercase mb-1">Balance</div>
+                  <div className="text-amber-400 font-medium">{formatBalance(selectedPlayer.balance_ovk)} OVK</div>
+                </div>
+                <div>
+                  <div className="text-xs text-gray-500 uppercase mb-1">Slots</div>
+                  <div className="text-blue-400 font-medium">{selectedPlayer.office_slots}</div>
+                </div>
+              </div>
+
+              <div>
+                <div className="text-xs text-gray-500 uppercase mb-1">Registered</div>
+                <div className="text-white">{formatDate(selectedPlayer.created_at)}</div>
+              </div>
+
+              <div className="border-t border-gray-700 pt-4">
+                <div className="text-xs text-gray-500 uppercase mb-2">Ban Status</div>
+                {selectedPlayer.is_banned ? (
+                  <div className="bg-red-500/10 border border-red-500/30 rounded-lg p-4">
+                    <div className="flex items-center gap-2 text-red-400 font-medium mb-2">
+                      <Ban className="w-4 h-4" />
+                      Banned
+                    </div>
+                    {selectedPlayer.banned_at && (
+                      <div className="text-sm text-gray-400 mb-1">
+                        Since: {formatDate(selectedPlayer.banned_at)}
+                      </div>
+                    )}
+                    {selectedPlayer.ban_reason && (
+                      <div className="text-sm text-gray-400">
+                        Reason: {selectedPlayer.ban_reason}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2 text-green-400">
+                    <CheckCircle className="w-4 h-4" />
+                    Active
+                  </div>
+                )}
+              </div>
+
+              {error && (
+                <div className="p-3 bg-red-500/10 border border-red-500/30 rounded-lg text-red-400 text-sm">
+                  {error}
+                </div>
+              )}
+
+              {selectedPlayer.id !== adminId && selectedPlayer.role !== "admin" && (
+                <div className="border-t border-gray-700 pt-4">
+                  {selectedPlayer.is_banned ? (
+                    <Button
+                      onClick={handleUnban}
+                      disabled={saving}
+                      className="w-full bg-green-600 hover:bg-green-500"
+                    >
+                      {saving ? (
+                        <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                      ) : (
+                        <CheckCircle className="w-4 h-4 mr-2" />
+                      )}
+                      Unban Player
+                    </Button>
+                  ) : (
+                    <div className="space-y-3">
+                      <Input
+                        type="text"
+                        value={banReason}
+                        onChange={(e) => setBanReason(e.target.value)}
+                        placeholder="Ban reason (optional)"
+                        className="bg-gray-900 border-gray-600"
+                      />
+                      <Button
+                        onClick={handleBan}
+                        disabled={saving}
+                        variant="danger"
+                        className="w-full"
+                      >
+                        {saving ? (
+                          <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                        ) : (
+                          <Ban className="w-4 h-4 mr-2" />
+                        )}
+                        Ban Player
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {selectedPlayer.id === adminId && (
+                <div className="flex items-center gap-2 text-amber-400 text-sm">
+                  <AlertTriangle className="w-4 h-4" />
+                  This is your account
+                </div>
+              )}
+
+              {selectedPlayer.role === "admin" && selectedPlayer.id !== adminId && (
+                <div className="flex items-center gap-2 text-amber-400 text-sm">
+                  <Shield className="w-4 h-4" />
+                  Cannot ban admins
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
