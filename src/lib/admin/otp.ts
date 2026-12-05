@@ -13,7 +13,13 @@ function getServiceClient() {
     throw new Error("Supabase service configuration missing");
   }
 
-  return createClient(url, serviceKey);
+  return createClient(url, serviceKey, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+    },
+  });
 }
 
 export function generateOTPCode(): string {

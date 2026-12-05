@@ -18,10 +18,22 @@ interface AdminAuthResult {
 }
 
 function getServiceSupabase() {
-  return createServiceClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-  );
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY!;
+
+  console.error("Service client config:", {
+    urlPrefix: url?.substring(0, 30),
+    keyPrefix: key?.substring(0, 10),
+    keyLength: key?.length,
+  });
+
+  return createServiceClient(url, key, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+    },
+  });
 }
 
 export async function adminLogin(formData: FormData): Promise<AdminAuthResult> {
@@ -61,6 +73,8 @@ export async function adminLogin(formData: FormData): Promise<AdminAuthResult> {
 
     if (profileError) {
       console.error("Admin profile query error:", {
+        table: "profiles",
+        userId: data.user.id,
         code: profileError.code,
         message: profileError.message,
         details: profileError.details,
