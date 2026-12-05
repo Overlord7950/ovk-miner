@@ -1,28 +1,38 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef, useMemo } from "react";
+import Link from "next/link";
 import { useGame } from "@/context/GameContext";
 import { MinerSlot2D } from "./MinerSlot2D";
-import { GeneratorSlot2D } from "./GeneratorSlot2D";
 import { RoomInventory } from "./RoomInventory";
-import { GeneratorShopModal } from "@/components/generators/GeneratorShopModal";
+import { PixelCharacter } from "./PixelCharacter";
+import { useCharacterMovement } from "@/hooks/useCharacterMovement";
 import { cn } from "@/lib/utils";
 import { formatPower } from "@/lib/utils";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, Zap, ShoppingBag } from "lucide-react";
+import { GeneratorVisual } from "@/components/generators/GeneratorVisual";
 
 export function Room2D() {
   const { profile, stats, generators, userGenerators, isLoading, error } = useGame();
   const [selectedMinerSlot, setSelectedMinerSlot] = useState<number | null>(null);
-  const [selectedGenSlot, setSelectedGenSlot] = useState<number | null>(null);
-  const [showGenShop, setShowGenShop] = useState(false);
+  const roomRef = useRef<HTMLDivElement>(null);
+
+  const obstacles = useMemo(() => [
+    { x: 0, y: 45, width: 30, height: 55 },
+    { x: 70, y: 55, width: 30, height: 45 },
+    { x: 30, y: 50, width: 45, height: 25 },
+  ], []);
+
+  const { position, direction, isWalking, walkFrame, handleClick } = useCharacterMovement(
+    roomRef,
+    obstacles
+  );
 
   if (isLoading) {
     return (
-      <div className="rc-room-wrapper">
-        <div className="rc-room animate-pulse">
-          <div className="absolute inset-0 flex items-center justify-center">
-            <div className="w-20 h-20 rounded-full bg-ovk-500/30 animate-pulse" />
-          </div>
+      <div className="pxl-room-wrapper">
+        <div className="pxl-room pxl-loading">
+          <div className="pxl-loader" />
         </div>
       </div>
     );
@@ -54,18 +64,8 @@ export function Room2D() {
     setSelectedMinerSlot(index);
   };
 
-  const handleGenSlotClick = (index: number) => {
-    setSelectedGenSlot(index);
-    setShowGenShop(true);
-  };
-
   const handleMinerPlaced = () => {
     setSelectedMinerSlot(null);
-  };
-
-  const handleGenShopClose = () => {
-    setShowGenShop(false);
-    setSelectedGenSlot(null);
   };
 
   const powerPercent = stats.availablePowerWatts > 0
@@ -79,259 +79,211 @@ export function Room2D() {
 
   return (
     <>
-      <div className="rc-room-wrapper">
-        <div className="rc-room">
-          <div className="rc-wall">
-            <div className="rc-wall-panel rc-wall-panel-1" />
-            <div className="rc-wall-panel rc-wall-panel-2" />
-            <div className="rc-wall-panel rc-wall-panel-3" />
+      <div className="pxl-room-wrapper">
+        <div
+          ref={roomRef}
+          className="pxl-room"
+          onClick={handleClick}
+        >
+          <div className="pxl-wall">
+            <div className="pxl-brick-row pxl-brick-row-1" />
+            <div className="pxl-brick-row pxl-brick-row-2" />
+            <div className="pxl-brick-row pxl-brick-row-3" />
 
-            <div className="rc-window">
-              <div className="rc-window-sky">
-                <div className="rc-cloud rc-cloud-1" />
-                <div className="rc-cloud rc-cloud-2" />
-                <div className="rc-sun" />
+            <div className="pxl-window">
+              <div className="pxl-window-frame" />
+              <div className="pxl-window-glass">
+                <div className="pxl-sky">
+                  <div className="pxl-cloud pxl-cloud-1" />
+                  <div className="pxl-cloud pxl-cloud-2" />
+                </div>
               </div>
-              <div className="rc-blinds">
-                {[...Array(8)].map((_, i) => (
-                  <div key={i} className="rc-blind" />
+              <div className="pxl-blinds">
+                {[...Array(6)].map((_, i) => (
+                  <div key={i} className="pxl-blind" />
                 ))}
               </div>
-              <div className="rc-window-sill" />
+              <div className="pxl-sill" />
             </div>
 
-            <div className="rc-ac-unit">
-              <div className="rc-ac-body">
-                <div className="rc-ac-vent-row">
-                  {[...Array(5)].map((_, i) => (
-                    <div key={i} className="rc-ac-vent" />
-                  ))}
-                </div>
-                <div className="rc-ac-led animate-pulse" />
+            <div className="pxl-poster-ovk">
+              <div className="pxl-poster-border">
+                <span className="pxl-poster-txt">OVK</span>
+                <div className="pxl-poster-coin" />
               </div>
             </div>
 
-            <div className="rc-poster rc-poster-ovk">
-              <div className="rc-poster-frame">
-                <span className="rc-poster-title">OVK</span>
-                <span className="rc-poster-sub">MINING</span>
-                <div className="rc-poster-coin animate-float" />
+            <div className="pxl-clock">
+              <div className="pxl-clock-face">
+                <div className="pxl-clock-dot" />
+                <div className="pxl-clock-h" />
+                <div className="pxl-clock-m" />
               </div>
             </div>
 
-            <div className="rc-poster rc-poster-chart">
-              <div className="rc-chart-bars">
-                <div className="rc-chart-bar" style={{ height: "40%" }} />
-                <div className="rc-chart-bar" style={{ height: "60%" }} />
-                <div className="rc-chart-bar" style={{ height: "45%" }} />
-                <div className="rc-chart-bar" style={{ height: "80%" }} />
-                <div className="rc-chart-bar animate-pulse" style={{ height: "95%" }} />
-              </div>
+            <div className="pxl-ac">
+              <div className="pxl-ac-vents" />
+              <div className="pxl-ac-led" />
             </div>
 
-            <div className="rc-clock">
-              <div className="rc-clock-face">
-                <div className="rc-clock-center" />
-                <div className="rc-clock-hand-h" />
-                <div className="rc-clock-hand-m animate-spin-slow" />
-              </div>
-            </div>
-
-            <div className="rc-wall-shelf">
-              <div className="rc-shelf-board" />
-              <div className="rc-shelf-items">
-                <div className="rc-trophy" />
-                <div className="rc-books">
-                  <div className="rc-book rc-book-1" />
-                  <div className="rc-book rc-book-2" />
-                  <div className="rc-book rc-book-3" />
-                </div>
-                <div className="rc-plant-small">
-                  <div className="rc-plant-pot-sm" />
-                  <div className="rc-plant-leaves-sm" />
-                </div>
-              </div>
+            <div className="pxl-shelf-deco">
+              <div className="pxl-shelf-wood" />
+              <div className="pxl-trophy" />
+              <div className="pxl-book pxl-book-1" />
+              <div className="pxl-book pxl-book-2" />
             </div>
           </div>
 
-          <div className="rc-floor">
-            <div className="rc-floor-wood" />
-            <div className="rc-floor-shadow" />
+          <div className="pxl-floor">
+            <div className="pxl-floor-pattern" />
           </div>
 
-          <div className="rc-workstation">
-            <div className="rc-desk">
-              <div className="rc-desk-surface" />
-              <div className="rc-desk-drawer" />
-              <div className="rc-desk-legs" />
+          <div className="pxl-desk-area">
+            <div className="pxl-desk">
+              <div className="pxl-desk-top" />
+              <div className="pxl-desk-body" />
+              <div className="pxl-desk-legs" />
             </div>
-
-            <div className="rc-pc-setup">
-              <div className="rc-monitor">
-                <div className="rc-monitor-screen">
-                  <div className="rc-screen-content">
-                    <div className="rc-screen-line rc-screen-line-1" />
-                    <div className="rc-screen-line rc-screen-line-2" />
-                    <div className="rc-screen-graph" />
-                  </div>
-                </div>
-                <div className="rc-monitor-base" />
+            <div className="pxl-monitor">
+              <div className="pxl-monitor-screen">
+                <div className="pxl-screen-glow" />
               </div>
-              <div className="rc-keyboard" />
-              <div className="rc-mouse" />
-              <div className="rc-coffee-mug">
-                <div className="rc-steam animate-float" />
-              </div>
+              <div className="pxl-monitor-stand" />
             </div>
-
-            <div className="rc-chair">
-              <div className="rc-chair-back" />
-              <div className="rc-chair-seat" />
-              <div className="rc-chair-wheels" />
-            </div>
-
-            <div className="rc-operator">
-              <div className="rc-op-head">
-                <div className="rc-op-hair" />
-                <div className="rc-op-face" />
-              </div>
-              <div className="rc-op-body" />
-              <div className="rc-op-arms">
-                <div className="rc-op-arm rc-op-arm-l" />
-                <div className="rc-op-arm rc-op-arm-r animate-typing" />
-              </div>
-            </div>
-
-            <div className="rc-plant-big">
-              <div className="rc-plant-pot-lg" />
-              <div className="rc-plant-stem" />
-              <div className="rc-plant-leaf rc-leaf-1" />
-              <div className="rc-plant-leaf rc-leaf-2" />
-              <div className="rc-plant-leaf rc-leaf-3" />
+            <div className="pxl-chair" />
+            <div className="pxl-plant">
+              <div className="pxl-pot" />
+              <div className="pxl-leaves" />
             </div>
           </div>
 
-          <div className="rc-generator-station">
-            <div className="rc-gen-cabinet">
-              <div className="rc-gen-top">
-                <div className="rc-gen-label">POWER STATION</div>
-                <div className="rc-gen-meter">
-                  <div className="rc-meter-display">
-                    <span className={cn(
-                      "font-mono text-[8px] md:text-[10px]",
-                      stats.isPowerDeficit ? "text-red-400" : "text-green-400"
-                    )}>
-                      {formatPower(stats.availablePowerWatts)}
-                    </span>
-                  </div>
-                  <div className="rc-meter-bar">
-                    <div
-                      className={cn(
-                        "rc-meter-fill",
-                        stats.isPowerDeficit ? "bg-red-500" : powerPercent > 80 ? "bg-yellow-500" : "bg-green-400"
-                      )}
-                      style={{ width: `${powerPercent}%` }}
-                    />
-                  </div>
+          <div className="pxl-power-station">
+            <div className="pxl-station-frame">
+              <div className="pxl-station-top">
+                <span className="pxl-station-label">POWER</span>
+                <div className={cn(
+                  "pxl-station-status",
+                  stats.isPowerDeficit ? "pxl-status-red" : "pxl-status-green"
+                )}>
+                  {formatPower(stats.totalPowerWatts)}/{formatPower(stats.availablePowerWatts)}
                 </div>
               </div>
-              <div className="rc-gen-slots">
+              <div className="pxl-station-meter">
+                <div
+                  className={cn(
+                    "pxl-meter-fill",
+                    stats.isPowerDeficit ? "bg-red-500" : powerPercent > 80 ? "bg-yellow-500" : "bg-green-500"
+                  )}
+                  style={{ width: `${powerPercent}%` }}
+                />
+              </div>
+              <div className="pxl-gen-display">
                 {[1, 2, 3, 4].map((slotIndex) => {
                   const isUnlocked = slotIndex <= unlockedGenSlots;
                   const userGen = generatorMap.get(slotIndex);
+                  const gen = userGen?.generator;
+
                   return (
-                    <div key={slotIndex} className="rc-gen-slot-wrapper">
-                      <GeneratorSlot2D
-                        slotIndex={slotIndex}
-                        userGenerator={userGen}
-                        isUnlocked={isUnlocked}
-                        isSelected={selectedGenSlot === slotIndex}
-                        onSlotClick={handleGenSlotClick}
-                      />
+                    <div
+                      key={slotIndex}
+                      className={cn(
+                        "pxl-gen-box",
+                        !isUnlocked && "pxl-gen-box-locked",
+                        gen && "pxl-gen-box-active"
+                      )}
+                    >
+                      {gen ? (
+                        <GeneratorVisual
+                          generatorId={gen.id}
+                          tier={gen.tier}
+                          iconKey={gen.icon_key}
+                          isActive={true}
+                          size="sm"
+                        />
+                      ) : isUnlocked ? (
+                        <div className="pxl-gen-empty" />
+                      ) : (
+                        <div className="pxl-gen-lock" />
+                      )}
                       <div className={cn(
-                        "rc-gen-led",
-                        userGen?.generator ? "bg-yellow-400 animate-pulse" : "bg-gray-600"
+                        "pxl-gen-led",
+                        gen ? "bg-yellow-400" : "bg-gray-600"
                       )} />
                     </div>
                   );
                 })}
               </div>
-              <div className="rc-gen-bottom">
-                <div className="rc-gen-vent" />
-                <div className="rc-gen-vent" />
-                <div className="rc-gen-vent" />
-              </div>
-            </div>
-            <div className="rc-cables">
-              <div className="rc-cable rc-cable-1" />
-              <div className="rc-cable rc-cable-2" />
+              <Link
+                href="/shop"
+                className="pxl-station-link"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <ShoppingBag className="w-3 h-3" />
+                <span>Магазин</span>
+              </Link>
             </div>
           </div>
 
-          <div className="rc-mining-area">
-            <div className="rc-area-header">
-              <div className="rc-status-led-container">
-                <div className={cn(
-                  "rc-status-led",
-                  stats.usedSlots > 0 ? "bg-green-400 shadow-green-400/50 animate-pulse" : "bg-gray-500"
-                )} />
-              </div>
-              <span className="rc-area-title">MINING FARM</span>
-              <span className="rc-area-count">{stats.usedSlots}/{totalSlots}</span>
+          <div className="pxl-mining-farm">
+            <div className="pxl-farm-header">
+              <div className={cn(
+                "pxl-farm-led",
+                stats.usedSlots > 0 ? "bg-green-400" : "bg-gray-500"
+              )} />
+              <span className="pxl-farm-title">MINING FARM</span>
+              <span className="pxl-farm-count">{stats.usedSlots}/{totalSlots}</span>
             </div>
 
-            <div className="rc-shelves-container">
+            <div className="pxl-shelves">
               {Array.from({ length: numRows }, (_, rowIndex) => {
                 const rowStart = rowIndex * slotsPerRow;
                 const rowSlots = Math.min(slotsPerRow, totalSlots - rowStart);
                 const numShelves = Math.ceil(rowSlots / slotsPerShelf);
 
                 return (
-                  <div key={rowIndex} className="rc-shelf-row">
-                    <div className="rc-shelf-unit">
-                      <div className="rc-shelf-back" />
-                      <div className="rc-shelf-sides" />
-                      <div className="rc-miners-row">
+                  <div key={rowIndex} className="pxl-shelf-row">
+                    <div className="pxl-shelf-unit">
+                      <div className="pxl-shelf-frame" />
+                      <div className="pxl-slots-row">
                         {Array.from({ length: numShelves }, (_, shelfIndex) => {
                           const shelfStart = rowStart + shelfIndex * slotsPerShelf;
                           const shelfSlots = Math.min(slotsPerShelf, totalSlots - shelfStart);
 
                           return (
-                            <div key={shelfIndex} className="rc-miner-shelf">
-                              <div className="rc-shelf-platform">
-                                <div className="rc-platform-surface" />
-                                {Array.from({ length: shelfSlots }, (_, slotInShelf) => {
-                                  const slotIndex = shelfStart + slotInShelf;
-                                  return (
+                            <div key={shelfIndex} className="pxl-slot-group">
+                              {Array.from({ length: shelfSlots }, (_, slotInShelf) => {
+                                const slotIndex = shelfStart + slotInShelf;
+                                return (
+                                  <div
+                                    key={slotIndex}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleMinerSlotClick(slotIndex);
+                                    }}
+                                  >
                                     <MinerSlot2D
-                                      key={slotIndex}
                                       slotIndex={slotIndex}
                                       userMiner={slotMiners.get(slotIndex)}
                                       isSelected={selectedMinerSlot === slotIndex}
                                       onPlaceClick={handleMinerSlotClick}
                                     />
-                                  );
-                                })}
-                              </div>
-                              <div className="rc-shelf-bracket-l" />
-                              <div className="rc-shelf-bracket-r" />
+                                  </div>
+                                );
+                              })}
                             </div>
                           );
                         })}
                       </div>
-                      <div className="rc-shelf-base">
-                        <div className="rc-base-panel" />
-                        <div className="rc-base-leds">
-                          {Array.from({ length: 4 }, (_, i) => (
-                            <div
-                              key={i}
-                              className={cn(
-                                "rc-base-led",
-                                slotMiners.has(rowStart + i) ? "bg-green-400 animate-blink" : "bg-gray-700"
-                              )}
-                            />
-                          ))}
-                        </div>
+                      <div className="pxl-shelf-base">
+                        {Array.from({ length: 4 }, (_, i) => (
+                          <div
+                            key={i}
+                            className={cn(
+                              "pxl-base-led",
+                              slotMiners.has(rowStart + i) ? "bg-green-400" : "bg-gray-700"
+                            )}
+                          />
+                        ))}
                       </div>
                     </div>
                   </div>
@@ -340,22 +292,26 @@ export function Room2D() {
             </div>
           </div>
 
+          <PixelCharacter
+            x={position.x}
+            y={position.y}
+            direction={direction}
+            isWalking={isWalking}
+            walkFrame={walkFrame}
+          />
+
           {stats.isPowerDeficit && (
-            <div className="rc-power-warning">
-              <div className="rc-warning-sign animate-pulse">
-                <AlertTriangle className="w-5 h-5 md:w-6 md:h-6 text-red-500" />
-                <div className="rc-warning-text">
-                  <span>POWER DEFICIT</span>
-                  <span className="text-[10px] opacity-70">-50% Mining Rate</span>
-                </div>
+            <div className="pxl-warning">
+              <AlertTriangle className="w-4 h-4 text-red-400" />
+              <div className="pxl-warning-text">
+                <span>POWER DEFICIT</span>
+                <span className="text-[9px]">-50%</span>
               </div>
             </div>
           )}
 
-          <div className="rc-room-lights">
-            <div className="rc-light rc-light-1" />
-            <div className="rc-light rc-light-2" />
-            <div className="rc-light rc-light-3" />
+          <div className="pxl-controls-hint">
+            <span>WASD / Стрелки / Клик</span>
           </div>
         </div>
       </div>
@@ -365,13 +321,6 @@ export function Room2D() {
         onPlaced={handleMinerPlaced}
         onCancel={() => setSelectedMinerSlot(null)}
       />
-
-      {showGenShop && (
-        <GeneratorShopModal
-          selectedSlot={selectedGenSlot}
-          onClose={handleGenShopClose}
-        />
-      )}
     </>
   );
 }

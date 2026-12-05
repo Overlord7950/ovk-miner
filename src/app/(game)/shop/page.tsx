@@ -1,17 +1,22 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useGame } from "@/context/GameContext";
 import { ShopGrid } from "@/components/shop/ShopGrid";
+import { GeneratorShopSection } from "@/components/shop/GeneratorShopSection";
 import { Card, CardContent } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { formatOVK } from "@/lib/utils";
-import { Coins, Loader2, Store, AlertTriangle, RefreshCw, Activity } from "lucide-react";
+import { Coins, Loader2, Store, AlertTriangle, RefreshCw, Activity, Cpu, Zap } from "lucide-react";
+import { cn } from "@/lib/utils";
+
+type TabType = "miners" | "generators";
 
 export default function ShopPage() {
   const { user, profile, stats, isLoading, error } = useGame();
   const router = useRouter();
+  const [activeTab, setActiveTab] = useState<TabType>("miners");
 
   useEffect(() => {
     if (!isLoading && !user) {
@@ -25,9 +30,9 @@ export default function ShopPage() {
 
   if (isLoading) {
     return (
-      <div className="min-h-[80vh] flex items-center justify-center">
-        <div className="text-center">
-          <Loader2 className="w-8 h-8 animate-spin text-ovk-400 mx-auto mb-4" />
+      <div className="pxl-shop-loading">
+        <div className="pxl-loader-box">
+          <Loader2 className="w-8 h-8 animate-spin text-ovk-400" />
           <p className="text-dark-muted">Загрузка магазина...</p>
         </div>
       </div>
@@ -36,7 +41,7 @@ export default function ShopPage() {
 
   if (error) {
     return (
-      <div className="min-h-[80vh] flex items-center justify-center px-4">
+      <div className="pxl-shop-error">
         <Card className="w-full max-w-md">
           <CardContent className="py-8 text-center">
             <AlertTriangle className="w-12 h-12 text-red-400 mx-auto mb-4" />
@@ -57,48 +62,65 @@ export default function ShopPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-dark-bg via-dark-bg to-dark-card/50">
-      <div className="container mx-auto px-2 md:px-4 py-4 md:py-6">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 md:w-12 md:h-12 rounded-xl bg-gradient-to-br from-purple-500 to-purple-600 flex items-center justify-center shadow-lg shadow-purple-500/20">
-              <Store className="w-5 h-5 md:w-6 md:h-6 text-white" />
+    <div className="pxl-shop-page">
+      <div className="pxl-shop-container">
+        <div className="pxl-shop-header">
+          <div className="pxl-shop-title-row">
+            <div className="pxl-shop-icon">
+              <Store className="w-5 h-5 md:w-6 md:h-6" />
             </div>
             <div>
-              <h1 className="text-xl md:text-2xl font-bold">Магазин майнеров</h1>
-              <p className="text-dark-muted text-xs md:text-sm">
-                Выберите и купите новые майнеры для офиса
-              </p>
+              <h1 className="pxl-shop-title">Магазин</h1>
+              <p className="pxl-shop-subtitle">Оборудование для майнинг-офиса</p>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
-            <div className="rounded-xl border-2 border-ovk-500/30 bg-gradient-to-r from-ovk-500/10 to-ovk-600/5 px-4 py-2">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-lg bg-ovk-500/20 flex items-center justify-center">
-                  <Coins className="w-5 h-5 text-ovk-400" />
-                </div>
-                <div>
-                  <div className="text-xs text-dark-muted">Ваш баланс</div>
-                  <div className="text-lg md:text-xl font-bold text-ovk-400 font-mono">
-                    {profile ? formatOVK(profile.balance_ovk) : "..."} OVK
-                  </div>
+          <div className="pxl-shop-balance">
+            <div className="pxl-balance-box">
+              <Coins className="w-5 h-5 text-ovk-400" />
+              <div>
+                <div className="pxl-balance-label">Баланс</div>
+                <div className="pxl-balance-value">
+                  {profile ? formatOVK(profile.balance_ovk) : "..."} OVK
                 </div>
               </div>
             </div>
-
             {stats && stats.effectiveOvkPerMinute > 0 && (
-              <div className="hidden md:flex items-center gap-2 px-3 py-2 rounded-lg bg-blue-500/10 border border-blue-500/20">
+              <div className="pxl-income-box">
                 <Activity className="w-4 h-4 text-blue-400" />
-                <div className="text-sm text-blue-400">
-                  +{stats.effectiveOvkPerMinute.toFixed(2)}/мин
-                </div>
+                <span>+{stats.effectiveOvkPerMinute.toFixed(2)}/мин</span>
               </div>
             )}
           </div>
         </div>
 
-        <ShopGrid />
+        <div className="pxl-shop-tabs">
+          <button
+            onClick={() => setActiveTab("miners")}
+            className={cn(
+              "pxl-tab",
+              activeTab === "miners" && "pxl-tab-active"
+            )}
+          >
+            <Cpu className="w-4 h-4" />
+            <span>Майнеры</span>
+          </button>
+          <button
+            onClick={() => setActiveTab("generators")}
+            className={cn(
+              "pxl-tab",
+              activeTab === "generators" && "pxl-tab-active"
+            )}
+          >
+            <Zap className="w-4 h-4" />
+            <span>Генераторы</span>
+          </button>
+        </div>
+
+        <div className="pxl-shop-content">
+          {activeTab === "miners" && <ShopGrid />}
+          {activeTab === "generators" && <GeneratorShopSection />}
+        </div>
       </div>
     </div>
   );
