@@ -25,124 +25,147 @@ function getServiceSupabase() {
 }
 
 export async function adminLogin(formData: FormData): Promise<AdminAuthResult> {
-  const email = formData.get("email") as string;
-  const password = formData.get("password") as string;
+  try {
+    const email = formData.get("email") as string;
+    const password = formData.get("password") as string;
 
-  if (!email || !password) {
-    return { success: false, error: "Email and password required" };
-  }
+    if (!email || !password) {
+      return { success: false, error: "Email and password required" };
+    }
 
-  const supabase = await createClient();
+    if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
+      return { success: false, error: "Server not configured (service key)" };
+    }
 
-  const { data, error } = await supabase.auth.signInWithPassword({
-    email,
-    password,
-  });
+    if (!process.env.ADMIN_SESSION_SECRET) {
+      return { success: false, error: "Server not configured (session secret)" };
+    }
 
-  if (error || !data.user) {
-    return { success: false, error: "Invalid credentials" };
-  }
+    const supabase = await createClient();
 
-  const serviceSupabase = getServiceSupabase();
-  const { data: profile } = await serviceSupabase
-    .from("profiles")
-    .select("role")
-    .eq("id", data.user.id)
-    .single();
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+    });
 
-  if (!profile || profile.role !== "admin") {
-    await supabase.auth.signOut();
-    return { success: false, error: "Access denied" };
-  }
+    if (error || !data.user) {
+      return { success: false, error: "Invalid credentials" };
+    }
 
-  const { code, canResend } = await createOTPCode(data.user.id);
+    const serviceSupabase = getServiceSupabase();
+    const { data: profile, error: profileError } = await serviceSupabase
+      .from("profiles")
+      .select("role")
+      .eq("id", data.user.id)
+      .single();
 
-  if (!canResend) {
-    const cooldown = await getResendCooldown(data.user.id);
+    if (profileError || !profile || profile.role !== "admin") {
+      await supabase.auth.signOut();
+      return { success: false, error: "Access denied" };
+    }
+
+    const { code, canResend } = await createOTPCode(data.user.id);
+
+    if (!canResend) {
+      const cooldown = await getResendCooldown(data.user.id);
+      return {
+        success: true,
+        stage: "otp",
+        userId: data.user.id,
+        email: data.user.email!,
+        cooldown,
+      };
+    }
+
+    const sent = await sendEmail({
+      to: data.user.email!,
+      subject: "OVK Miner Admin - Verification Code",
+      html: generateOTPEmailHTML(code),
+    });
+
+    if (!sent) {
+      return { success: false, error: "Failed to send email. Check RESEND_API_KEY or SMTP config." };
+    }
+
     return {
       success: true,
       stage: "otp",
       userId: data.user.id,
       email: data.user.email!,
-      cooldown,
     };
+  } catch (err) {
+    console.error("Admin login error:", err);
+    return { success: false, error: "Server error. Check logs." };
   }
-
-  const sent = await sendEmail({
-    to: data.user.email!,
-    subject: "OVK Miner Admin - Verification Code",
-    html: generateOTPEmailHTML(code),
-  });
-
-  if (!sent) {
-    return { success: false, error: "Failed to send verification email" };
-  }
-
-  return {
-    success: true,
-    stage: "otp",
-    userId: data.user.id,
-    email: data.user.email!,
-  };
 }
 
 export async function adminVerifyOTP(formData: FormData): Promise<AdminAuthResult> {
-  const userId = formData.get("userId") as string;
-  const email = formData.get("email") as string;
-  const code = formData.get("code") as string;
+  try {
+    const userId = formData.get("userId") as string;
+    const email = formData.get("email") as string;
+    const code = formData.get("code") as string;
 
-  if (!userId || !email || !code) {
-    return { success: false, error: "Missing required fields" };
+    if (!userId || !email || !code) {
+      return { success: false, error: "Missing required fields" };
+    }
+
+    if (!/^\d{6}$/.test(code)) {
+      return { success: false, error: "Code must be 6 digits" };
+    }
+
+    const result = await verifyOTPCode(userId, code);
+
+    if (!result.success) {
+      return {
+        success: false,
+        error: result.error,
+      };
+    }
+
+    await createAdminSession(userId, email);
+
+    return { success: true };
+  } catch (err) {
+    console.error("Admin verify OTP error:", err);
+    return { success: false, error: "Server error" };
   }
-
-  if (!/^\d{6}$/.test(code)) {
-    return { success: false, error: "Code must be 6 digits" };
-  }
-
-  const result = await verifyOTPCode(userId, code);
-
-  if (!result.success) {
-    return {
-      success: false,
-      error: result.error,
-    };
-  }
-
-  await createAdminSession(userId, email);
-
-  return { success: true };
 }
 
 export async function adminResendOTP(formData: FormData): Promise<AdminAuthResult> {
-  const userId = formData.get("userId") as string;
-  const email = formData.get("email") as string;
+  try {
+    const userId = formData.get("userId") as string;
+    const email = formData.get("email") as string;
 
-  if (!userId || !email) {
-    return { success: false, error: "Missing required fields" };
+    if (!userId || !email) {
+      return { success: false, error: "Missing required fields" };
+    }
+
+    const cooldown = await getResendCooldown(userId);
+    if (cooldown > 0) {
+      return { success: false, error: `Wait ${cooldown}s before resending`, cooldown };
+    }
+
+    const { code, canResend } = await createOTPCode(userId);
+
+    if (!canResend) {
+      return { success: false, error: "Please wait before requesting new code" };
+    }
+
+    const sent = await sendEmail({
+      to: email,
+      subject: "OVK Miner Admin - Verification Code",
+      html: generateOTPEmailHTML(code),
+    });
+
+    if (!sent) {
+      return { success: false, error: "Failed to send verification email" };
+    }
+
+    return { success: true };
+  } catch (err) {
+    console.error("Admin resend OTP error:", err);
+    return { success: false, error: "Server error" };
   }
-
-  const cooldown = await getResendCooldown(userId);
-  if (cooldown > 0) {
-    return { success: false, error: `Wait ${cooldown}s before resending`, cooldown };
-  }
-
-  const { code, canResend } = await createOTPCode(userId);
-
-  if (!canResend) {
-    return { success: false, error: "Please wait before requesting new code" };
-  }
-
-  const sent = await sendEmail({
-    to: email,
-    subject: "OVK Miner Admin - Verification Code",
-    html: generateOTPEmailHTML(code),
-  });
-
-  if (!sent) {
-    return { success: false, error: "Failed to send verification email" };
-  }
-
-  return { success: true };
 }
 
 export async function adminLogout() {

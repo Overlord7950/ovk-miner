@@ -63,7 +63,8 @@ export async function createOTPCode(userId: string): Promise<{ code: string; can
   });
 
   if (error) {
-    throw new Error("Failed to create OTP code");
+    console.error("OTP insert error:", error);
+    throw new Error("Failed to create OTP code. Run admin-migration.sql first.");
   }
 
   return { code, canResend: true };

@@ -40,26 +40,31 @@ export default function AdminLoginPage() {
     setError("");
     setLoading(true);
 
-    const formData = new FormData();
-    formData.set("email", email);
-    formData.set("password", password);
+    try {
+      const formData = new FormData();
+      formData.set("email", email);
+      formData.set("password", password);
 
-    const result = await adminLogin(formData);
+      const result = await adminLogin(formData);
 
-    setLoading(false);
-
-    if (!result.success) {
-      setError(result.error || "Login failed");
-      return;
-    }
-
-    if (result.stage === "otp" && result.userId && result.email) {
-      setUserId(result.userId);
-      setUserEmail(result.email);
-      setStage("otp");
-      if (result.cooldown) {
-        setCooldown(result.cooldown);
+      if (!result.success) {
+        setError(result.error || "Login failed");
+        setLoading(false);
+        return;
       }
+
+      if (result.stage === "otp" && result.userId && result.email) {
+        setUserId(result.userId);
+        setUserEmail(result.email);
+        setStage("otp");
+        if (result.cooldown) {
+          setCooldown(result.cooldown);
+        }
+      }
+      setLoading(false);
+    } catch {
+      setError("Server error. Check configuration.");
+      setLoading(false);
     }
   }
 
@@ -68,22 +73,26 @@ export default function AdminLoginPage() {
     setError("");
     setLoading(true);
 
-    const formData = new FormData();
-    formData.set("userId", userId);
-    formData.set("email", userEmail);
-    formData.set("code", code);
+    try {
+      const formData = new FormData();
+      formData.set("userId", userId);
+      formData.set("email", userEmail);
+      formData.set("code", code);
 
-    const result = await adminVerifyOTP(formData);
+      const result = await adminVerifyOTP(formData);
 
-    setLoading(false);
+      if (!result.success) {
+        setError(result.error || "Verification failed");
+        setCode("");
+        setLoading(false);
+        return;
+      }
 
-    if (!result.success) {
-      setError(result.error || "Verification failed");
-      setCode("");
-      return;
+      router.push("/admin");
+    } catch {
+      setError("Server error. Try again.");
+      setLoading(false);
     }
-
-    router.push("/admin");
   }
 
   async function handleResendCode() {
@@ -92,24 +101,29 @@ export default function AdminLoginPage() {
     setError("");
     setLoading(true);
 
-    const formData = new FormData();
-    formData.set("userId", userId);
-    formData.set("email", userEmail);
+    try {
+      const formData = new FormData();
+      formData.set("userId", userId);
+      formData.set("email", userEmail);
 
-    const result = await adminResendOTP(formData);
+      const result = await adminResendOTP(formData);
 
-    setLoading(false);
-
-    if (!result.success) {
-      if (result.cooldown) {
-        setCooldown(result.cooldown);
+      if (!result.success) {
+        if (result.cooldown) {
+          setCooldown(result.cooldown);
+        }
+        setError(result.error || "Failed to resend code");
+        setLoading(false);
+        return;
       }
-      setError(result.error || "Failed to resend code");
-      return;
-    }
 
-    setCooldown(60);
-    setCode("");
+      setCooldown(60);
+      setCode("");
+      setLoading(false);
+    } catch {
+      setError("Server error. Try again.");
+      setLoading(false);
+    }
   }
 
   function handleBack() {
