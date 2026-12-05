@@ -13,8 +13,9 @@ import { formatPower } from "@/lib/utils";
 import { AlertTriangle, ShoppingBag } from "lucide-react";
 import { GeneratorVisual } from "@/components/generators/GeneratorVisual";
 
-const MAX_SLOTS = 24;
-const SLOTS_PER_SHELF = 4;
+const TIERS = 3;
+const SLOTS_PER_TIER = 2;
+const TOTAL_SHELF_SLOTS = TIERS * SLOTS_PER_TIER;
 
 export function Room2D() {
   const { profile, stats, generators, userGenerators, isLoading, error } = useGame();
@@ -25,7 +26,7 @@ export function Room2D() {
   const obstacles = useMemo(() => [
     { x: 0, y: 50, width: 25, height: 50 },
     { x: 75, y: 50, width: 25, height: 50 },
-    { x: 25, y: 50, width: 50, height: 20 },
+    { x: 38, y: 52, width: 24, height: 48 },
   ], []);
 
   const { position, direction, isWalking, walkFrame, handleClick } = useCharacterMovement(
@@ -47,7 +48,7 @@ export function Room2D() {
     return null;
   }
 
-  const unlockedSlots = profile.office_slots;
+  const unlockedSlots = Math.min(profile.office_slots, TOTAL_SHELF_SLOTS);
   const slotMiners = new Map(
     stats.placedMiners
       .filter((um) => um.slot_index !== null)
@@ -77,17 +78,15 @@ export function Room2D() {
     ? Math.min((stats.totalPowerWatts / stats.availablePowerWatts) * 100, 100)
     : 0;
 
-  const numShelves = Math.ceil(MAX_SLOTS / SLOTS_PER_SHELF);
-
-  const shelves = Array.from({ length: numShelves }, (_, shelfIndex) => {
-    const startSlot = shelfIndex * SLOTS_PER_SHELF;
-    const slots = Array.from({ length: SLOTS_PER_SHELF }, (_, i) => {
+  const tiers = Array.from({ length: TIERS }, (_, tierIndex) => {
+    const startSlot = tierIndex * SLOTS_PER_TIER;
+    const slots = Array.from({ length: SLOTS_PER_TIER }, (_, i) => {
       const slotIndex = startSlot + i;
       const isUnlocked = slotIndex < unlockedSlots;
       const userMiner = slotMiners.get(slotIndex);
       return { slotIndex, isUnlocked, userMiner };
     });
-    return { shelfIndex, slots };
+    return { tierIndex, slots };
   });
 
   return (
@@ -230,78 +229,60 @@ export function Room2D() {
             </div>
           </div>
 
-          <div className="pxl-rack-area">
-            <div className="pxl-rack-frame">
-              <div className="pxl-rack-header">
+          <div className="pxl-shelf-3t">
+            <div className="pxl-shelf-3t-frame">
+              <div className="pxl-shelf-3t-post pxl-shelf-3t-post-l" />
+              <div className="pxl-shelf-3t-post pxl-shelf-3t-post-r" />
+
+              <div className="pxl-shelf-3t-top">
+                <div className="pxl-shelf-3t-label">MINERS</div>
                 <div className={cn(
-                  "pxl-rack-led",
-                  stats.usedSlots > 0 ? "pxl-led-on" : "pxl-led-off"
+                  "pxl-shelf-3t-led",
+                  stats.usedSlots > 0 ? "pxl-led-active" : ""
                 )} />
-                <span className="pxl-rack-title">MINING RACK</span>
-                <span className="pxl-rack-count">{stats.usedSlots}/{unlockedSlots}</span>
               </div>
 
-              <div className="pxl-rack-body">
-                <div className="pxl-rack-side pxl-rack-left" />
-                <div className="pxl-rack-side pxl-rack-right" />
-
-                <div className="pxl-rack-shelves">
-                  {shelves.map(({ shelfIndex, slots }) => (
-                    <div key={shelfIndex} className="pxl-shelf">
-                      <div className="pxl-shelf-wood">
-                        <div className="pxl-shelf-highlight" />
-                      </div>
-                      <div className="pxl-shelf-slots">
-                        {slots.map(({ slotIndex, isUnlocked, userMiner }) => (
-                          <div
-                            key={slotIndex}
-                            className="pxl-slot-wrapper"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (isUnlocked) {
-                                handleMinerSlotClick(slotIndex);
-                              }
-                            }}
-                          >
-                            <MinerSlot2D
-                              slotIndex={slotIndex}
-                              userMiner={userMiner}
-                              isSelected={selectedMinerSlot === slotIndex}
-                              isLocked={!isUnlocked}
-                              onPlaceClick={handleMinerSlotClick}
-                            />
-                          </div>
-                        ))}
-                      </div>
-                      <div className="pxl-shelf-support" />
-                      <div className="pxl-shelf-leds">
-                        {slots.map(({ slotIndex, userMiner }) => (
-                          <div
-                            key={slotIndex}
-                            className={cn(
-                              "pxl-sled",
-                              userMiner ? "pxl-sled-on" : "pxl-sled-off"
-                            )}
-                          />
-                        ))}
-                      </div>
+              <div className="pxl-shelf-3t-tiers">
+                {tiers.map(({ tierIndex, slots }) => (
+                  <div key={tierIndex} className="pxl-tier">
+                    <div className="pxl-tier-board">
+                      <div className="pxl-tier-edge" />
                     </div>
-                  ))}
-                </div>
-
-                <div className="pxl-rack-cables">
-                  <div className="pxl-cable pxl-cable-1" />
-                  <div className="pxl-cable pxl-cable-2" />
-                  <div className="pxl-cable pxl-cable-3" />
-                </div>
+                    <div className="pxl-tier-slots">
+                      {slots.map(({ slotIndex, isUnlocked, userMiner }) => (
+                        <div
+                          key={slotIndex}
+                          className="pxl-tier-slot"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (isUnlocked) {
+                              handleMinerSlotClick(slotIndex);
+                            }
+                          }}
+                        >
+                          <MinerSlot2D
+                            slotIndex={slotIndex}
+                            userMiner={userMiner}
+                            isSelected={selectedMinerSlot === slotIndex}
+                            isLocked={!isUnlocked}
+                            onPlaceClick={handleMinerSlotClick}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
               </div>
 
-              <div className="pxl-rack-footer">
-                <div className="pxl-rack-vent" />
-                <div className="pxl-rack-vent" />
-                <div className="pxl-rack-vent" />
+              <div className="pxl-shelf-3t-base">
+                <div className="pxl-shelf-3t-feet">
+                  <div className="pxl-shelf-3t-foot" />
+                  <div className="pxl-shelf-3t-foot" />
+                </div>
               </div>
             </div>
+
+            <div className="pxl-shelf-3t-count">{stats.usedSlots}/{unlockedSlots}</div>
           </div>
 
           <PixelCharacter
