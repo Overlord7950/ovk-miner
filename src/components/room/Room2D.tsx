@@ -8,13 +8,15 @@ import { MinerSlot2D } from "./MinerSlot2D";
 import { RoomInventory } from "./RoomInventory";
 import { cn } from "@/lib/utils";
 import { formatPower } from "@/lib/utils";
-import { AlertTriangle, ShoppingBag, ChevronLeft, ChevronRight, Lock } from "lucide-react";
+import { AlertTriangle, ShoppingBag, ChevronLeft, ChevronRight, Lock, Zap } from "lucide-react";
 import { GeneratorVisual } from "@/components/generators/GeneratorVisual";
 import { switchRoom, unlockRoom } from "@/actions/miners";
 
 const TIERS = 3;
 const SLOTS_PER_TIER = 2;
 const TOTAL_SHELF_SLOTS = TIERS * SLOTS_PER_TIER;
+const GEN_TIERS = 2;
+const GEN_SLOTS_PER_TIER = 2;
 
 export function Room2D() {
   const { profile, stats, generators, userGenerators, isLoading, error, updateProfile } = useGame();
@@ -127,6 +129,18 @@ export function Room2D() {
     return { tierIndex, slots };
   });
 
+  const genTiers = Array.from({ length: GEN_TIERS }, (_, tierIndex) => {
+    const startSlot = tierIndex * GEN_SLOTS_PER_TIER + 1;
+    const slots = Array.from({ length: GEN_SLOTS_PER_TIER }, (_, i) => {
+      const slotIndex = startSlot + i;
+      const isUnlocked = slotIndex <= unlockedGenSlots;
+      const userGen = generatorMap.get(slotIndex);
+      const gen = userGen?.generator;
+      return { slotIndex, isUnlocked, gen };
+    });
+    return { tierIndex, slots };
+  });
+
   return (
     <>
       <div className="pxl-room-wrapper">
@@ -168,13 +182,81 @@ export function Room2D() {
               </div>
             </div>
 
-            <div className="pxl-ac">
-              <div className="pxl-ac-body">
-                <div className="pxl-ac-vents" />
-                <div className="pxl-ac-panel">
-                  <div className="pxl-ac-led pxl-ac-led-on" />
-                  <div className="pxl-ac-led" />
+            <div className="pxl-gen-shelf">
+              <div className="pxl-gen-shelf-frame">
+                <div className="pxl-gen-shelf-post pxl-gen-shelf-post-l" />
+                <div className="pxl-gen-shelf-post pxl-gen-shelf-post-r" />
+
+                <div className="pxl-gen-shelf-top">
+                  <Zap className="w-2 h-2 md:w-3 md:h-3 text-yellow-400" />
+                  <div className="pxl-gen-shelf-label">POWER</div>
+                  <div className={cn(
+                    "pxl-gen-shelf-led",
+                    stats.availablePowerWatts > 0 ? "pxl-led-active" : ""
+                  )} />
                 </div>
+
+                <div className="pxl-gen-shelf-tiers">
+                  {genTiers.map(({ tierIndex, slots }) => (
+                    <div key={tierIndex} className="pxl-gen-tier">
+                      <div className="pxl-gen-tier-board" />
+                      <div className="pxl-gen-tier-slots">
+                        {slots.map(({ slotIndex, isUnlocked, gen }) => (
+                          <div
+                            key={slotIndex}
+                            className={cn(
+                              "pxl-gen-tier-slot",
+                              !isUnlocked && "pxl-gen-slot-locked",
+                              gen && "pxl-gen-slot-active"
+                            )}
+                          >
+                            {gen ? (
+                              <GeneratorVisual
+                                generatorId={gen.id}
+                                tier={gen.tier}
+                                iconKey={gen.icon_key}
+                                isActive={true}
+                                size="sm"
+                              />
+                            ) : isUnlocked ? (
+                              <div className="pxl-gen-slot-empty">
+                                <span>+</span>
+                              </div>
+                            ) : (
+                              <Lock className="w-2 h-2 text-gray-600" />
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="pxl-gen-shelf-base">
+                  <div className="pxl-gen-shelf-meter">
+                    <div
+                      className={cn(
+                        "pxl-gen-meter-fill",
+                        stats.isPowerDeficit ? "bg-red-500" : powerPercent > 80 ? "bg-yellow-500" : "bg-green-500"
+                      )}
+                      style={{ width: `${powerPercent}%` }}
+                    />
+                  </div>
+                  <div className={cn(
+                    "pxl-gen-shelf-status",
+                    stats.isPowerDeficit ? "text-red-400" : "text-green-400"
+                  )}>
+                    {formatPower(stats.totalPowerWatts)}/{formatPower(stats.availablePowerWatts)}
+                  </div>
+                </div>
+
+                <Link
+                  href="/shop"
+                  className="pxl-gen-shelf-link"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <ShoppingBag className="w-2 h-2" />
+                </Link>
               </div>
             </div>
 
@@ -311,73 +393,6 @@ export function Room2D() {
             <div className="pxl-leaf pxl-leaf-3" />
           </div>
 
-          <div className="pxl-power-station">
-            <div className="pxl-station-frame">
-              <div className="pxl-station-top">
-                <span className="pxl-station-label">POWER</span>
-                <div className={cn(
-                  "pxl-station-status",
-                  stats.isPowerDeficit ? "pxl-status-red" : "pxl-status-green"
-                )}>
-                  {formatPower(stats.totalPowerWatts)}/{formatPower(stats.availablePowerWatts)}
-                </div>
-              </div>
-              <div className="pxl-station-meter">
-                <div
-                  className={cn(
-                    "pxl-meter-fill",
-                    stats.isPowerDeficit ? "bg-red-500" : powerPercent > 80 ? "bg-yellow-500" : "bg-green-500"
-                  )}
-                  style={{ width: `${powerPercent}%` }}
-                />
-              </div>
-              <div className="pxl-gen-display">
-                {[1, 2, 3, 4].map((slotIndex) => {
-                  const isUnlocked = slotIndex <= unlockedGenSlots;
-                  const userGen = generatorMap.get(slotIndex);
-                  const gen = userGen?.generator;
-
-                  return (
-                    <div
-                      key={slotIndex}
-                      className={cn(
-                        "pxl-gen-box",
-                        !isUnlocked && "pxl-gen-box-locked",
-                        gen && "pxl-gen-box-active"
-                      )}
-                    >
-                      {gen ? (
-                        <GeneratorVisual
-                          generatorId={gen.id}
-                          tier={gen.tier}
-                          iconKey={gen.icon_key}
-                          isActive={true}
-                          size="sm"
-                        />
-                      ) : isUnlocked ? (
-                        <div className="pxl-gen-empty" />
-                      ) : (
-                        <div className="pxl-gen-lock" />
-                      )}
-                      <div className={cn(
-                        "pxl-gen-led",
-                        gen ? "bg-yellow-400" : "bg-gray-600"
-                      )} />
-                    </div>
-                  );
-                })}
-              </div>
-              <Link
-                href="/shop"
-                className="pxl-station-link"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <ShoppingBag className="w-3 h-3" />
-                <span>Магазин</span>
-              </Link>
-            </div>
-          </div>
-
           <div className="pxl-shelf-3t">
             <div className="pxl-shelf-3t-frame">
               <div className="pxl-shelf-3t-post pxl-shelf-3t-post-l" />
@@ -415,6 +430,7 @@ export function Room2D() {
                             isSelected={selectedMinerSlot === slotIndex}
                             isLocked={!isUnlocked}
                             onPlaceClick={handleMinerSlotClick}
+                            isPowerDeficit={stats.isPowerDeficit}
                           />
                         </div>
                       ))}

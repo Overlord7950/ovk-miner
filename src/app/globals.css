@@ -364,6 +364,24 @@
   text-shadow: 0 1px 1px rgba(0,0,0,0.5);
 }
 
+.pxs-rarity {
+  @apply absolute -top-1 -right-1 text-[5px] md:text-[6px] font-bold px-0.5 rounded-sm z-10;
+  background: var(--pxs-border);
+  color: white;
+  text-shadow: 0 1px 1px rgba(0,0,0,0.5);
+}
+
+.pxs-deficit {
+  opacity: 0.7;
+  filter: saturate(0.5);
+}
+
+.pxs-deficit .pxs-led {
+  background: #ef4444 !important;
+  box-shadow: 0 0 3px #ef4444 !important;
+  animation: pxs-blink 0.3s ease-in-out infinite;
+}
+
 .gen-slot-2d-locked {
   @apply w-full aspect-square rounded-lg border-2 border-dashed border-gray-700/40 bg-gray-800/30
          flex flex-col items-center justify-center
@@ -1853,6 +1871,152 @@
   @apply absolute top-1/2 left-1/2 -translate-x-1/2 w-6 h-6;
   background: radial-gradient(circle, rgba(255,223,0,0.3) 0%, transparent 70%);
   animation: pxl-glow 3s ease-in-out infinite;
+}
+
+.pxl-gen-shelf {
+  @apply absolute;
+  right: 2%;
+  top: 8%;
+  width: 18%;
+  height: 80%;
+}
+
+@media (min-width: 768px) {
+  .pxl-gen-shelf {
+    width: 16%;
+  }
+}
+
+.pxl-gen-shelf-frame {
+  @apply relative w-full h-full;
+  image-rendering: pixelated;
+}
+
+.pxl-gen-shelf-post {
+  @apply absolute top-0 bottom-0;
+  width: 3px;
+  background: #4a3728;
+  border: 1px solid #3e2723;
+  box-shadow: inset 1px 0 0 #6d5212;
+}
+
+.pxl-gen-shelf-post-l { left: 0; }
+.pxl-gen-shelf-post-r { right: 0; }
+
+.pxl-gen-shelf-top {
+  @apply absolute top-0 left-0 right-0 flex items-center justify-center gap-0.5;
+  height: 10px;
+  background: linear-gradient(180deg, #2a3a4a 0%, #1a2530 100%);
+  border: 1px solid #3a4a5a;
+}
+
+@media (min-width: 768px) {
+  .pxl-gen-shelf-top {
+    height: 12px;
+    gap: 1;
+  }
+}
+
+.pxl-gen-shelf-label {
+  @apply text-[5px] md:text-[6px] font-bold text-yellow-400 tracking-wider;
+}
+
+.pxl-gen-shelf-led {
+  @apply w-1 h-1 rounded-full bg-gray-600;
+}
+
+.pxl-gen-shelf-led.pxl-led-active {
+  background: #fbbf24;
+  box-shadow: 0 0 3px #fbbf24;
+  animation: pxl-blink 1s infinite;
+}
+
+.pxl-gen-shelf-tiers {
+  @apply absolute left-1 right-1 top-3 bottom-6 flex flex-col justify-around;
+}
+
+@media (min-width: 768px) {
+  .pxl-gen-shelf-tiers {
+    @apply left-1 right-1 top-4 bottom-8;
+  }
+}
+
+.pxl-gen-tier {
+  @apply relative;
+  height: 45%;
+}
+
+.pxl-gen-tier-board {
+  @apply absolute bottom-0 left-0 right-0;
+  height: 3px;
+  background: linear-gradient(180deg, #3a4a5a 0%, #2a3a4a 100%);
+  border-bottom: 1px solid #1a2530;
+}
+
+.pxl-gen-tier-slots {
+  @apply absolute inset-0 bottom-1 flex gap-0.5 items-center justify-center px-0.5;
+}
+
+.pxl-gen-tier-slot {
+  @apply flex-1 flex items-center justify-center;
+  max-width: 28px;
+  aspect-ratio: 1;
+  background: #0f1a25;
+  border: 1px solid #2a3a4a;
+}
+
+@media (min-width: 768px) {
+  .pxl-gen-tier-slot {
+    max-width: 32px;
+  }
+}
+
+.pxl-gen-slot-locked {
+  @apply opacity-40;
+}
+
+.pxl-gen-slot-active {
+  border-color: #fbbf24;
+  box-shadow: 0 0 4px rgba(251, 191, 36, 0.4);
+}
+
+.pxl-gen-slot-empty {
+  @apply w-full h-full flex items-center justify-center;
+  background: repeating-linear-gradient(45deg, transparent 0px, transparent 2px, #2a3a4a 2px, #2a3a4a 4px);
+}
+
+.pxl-gen-slot-empty span {
+  @apply text-[8px] text-gray-500 font-bold;
+}
+
+.pxl-gen-shelf-base {
+  @apply absolute bottom-0 left-0 right-0 flex flex-col gap-0.5;
+  height: 24px;
+  background: #1a2530;
+  border: 1px solid #2a3a4a;
+  padding: 2px;
+}
+
+@media (min-width: 768px) {
+  .pxl-gen-shelf-base {
+    height: 28px;
+  }
+}
+
+.pxl-gen-shelf-meter {
+  @apply h-1 w-full bg-gray-800;
+}
+
+.pxl-gen-meter-fill {
+  @apply h-full transition-all duration-300;
+}
+
+.pxl-gen-shelf-status {
+  @apply text-[6px] md:text-[7px] font-mono text-center;
+}
+
+.pxl-gen-shelf-link {
+  @apply absolute bottom-1 right-1 p-0.5 text-yellow-400 hover:text-yellow-300 transition-colors;
 }
 
 .pxl-sun {
