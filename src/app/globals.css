@@ -3381,6 +3381,319 @@
   @apply mt-2;
 }
 
+.pxs-with-visual {
+  @apply flex items-center justify-center p-1;
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--pxs-bg) 100%, white 10%) 0%,
+    var(--pxs-bg) 50%,
+    color-mix(in srgb, var(--pxs-bg) 100%, black 15%) 100%);
+  border: 2px solid var(--pxs-border);
+  box-shadow:
+    inset 1px 1px 0 rgba(255,255,255,0.2),
+    inset -1px -1px 0 rgba(0,0,0,0.3),
+    2px 2px 0 rgba(0,0,0,0.3);
+}
+
+.pxs-with-visual.pxs-active {
+  box-shadow:
+    0 0 8px var(--pxs-glow),
+    inset 1px 1px 0 rgba(255,255,255,0.2),
+    inset -1px -1px 0 rgba(0,0,0,0.3);
+}
+
+.pxs-visual-wrap {
+  @apply w-full h-full flex items-center justify-center;
+}
+
+.pxs-rarity-badge {
+  @apply absolute text-[6px] md:text-[7px] font-bold px-1 rounded-sm z-10;
+  top: -2px;
+  right: -2px;
+  background: linear-gradient(180deg, var(--pxs-border) 0%, color-mix(in srgb, var(--pxs-border) 100%, black 20%) 100%);
+  color: white;
+  text-shadow: 0 1px 1px rgba(0,0,0,0.5);
+  box-shadow: 1px 1px 0 rgba(0,0,0,0.3);
+}
+
+.pxs-rarity-badge[data-rarity="legendary"],
+.pxs-rarity-badge[data-rarity="divine"] {
+  color: #1f2937;
+}
+
+.pfm-wrapper {
+  @apply relative flex items-center justify-center;
+  image-rendering: pixelated;
+}
+
+.pfm-xs { @apply w-6 h-6; }
+.pfm-sm { @apply w-10 h-10; }
+.pfm-md { @apply w-16 h-16; }
+.pfm-lg { @apply w-24 h-24; }
+
+.pfm {
+  @apply relative w-full h-full;
+  image-rendering: pixelated;
+}
+
+.pfm-frame {
+  @apply absolute inset-0;
+}
+
+.pfm-corner {
+  @apply absolute w-[15%] h-[15%];
+  background: var(--pfm-frame);
+  box-shadow: inset 1px 1px 0 var(--pfm-highlight);
+}
+
+.pfm-corner-tl { top: 0; left: 0; }
+.pfm-corner-tr { top: 0; right: 0; }
+.pfm-corner-bl { bottom: 0; left: 0; }
+.pfm-corner-br { bottom: 0; right: 0; }
+
+.pfm-edge {
+  @apply absolute;
+  background: linear-gradient(90deg, var(--pfm-frame) 0%, var(--pfm-accent) 50%, var(--pfm-frame) 100%);
+}
+
+.pfm-edge-t, .pfm-edge-b {
+  @apply left-[15%] right-[15%] h-[6%];
+}
+
+.pfm-edge-l, .pfm-edge-r {
+  @apply top-[15%] bottom-[15%] w-[6%];
+  background: linear-gradient(180deg, var(--pfm-frame) 0%, var(--pfm-accent) 50%, var(--pfm-frame) 100%);
+}
+
+.pfm-edge-t { top: 0; }
+.pfm-edge-b { bottom: 0; }
+.pfm-edge-l { left: 0; }
+.pfm-edge-r { right: 0; }
+
+.pfm-body {
+  @apply absolute flex flex-col items-center justify-between;
+  top: 15%;
+  left: 15%;
+  right: 15%;
+  bottom: 15%;
+  background: var(--pfm-body);
+  box-shadow:
+    inset 2px 2px 0 rgba(255,255,255,0.1),
+    inset -2px -2px 0 rgba(0,0,0,0.3);
+}
+
+.pfm-panel {
+  @apply absolute inset-0 overflow-hidden;
+  pointer-events: none;
+}
+
+.pfm-panel-lines {
+  @apply absolute inset-0;
+  background: repeating-linear-gradient(0deg,
+    transparent 0px, transparent 3px,
+    rgba(0,0,0,0.15) 3px, rgba(0,0,0,0.15) 4px);
+}
+
+.pfm-panel-grid {
+  @apply absolute inset-0;
+  background:
+    repeating-linear-gradient(0deg, transparent 0px, transparent 4px, rgba(0,0,0,0.1) 4px, rgba(0,0,0,0.1) 5px),
+    repeating-linear-gradient(90deg, transparent 0px, transparent 4px, rgba(0,0,0,0.1) 4px, rgba(0,0,0,0.1) 5px);
+}
+
+.pfm-panel-hex {
+  @apply absolute inset-0;
+  background: radial-gradient(circle at 50% 50%, rgba(255,255,255,0.05) 0%, transparent 70%);
+}
+
+.pfm-core-area {
+  @apply absolute flex items-center justify-center;
+  top: 20%;
+  left: 15%;
+  right: 15%;
+  bottom: 30%;
+}
+
+.pfm-fan {
+  @apply rounded-full;
+  background: conic-gradient(from 0deg,
+    #555 0deg, #333 45deg,
+    #555 90deg, #333 135deg,
+    #555 180deg, #333 225deg,
+    #555 270deg, #333 315deg,
+    #555 360deg);
+  border: 2px solid #222;
+  box-shadow:
+    inset 0 0 2px rgba(0,0,0,0.5),
+    0 0 3px rgba(0,0,0,0.3);
+}
+
+.pfm-fan::after {
+  content: "";
+  @apply absolute rounded-full;
+  top: 50%;
+  left: 50%;
+  width: 25%;
+  height: 25%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle, var(--pfm-core) 0%, var(--pfm-accent) 100%);
+  box-shadow: 0 0 4px var(--pfm-core);
+}
+
+.pfm-fan-single {
+  width: 55%;
+  aspect-ratio: 1;
+}
+
+.pfm-dual-fans {
+  @apply flex items-center justify-center gap-[8%] w-full h-full;
+}
+
+.pfm-fan-l, .pfm-fan-r {
+  width: 40%;
+  aspect-ratio: 1;
+}
+
+.pfm-fan-spin {
+  animation: pfm-spin 0.4s linear infinite;
+}
+
+.pfm-fan-spin-reverse {
+  animation: pfm-spin-rev 0.4s linear infinite;
+}
+
+@keyframes pfm-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes pfm-spin-rev {
+  to { transform: rotate(-360deg); }
+}
+
+.pfm-glow-core {
+  @apply relative flex items-center justify-center;
+  width: 50%;
+  aspect-ratio: 1;
+}
+
+.pfm-core-inner {
+  @apply absolute rounded-full;
+  width: 70%;
+  height: 70%;
+  background: radial-gradient(circle, var(--pfm-highlight) 0%, var(--pfm-core) 50%, var(--pfm-accent) 100%);
+  box-shadow: 0 0 8px var(--pfm-core), 0 0 4px var(--pfm-core);
+}
+
+.pfm-core-rays {
+  @apply absolute inset-0;
+  background: conic-gradient(from 0deg,
+    transparent 0deg, var(--pfm-core) 10deg, transparent 20deg,
+    transparent 90deg, var(--pfm-core) 100deg, transparent 110deg,
+    transparent 180deg, var(--pfm-core) 190deg, transparent 200deg,
+    transparent 270deg, var(--pfm-core) 280deg, transparent 290deg);
+  opacity: 0.5;
+}
+
+.pfm-core-pulse .pfm-core-inner {
+  animation: pfm-pulse 1s ease-in-out infinite;
+}
+
+@keyframes pfm-pulse {
+  0%, 100% { box-shadow: 0 0 8px var(--pfm-core), 0 0 4px var(--pfm-core); transform: scale(1); }
+  50% { box-shadow: 0 0 16px var(--pfm-core), 0 0 8px var(--pfm-core); transform: scale(1.05); }
+}
+
+.pfm-orbital {
+  @apply absolute inset-0 flex items-center justify-center;
+}
+
+.pfm-orbital-ring {
+  @apply absolute rounded-full;
+  width: 90%;
+  height: 90%;
+  border: 2px solid var(--pfm-accent);
+  border-top-color: transparent;
+  border-bottom-color: transparent;
+  opacity: 0.6;
+}
+
+.pfm-orbital-ring-2 {
+  width: 110%;
+  height: 110%;
+  transform: rotate(60deg);
+}
+
+.pfm-orbital-spin .pfm-orbital-ring {
+  animation: pfm-orbit 2s linear infinite;
+}
+
+.pfm-orbital-spin .pfm-orbital-ring-2 {
+  animation: pfm-orbit 3s linear infinite reverse;
+}
+
+@keyframes pfm-orbit {
+  to { transform: rotate(360deg); }
+}
+
+.pfm-vents {
+  @apply absolute flex gap-[6%] justify-center;
+  bottom: 8%;
+  left: 15%;
+  right: 15%;
+}
+
+.pfm-vent {
+  @apply flex-1;
+  height: 3px;
+  background: linear-gradient(180deg, #1a1a1a 0%, #333 100%);
+  box-shadow: inset 0 1px 0 rgba(0,0,0,0.5);
+}
+
+.pfm-leds {
+  @apply absolute flex gap-1 justify-center;
+  bottom: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.pfm-led {
+  width: 4px;
+  height: 3px;
+  background: var(--pfm-core);
+  box-shadow: 0 0 4px var(--pfm-core);
+  border-radius: 1px;
+}
+
+.pfm-led-blink {
+  animation: pfm-blink 0.8s ease-in-out infinite;
+}
+
+.pfm-led-blink-delay {
+  animation: pfm-blink 0.8s ease-in-out infinite 0.4s;
+}
+
+@keyframes pfm-blink {
+  0%, 100% { opacity: 1; box-shadow: 0 0 6px var(--pfm-core); }
+  50% { opacity: 0.4; box-shadow: 0 0 2px var(--pfm-core); }
+}
+
+.pfm-glow-effect {
+  @apply absolute inset-0 pointer-events-none;
+  box-shadow:
+    inset 0 0 10px var(--pfm-glow),
+    0 0 8px var(--pfm-glow);
+  opacity: 0.6;
+  animation: pfm-glow 2s ease-in-out infinite;
+}
+
+@keyframes pfm-glow {
+  0%, 100% { opacity: 0.4; }
+  50% { opacity: 0.7; }
+}
+
+.pfm.pfm-active .pfm-frame {
+  filter: brightness(1.1);
+}
+
 .pxm-wrapper {
   @apply relative flex items-center justify-center;
 }

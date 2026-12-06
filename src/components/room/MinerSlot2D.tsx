@@ -7,7 +7,7 @@ import { removeMiner } from "@/actions/miners";
 import { useGame } from "@/context/GameContext";
 import { useSettings } from "@/context/SettingsContext";
 import { X, Loader2, Lock } from "lucide-react";
-import { getRarityClass, type RarityClass } from "@/components/miners/MinerVisual";
+import { MinerVisual, getRarityClass, type RarityClass } from "@/components/miners/MinerVisual";
 
 interface MinerSlot2DProps {
   slotIndex: number;
@@ -18,19 +18,19 @@ interface MinerSlot2DProps {
   isPowerDeficit?: boolean;
 }
 
-const RARITY_COLORS: Record<RarityClass, { bg: string; border: string; led: string }> = {
-  common: { bg: "#6b7280", border: "#9ca3af", led: "#22c55e" },
-  uncommon: { bg: "#22c55e", border: "#4ade80", led: "#86efac" },
-  rare: { bg: "#3b82f6", border: "#60a5fa", led: "#93c5fd" },
-  super_rare: { bg: "#8b5cf6", border: "#a78bfa", led: "#c4b5fd" },
-  epic: { bg: "#d946ef", border: "#e879f9", led: "#f0abfc" },
-  legendary: { bg: "#f59e0b", border: "#fbbf24", led: "#fcd34d" },
-  mythic: { bg: "#ef4444", border: "#f87171", led: "#fca5a5" },
-  cosmic: { bg: "#06b6d4", border: "#22d3ee", led: "#67e8f9" },
-  divine: { bg: "#fef3c7", border: "#fde68a", led: "#fef9c3" },
-  immortal: { bg: "#ec4899", border: "#f472b6", led: "#f9a8d4" },
-  supreme: { bg: "#0ea5e9", border: "#38bdf8", led: "#7dd3fc" },
-  galactic: { bg: "#a855f7", border: "#c084fc", led: "#e9d5ff" },
+const RARITY_COLORS: Record<RarityClass, { bg: string; border: string; glow: string }> = {
+  common: { bg: "#4b5563", border: "#6b7280", glow: "rgba(107,114,128,0.3)" },
+  uncommon: { bg: "#166534", border: "#22c55e", glow: "rgba(34,197,94,0.4)" },
+  rare: { bg: "#1e40af", border: "#3b82f6", glow: "rgba(59,130,246,0.4)" },
+  super_rare: { bg: "#6b21a8", border: "#8b5cf6", glow: "rgba(139,92,246,0.5)" },
+  epic: { bg: "#a21caf", border: "#d946ef", glow: "rgba(217,70,239,0.5)" },
+  legendary: { bg: "#b45309", border: "#f59e0b", glow: "rgba(245,158,11,0.5)" },
+  mythic: { bg: "#b91c1c", border: "#ef4444", glow: "rgba(239,68,68,0.5)" },
+  cosmic: { bg: "#0e7490", border: "#06b6d4", glow: "rgba(6,182,212,0.5)" },
+  divine: { bg: "#a16207", border: "#fde68a", glow: "rgba(253,230,138,0.6)" },
+  immortal: { bg: "#be185d", border: "#ec4899", glow: "rgba(236,72,153,0.5)" },
+  supreme: { bg: "#0369a1", border: "#0ea5e9", glow: "rgba(14,165,233,0.6)" },
+  galactic: { bg: "#7e22ce", border: "#a855f7", glow: "rgba(168,85,247,0.7)" },
 };
 
 export function MinerSlot2D({ slotIndex, userMiner, onPlaceClick, isSelected, isLocked, isPowerDeficit }: MinerSlot2DProps) {
@@ -56,7 +56,7 @@ export function MinerSlot2D({ slotIndex, userMiner, onPlaceClick, isSelected, is
         await refreshProfile();
       }
     } catch (err) {
-      console.error("Error removing miner:", err);
+      void err;
     } finally {
       setIsRemoving(false);
     }
@@ -65,7 +65,7 @@ export function MinerSlot2D({ slotIndex, userMiner, onPlaceClick, isSelected, is
   if (isLocked) {
     return (
       <div className="pxs pxs-locked">
-        <Lock className="w-2 h-2 md:w-2.5 md:h-2.5 text-gray-600" />
+        <Lock className="w-3 h-3 text-gray-600" />
       </div>
     );
   }
@@ -88,18 +88,21 @@ export function MinerSlot2D({ slotIndex, userMiner, onPlaceClick, isSelected, is
   }
 
   const rarityStyle = RARITY_COLORS[rarity];
-  const animate = settings.animations && !isPowerDeficit;
-  const deficitLed = isPowerDeficit ? "#ef4444" : rarityStyle.led;
+  const animate = settings.animations;
 
   return (
     <div
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
-      className={cn("pxs pxs-filled", isHovered && "pxs-active", isPowerDeficit && "pxs-deficit")}
+      className={cn(
+        "pxs pxs-with-visual",
+        isHovered && "pxs-active",
+        isPowerDeficit && "pxs-deficit"
+      )}
       style={{
         "--pxs-bg": rarityStyle.bg,
         "--pxs-border": rarityStyle.border,
-        "--pxs-led": deficitLed,
+        "--pxs-glow": rarityStyle.glow,
       } as React.CSSProperties}
     >
       <button
@@ -114,15 +117,19 @@ export function MinerSlot2D({ slotIndex, userMiner, onPlaceClick, isSelected, is
         )}
       </button>
 
-      <div className="pxs-case">
-        <div className="pxs-vent" />
-        <div className="pxs-vent" />
-        <div className={cn("pxs-fan", animate && "pxs-fan-spin")} />
+      <div className="pxs-visual-wrap">
+        <MinerVisual
+          minerId={miner.id}
+          tier={miner.tier}
+          isActive={animate && !isPowerDeficit}
+          isPowerDeficit={isPowerDeficit}
+          size="sm"
+        />
       </div>
 
-      <div className={cn("pxs-led", animate && "pxs-led-blink")} />
-
-      <div className="pxs-rarity">{rarity.charAt(0).toUpperCase()}</div>
+      <div className="pxs-rarity-badge" data-rarity={rarity}>
+        {rarity.charAt(0).toUpperCase()}
+      </div>
     </div>
   );
 }

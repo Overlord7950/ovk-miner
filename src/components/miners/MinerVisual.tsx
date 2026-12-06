@@ -51,170 +51,144 @@ export function getRarityLabel(rarity: RarityClass): string {
   return labels[rarity];
 }
 
-const RARITY_COLORS: Record<RarityClass, { body: string; accent: string; led: string; glow: string; border: string }> = {
-  common: { body: "#6b7280", accent: "#9ca3af", led: "#22c55e", glow: "rgba(34,197,94,0.3)", border: "#9ca3af" },
-  uncommon: { body: "#22c55e", accent: "#4ade80", led: "#86efac", glow: "rgba(34,197,94,0.4)", border: "#4ade80" },
-  rare: { body: "#3b82f6", accent: "#60a5fa", led: "#93c5fd", glow: "rgba(59,130,246,0.4)", border: "#60a5fa" },
-  super_rare: { body: "#8b5cf6", accent: "#a78bfa", led: "#c4b5fd", glow: "rgba(139,92,246,0.4)", border: "#a78bfa" },
-  epic: { body: "#d946ef", accent: "#e879f9", led: "#f0abfc", glow: "rgba(217,70,239,0.5)", border: "#e879f9" },
-  legendary: { body: "#f59e0b", accent: "#fbbf24", led: "#fcd34d", glow: "rgba(245,158,11,0.5)", border: "#fbbf24" },
-  mythic: { body: "#ef4444", accent: "#f87171", led: "#fca5a5", glow: "rgba(239,68,68,0.5)", border: "#f87171" },
-  cosmic: { body: "#06b6d4", accent: "#22d3ee", led: "#67e8f9", glow: "rgba(6,182,212,0.5)", border: "#22d3ee" },
-  divine: { body: "#fef3c7", accent: "#fde68a", led: "#fef9c3", glow: "rgba(254,243,199,0.6)", border: "#fde68a" },
-  immortal: { body: "#ec4899", accent: "#f472b6", led: "#f9a8d4", glow: "rgba(236,72,153,0.5)", border: "#f472b6" },
-  supreme: { body: "#0ea5e9", accent: "#38bdf8", led: "#7dd3fc", glow: "rgba(14,165,233,0.6)", border: "#38bdf8" },
-  galactic: { body: "#a855f7", accent: "#c084fc", led: "#e9d5ff", glow: "rgba(168,85,247,0.7)", border: "#c084fc" },
+const RARITY_COLORS: Record<RarityClass, {
+  frame: string;
+  body: string;
+  accent: string;
+  core: string;
+  glow: string;
+  highlight: string;
+}> = {
+  common: {
+    frame: "#6b7280", body: "#4b5563", accent: "#9ca3af",
+    core: "#22c55e", glow: "rgba(34,197,94,0.4)", highlight: "#d1d5db"
+  },
+  uncommon: {
+    frame: "#22c55e", body: "#166534", accent: "#4ade80",
+    core: "#86efac", glow: "rgba(134,239,172,0.5)", highlight: "#bbf7d0"
+  },
+  rare: {
+    frame: "#3b82f6", body: "#1e40af", accent: "#60a5fa",
+    core: "#93c5fd", glow: "rgba(147,197,253,0.5)", highlight: "#bfdbfe"
+  },
+  super_rare: {
+    frame: "#8b5cf6", body: "#6b21a8", accent: "#a78bfa",
+    core: "#c4b5fd", glow: "rgba(196,181,253,0.5)", highlight: "#ddd6fe"
+  },
+  epic: {
+    frame: "#d946ef", body: "#a21caf", accent: "#e879f9",
+    core: "#f0abfc", glow: "rgba(240,171,252,0.5)", highlight: "#f5d0fe"
+  },
+  legendary: {
+    frame: "#f59e0b", body: "#b45309", accent: "#fbbf24",
+    core: "#fcd34d", glow: "rgba(252,211,77,0.6)", highlight: "#fef3c7"
+  },
+  mythic: {
+    frame: "#ef4444", body: "#b91c1c", accent: "#f87171",
+    core: "#fca5a5", glow: "rgba(252,165,165,0.5)", highlight: "#fee2e2"
+  },
+  cosmic: {
+    frame: "#06b6d4", body: "#0e7490", accent: "#22d3ee",
+    core: "#67e8f9", glow: "rgba(103,232,249,0.5)", highlight: "#cffafe"
+  },
+  divine: {
+    frame: "#fde68a", body: "#a16207", accent: "#fef3c7",
+    core: "#fef9c3", glow: "rgba(254,249,195,0.7)", highlight: "#fffbeb"
+  },
+  immortal: {
+    frame: "#ec4899", body: "#be185d", accent: "#f472b6",
+    core: "#f9a8d4", glow: "rgba(249,168,212,0.5)", highlight: "#fce7f3"
+  },
+  supreme: {
+    frame: "#0ea5e9", body: "#0369a1", accent: "#38bdf8",
+    core: "#7dd3fc", glow: "rgba(125,211,252,0.6)", highlight: "#e0f2fe"
+  },
+  galactic: {
+    frame: "#a855f7", body: "#7e22ce", accent: "#c084fc",
+    core: "#e9d5ff", glow: "rgba(233,213,255,0.7)", highlight: "#f3e8ff"
+  },
 };
 
-type MinerType = "usb" | "mini" | "gpu" | "asic" | "rack" | "server" | "container" | "mega";
+function FrontMiner({ colors, animate, deficit, minerId }: {
+  colors: typeof RARITY_COLORS.common;
+  animate: boolean;
+  deficit: boolean;
+  minerId: number;
+}) {
+  const variant = minerId % 9;
+  const hasDoubleFan = minerId > 27;
+  const hasGlowCore = minerId > 45;
+  const hasOrbitalRing = minerId > 72;
+  const isUltimate = minerId === 100;
 
-function getMinerType(minerId: number): MinerType {
-  if (minerId <= 9) return "usb";
-  if (minerId <= 18) return "mini";
-  if (minerId <= 27) return "gpu";
-  if (minerId <= 45) return "asic";
-  if (minerId <= 63) return "rack";
-  if (minerId <= 81) return "server";
-  if (minerId <= 99) return "container";
-  return "mega";
-}
-
-function PixelUSB({ colors, animate, deficit }: { colors: typeof RARITY_COLORS.common; animate: boolean; deficit: boolean }) {
   return (
-    <div className="pxm pxm-usb">
-      <div className="pxm-usb-plug" />
-      <div className="pxm-usb-body" style={{ background: colors.body, borderColor: colors.border }}>
-        <div className={cn("pxm-usb-led", animate && !deficit && "pxm-led-blink")} style={{ background: deficit ? "#ef4444" : (animate ? colors.led : "#374151"), boxShadow: animate ? `0 0 4px ${deficit ? "#ef4444" : colors.led}` : "none" }} />
+    <div
+      className={cn("pfm", animate && "pfm-active")}
+      style={{
+        "--pfm-frame": colors.frame,
+        "--pfm-body": colors.body,
+        "--pfm-accent": colors.accent,
+        "--pfm-core": deficit ? "#ef4444" : colors.core,
+        "--pfm-glow": deficit ? "rgba(239,68,68,0.5)" : colors.glow,
+        "--pfm-highlight": colors.highlight,
+      } as React.CSSProperties}
+    >
+      <div className="pfm-frame">
+        <div className="pfm-corner pfm-corner-tl" />
+        <div className="pfm-corner pfm-corner-tr" />
+        <div className="pfm-corner pfm-corner-bl" />
+        <div className="pfm-corner pfm-corner-br" />
+
+        <div className="pfm-edge pfm-edge-t" />
+        <div className="pfm-edge pfm-edge-b" />
+        <div className="pfm-edge pfm-edge-l" />
+        <div className="pfm-edge pfm-edge-r" />
       </div>
-    </div>
-  );
-}
 
-function PixelMini({ colors, animate, deficit }: { colors: typeof RARITY_COLORS.common; animate: boolean; deficit: boolean }) {
-  return (
-    <div className="pxm pxm-mini">
-      <div className="pxm-mini-top" style={{ background: colors.accent }} />
-      <div className="pxm-mini-body" style={{ background: colors.body }}>
-        <div className={cn("pxm-mini-fan", animate && !deficit && "pxm-fan-spin")} />
-        <div className="pxm-mini-vents">
-          <span /><span /><span />
+      <div className="pfm-body">
+        <div className="pfm-panel">
+          {variant < 3 && <div className="pfm-panel-lines" />}
+          {variant >= 3 && variant < 6 && <div className="pfm-panel-grid" />}
+          {variant >= 6 && <div className="pfm-panel-hex" />}
+        </div>
+
+        <div className="pfm-core-area">
+          {hasOrbitalRing && (
+            <div className={cn("pfm-orbital", animate && !deficit && "pfm-orbital-spin")}>
+              <div className="pfm-orbital-ring" />
+              {isUltimate && <div className="pfm-orbital-ring pfm-orbital-ring-2" />}
+            </div>
+          )}
+
+          {hasGlowCore ? (
+            <div className={cn("pfm-glow-core", animate && !deficit && "pfm-core-pulse")}>
+              <div className="pfm-core-inner" />
+              <div className="pfm-core-rays" />
+            </div>
+          ) : hasDoubleFan ? (
+            <div className="pfm-dual-fans">
+              <div className={cn("pfm-fan pfm-fan-l", animate && !deficit && "pfm-fan-spin")} />
+              <div className={cn("pfm-fan pfm-fan-r", animate && !deficit && "pfm-fan-spin-reverse")} />
+            </div>
+          ) : (
+            <div className={cn("pfm-fan pfm-fan-single", animate && !deficit && "pfm-fan-spin")} />
+          )}
+        </div>
+
+        <div className="pfm-vents">
+          <div className="pfm-vent" />
+          <div className="pfm-vent" />
+          <div className="pfm-vent" />
         </div>
       </div>
-      <div className="pxm-mini-leds">
-        <div className={cn(animate && !deficit && "pxm-led-blink")} style={{ background: deficit ? "#ef4444" : (animate ? colors.led : "#374151") }} />
-        <div className={cn(animate && !deficit && "pxm-led-blink-delay")} style={{ background: deficit ? "#ef4444" : (animate ? "#22c55e" : "#374151") }} />
-      </div>
-    </div>
-  );
-}
 
-function PixelGPU({ colors, animate, deficit }: { colors: typeof RARITY_COLORS.common; animate: boolean; deficit: boolean }) {
-  return (
-    <div className="pxm pxm-gpu">
-      <div className="pxm-gpu-top" style={{ background: colors.accent }} />
-      <div className="pxm-gpu-body" style={{ background: colors.body }}>
-        <div className="pxm-gpu-fans">
-          <div className={cn("pxm-gpu-fan", animate && !deficit && "pxm-fan-spin")}><span /><span /></div>
-          <div className={cn("pxm-gpu-fan", animate && !deficit && "pxm-fan-spin")}><span /><span /></div>
-        </div>
+      <div className="pfm-leds">
+        <div className={cn("pfm-led", animate && !deficit && "pfm-led-blink")} />
+        <div className={cn("pfm-led pfm-led-2", animate && !deficit && "pfm-led-blink-delay")} />
+        {hasDoubleFan && <div className={cn("pfm-led pfm-led-3", animate && !deficit && "pfm-led-blink")} />}
       </div>
-      <div className="pxm-gpu-bottom">
-        <div className="pxm-gpu-ports"><span /><span /><span /></div>
-        <div className={cn("pxm-gpu-led", animate && !deficit && "pxm-led-blink")} style={{ background: deficit ? "#ef4444" : (animate ? colors.led : "#374151"), boxShadow: animate ? `0 0 3px ${deficit ? "#ef4444" : colors.led}` : "none" }} />
-      </div>
-    </div>
-  );
-}
 
-function PixelASIC({ colors, animate, deficit }: { colors: typeof RARITY_COLORS.common; animate: boolean; deficit: boolean }) {
-  return (
-    <div className="pxm pxm-asic" style={{ boxShadow: animate && !deficit ? `0 0 8px ${colors.glow}` : "none" }}>
-      <div className="pxm-asic-top" style={{ background: colors.accent }}>
-        <span className="pxm-asic-label">ASIC</span>
-      </div>
-      <div className="pxm-asic-body" style={{ background: colors.body }}>
-        <div className="pxm-asic-grille" />
-        <div className={cn("pxm-asic-fan", animate && !deficit && "pxm-fan-spin")}><span /><span /><span /><span /></div>
-        <div className={cn("pxm-asic-fan", animate && !deficit && "pxm-fan-spin")}><span /><span /><span /><span /></div>
-      </div>
-      <div className="pxm-asic-leds">
-        {[0,1,2,3].map(i => (
-          <div key={i} className={cn(animate && !deficit && "pxm-led-blink")} style={{ background: deficit ? "#ef4444" : (animate ? (i % 2 === 0 ? colors.led : "#22c55e") : "#374151"), animationDelay: `${i * 150}ms` }} />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function PixelRack({ colors, animate, deficit }: { colors: typeof RARITY_COLORS.common; animate: boolean; deficit: boolean }) {
-  return (
-    <div className="pxm pxm-rack">
-      <div className="pxm-rack-frame" style={{ borderColor: colors.accent }}>
-        {[0,1,2].map(i => (
-          <div key={i} className="pxm-rack-unit" style={{ background: colors.body }}>
-            <div className={cn("pxm-rack-led", animate && !deficit && "pxm-led-blink")} style={{ background: deficit ? "#ef4444" : (animate ? colors.led : "#374151"), animationDelay: `${i * 200}ms` }} />
-            <div className="pxm-rack-bar" style={{ background: deficit ? "#ef4444" : (animate ? colors.accent : "#374151"), width: animate ? "70%" : "30%" }} />
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function PixelServer({ colors, animate, deficit }: { colors: typeof RARITY_COLORS.common; animate: boolean; deficit: boolean }) {
-  return (
-    <div className="pxm pxm-server" style={{ boxShadow: animate && !deficit ? `0 0 10px ${colors.glow}` : "none" }}>
-      <div className="pxm-server-top" style={{ background: colors.accent }} />
-      {[0,1,2,3].map(i => (
-        <div key={i} className="pxm-server-blade" style={{ background: colors.body }}>
-          <div className={cn("pxm-server-led", animate && !deficit && "pxm-led-blink")} style={{ background: deficit ? "#ef4444" : (animate ? (i % 3 === 0 ? colors.led : i % 3 === 1 ? "#22c55e" : "#fbbf24") : "#374151"), animationDelay: `${i * 100}ms` }} />
-          <div className="pxm-server-slots"><span /><span /><span /></div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function PixelContainer({ colors, animate, deficit }: { colors: typeof RARITY_COLORS.common; animate: boolean; deficit: boolean }) {
-  return (
-    <div className="pxm pxm-container" style={{ boxShadow: animate && !deficit ? `0 0 12px ${colors.glow}` : "none" }}>
-      <div className="pxm-cont-roof" style={{ background: colors.accent }} />
-      <div className="pxm-cont-body" style={{ background: colors.body }}>
-        <div className="pxm-cont-stripes" />
-        <div className="pxm-cont-fans">
-          <div className={cn("pxm-cont-fan", animate && !deficit && "pxm-fan-spin")} />
-          <div className={cn("pxm-cont-fan", animate && !deficit && "pxm-fan-spin")} />
-        </div>
-        <div className="pxm-cont-panel">
-          <span className={cn(animate && !deficit && "pxm-led-blink")} style={{ background: deficit ? "#ef4444" : (animate ? colors.led : "#374151") }} />
-          <span className={cn(animate && !deficit && "pxm-led-blink-delay")} style={{ background: deficit ? "#ef4444" : (animate ? "#22c55e" : "#374151") }} />
-          <span className={cn(animate && !deficit && "pxm-led-blink")} style={{ background: deficit ? "#ef4444" : (animate ? "#fbbf24" : "#374151") }} />
-        </div>
-      </div>
-      <div className="pxm-cont-base" />
-    </div>
-  );
-}
-
-function PixelMega({ colors, animate, deficit }: { colors: typeof RARITY_COLORS.common; animate: boolean; deficit: boolean }) {
-  return (
-    <div className="pxm pxm-mega" style={{ boxShadow: animate && !deficit ? `0 0 16px ${colors.glow}` : "none" }}>
-      <div className="pxm-mega-core" style={{ background: colors.body, borderColor: colors.accent }}>
-        <div className={cn("pxm-mega-ring", animate && !deficit && "pxm-ring-spin")} style={{ borderColor: colors.accent }} />
-        <div className={cn("pxm-mega-center", animate && !deficit && "pxm-led-pulse")} style={{ background: deficit ? "#ef4444" : (animate ? colors.led : "#374151"), boxShadow: animate ? `0 0 8px ${deficit ? "#ef4444" : colors.led}` : "none" }} />
-      </div>
-      <div className="pxm-mega-nodes">
-        {[0,1,2,3].map(i => (
-          <div key={i} className={cn("pxm-mega-node", animate && !deficit && "pxm-led-blink")} style={{ background: deficit ? "#ef4444" : (animate ? colors.led : "#374151"), animationDelay: `${i * 250}ms` }} />
-        ))}
-      </div>
-      {animate && !deficit && (
-        <div className="pxm-mega-beams">
-          {[0,1,2,3].map(i => (
-            <div key={i} className="pxm-mega-beam" style={{ background: colors.accent }} />
-          ))}
-        </div>
-      )}
+      {animate && !deficit && <div className="pfm-glow-effect" />}
     </div>
   );
 }
@@ -222,29 +196,21 @@ function PixelMega({ colors, animate, deficit }: { colors: typeof RARITY_COLORS.
 export function MinerVisual({ minerId, tier, isActive = false, isPowerDeficit = false, size = "md", className }: MinerVisualProps) {
   const { settings } = useSettings();
   const rarity = useMemo(() => getRarityClass(minerId), [minerId]);
-  const minerType = useMemo(() => getMinerType(minerId), [minerId]);
   const colors = useMemo(() => RARITY_COLORS[rarity], [rarity]);
 
   const animate = isActive && settings.animations;
   const deficit = isPowerDeficit;
 
   const sizeClass = {
-    xs: "pxm-xs",
-    sm: "pxm-sm",
-    md: "pxm-md",
-    lg: "pxm-lg",
+    xs: "pfm-xs",
+    sm: "pfm-sm",
+    md: "pfm-md",
+    lg: "pfm-lg",
   }[size];
 
   return (
-    <div className={cn("pxm-wrapper", sizeClass, className)}>
-      {minerType === "usb" && <PixelUSB colors={colors} animate={animate} deficit={deficit} />}
-      {minerType === "mini" && <PixelMini colors={colors} animate={animate} deficit={deficit} />}
-      {minerType === "gpu" && <PixelGPU colors={colors} animate={animate} deficit={deficit} />}
-      {minerType === "asic" && <PixelASIC colors={colors} animate={animate} deficit={deficit} />}
-      {minerType === "rack" && <PixelRack colors={colors} animate={animate} deficit={deficit} />}
-      {minerType === "server" && <PixelServer colors={colors} animate={animate} deficit={deficit} />}
-      {minerType === "container" && <PixelContainer colors={colors} animate={animate} deficit={deficit} />}
-      {minerType === "mega" && <PixelMega colors={colors} animate={animate} deficit={deficit} />}
+    <div className={cn("pfm-wrapper", sizeClass, className)}>
+      <FrontMiner colors={colors} animate={animate} deficit={deficit} minerId={minerId} />
     </div>
   );
 }
