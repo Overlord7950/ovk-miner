@@ -1,8 +1,11 @@
 "use client";
 
+import { useState } from "react";
 import { useSettings } from "@/context/SettingsContext";
 import { useMusic, MusicPreset } from "@/context/MusicContext";
-import { X, Volume2, VolumeX, Sparkles, Eye, Grid3X3, Hash, Bell, RotateCcw, Music, Music2 } from "lucide-react";
+import { useGame } from "@/context/GameContext";
+import { changeUsername } from "@/actions/miners";
+import { X, Volume2, VolumeX, Sparkles, Eye, Grid3X3, Hash, Bell, RotateCcw, Music, Music2, User, Check, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface ToggleProps {
@@ -45,11 +48,43 @@ const PRESET_LABELS: Record<MusicPreset, string> = {
 export function SettingsModal() {
   const { settings, updateSetting, resetSettings, isSettingsOpen, closeSettings } = useSettings();
   const { settings: musicSettings, globalConfig, updateMusicSetting, isPlaying, toggle } = useMusic();
+  const { profile, updateProfile } = useGame();
+
+  const [newUsername, setNewUsername] = useState("");
+  const [usernameError, setUsernameError] = useState("");
+  const [usernameSaving, setUsernameSaving] = useState(false);
+  const [usernameSuccess, setUsernameSuccess] = useState(false);
 
   if (!isSettingsOpen) return null;
 
   const activePreset = globalConfig?.preset || musicSettings.preset;
   const hasCustomUrl = !!(globalConfig?.customUrl || musicSettings.customUrl);
+
+  const canChangeUsername = profile && !profile.free_name_change_used;
+
+  async function handleChangeUsername() {
+    if (!newUsername.trim()) {
+      setUsernameError("Введите новое имя");
+      return;
+    }
+
+    setUsernameSaving(true);
+    setUsernameError("");
+    setUsernameSuccess(false);
+
+    const result = await changeUsername(newUsername);
+
+    setUsernameSaving(false);
+
+    if (!result.success) {
+      setUsernameError(result.message);
+      return;
+    }
+
+    setUsernameSuccess(true);
+    setNewUsername("");
+    updateProfile({ username: newUsername.trim(), free_name_change_used: true });
+  }
 
   return (
     <div className="settings-overlay" onClick={closeSettings}>
@@ -62,6 +97,50 @@ export function SettingsModal() {
         </div>
 
         <div className="settings-content">
+          <div className="settings-section">
+            <h3 className="settings-section-title">Профиль</h3>
+            <div className="settings-username-row">
+              <div className="settings-username-current">
+                <User className="w-5 h-5 text-blue-400" />
+                <div className="settings-username-info">
+                  <span className="settings-username-label">Имя игрока</span>
+                  <span className="settings-username-value">{profile?.username || "Игрок"}</span>
+                </div>
+              </div>
+              {canChangeUsername ? (
+                <div className="settings-username-change">
+                  <input
+                    type="text"
+                    value={newUsername}
+                    onChange={(e) => setNewUsername(e.target.value)}
+                    placeholder="Новое имя"
+                    maxLength={20}
+                    className="settings-username-input"
+                  />
+                  <button
+                    onClick={handleChangeUsername}
+                    disabled={usernameSaving}
+                    className="settings-username-btn"
+                  >
+                    {usernameSaving ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Check className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
+              ) : (
+                <span className="settings-username-used">Смена использована</span>
+              )}
+            </div>
+            {usernameError && (
+              <div className="settings-username-error">{usernameError}</div>
+            )}
+            {usernameSuccess && (
+              <div className="settings-username-success">Имя изменено!</div>
+            )}
+          </div>
+
           <div className="settings-section">
             <h3 className="settings-section-title">Музыка</h3>
             <Toggle

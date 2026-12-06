@@ -11,6 +11,8 @@ import {
   banPlayer,
   unbanPlayer,
   adminLogout,
+  getMusicConfig,
+  updateMusicConfig,
 } from "@/actions/admin";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -30,6 +32,8 @@ import {
   CheckCircle,
   Eye,
   AlertTriangle,
+  Music,
+  Link as LinkIcon,
 } from "lucide-react";
 
 interface Player {
@@ -66,6 +70,10 @@ export default function AdminPage() {
   const [selectedPlayer, setSelectedPlayer] = useState<Player | null>(null);
   const [banReason, setBanReason] = useState("");
   const [adminId, setAdminId] = useState<string | null>(null);
+  const [musicPreset, setMusicPreset] = useState("chiptune1");
+  const [musicCustomUrl, setMusicCustomUrl] = useState("");
+  const [musicSaving, setMusicSaving] = useState(false);
+  const [musicError, setMusicError] = useState("");
 
   const loadPlayers = useCallback(async () => {
     setLoading(true);
@@ -87,6 +95,12 @@ export default function AdminPage() {
       } else {
         loadPlayers();
         getAdminUserId().then(setAdminId);
+        getMusicConfig().then((config) => {
+          if (config) {
+            setMusicPreset(config.preset);
+            setMusicCustomUrl(config.customUrl);
+          }
+        });
       }
     });
   }, [router, loadPlayers]);
@@ -189,6 +203,20 @@ export default function AdminPage() {
     return balance.toFixed(2);
   }
 
+  async function handleSaveMusic() {
+    setMusicSaving(true);
+    setMusicError("");
+
+    const result = await updateMusicConfig(musicPreset, musicCustomUrl);
+
+    setMusicSaving(false);
+
+    if (!result.success) {
+      setMusicError(result.error || "Failed to save music config");
+      return;
+    }
+  }
+
   if (loading && players.length === 0) {
     return (
       <div className="min-h-screen bg-gray-900 flex items-center justify-center">
@@ -225,6 +253,70 @@ export default function AdminPage() {
       </header>
 
       <main className="max-w-7xl mx-auto px-4 py-8">
+        <div className="mb-8 bg-gray-800 rounded-xl border border-gray-700 p-6">
+          <div className="flex items-center gap-3 mb-4">
+            <div className="p-2 bg-pink-500/20 rounded-lg">
+              <Music className="w-5 h-5 text-pink-400" />
+            </div>
+            <h2 className="text-lg font-bold text-white">Music Configuration</h2>
+          </div>
+
+          <div className="grid md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm text-gray-400 mb-2">Preset</label>
+              <select
+                value={musicPreset}
+                onChange={(e) => setMusicPreset(e.target.value)}
+                className="w-full px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white focus:border-pink-500 focus:outline-none"
+              >
+                <option value="chiptune1">Chiptune 1</option>
+                <option value="chiptune2">Chiptune 2</option>
+                <option value="ambient">Ambient</option>
+                <option value="arcade">Arcade</option>
+                <option value="custom">Custom URL</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-sm text-gray-400 mb-2">
+                <span className="flex items-center gap-1">
+                  <LinkIcon className="w-3 h-3" />
+                  Custom Audio URL
+                </span>
+              </label>
+              <Input
+                type="url"
+                value={musicCustomUrl}
+                onChange={(e) => setMusicCustomUrl(e.target.value)}
+                placeholder="https://example.com/audio.mp3"
+                className="bg-gray-900 border-gray-700"
+                disabled={musicPreset !== "custom"}
+              />
+            </div>
+          </div>
+
+          {musicError && (
+            <div className="mt-4 p-3 bg-red-500/10 border border-red-500/30 rounded-lg text-red-400 text-sm">
+              {musicError}
+            </div>
+          )}
+
+          <div className="mt-4 flex justify-end">
+            <Button
+              onClick={handleSaveMusic}
+              disabled={musicSaving}
+              className="flex items-center gap-2"
+            >
+              {musicSaving ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Save className="w-4 h-4" />
+              )}
+              Save Music Config
+            </Button>
+          </div>
+        </div>
+
         <div className="mb-6">
           <div className="flex items-center gap-4 mb-4">
             <div className="flex items-center gap-2 text-gray-300">

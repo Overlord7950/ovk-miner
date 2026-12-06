@@ -10,18 +10,70 @@ import { PixelCharacter } from "./PixelCharacter";
 import { useCharacterMovement } from "@/hooks/useCharacterMovement";
 import { cn } from "@/lib/utils";
 import { formatPower } from "@/lib/utils";
-import { AlertTriangle, ShoppingBag } from "lucide-react";
+import { AlertTriangle, ShoppingBag, ChevronLeft, ChevronRight, Lock } from "lucide-react";
 import { GeneratorVisual } from "@/components/generators/GeneratorVisual";
+import { switchRoom, unlockRoom } from "@/actions/miners";
 
 const TIERS = 3;
 const SLOTS_PER_TIER = 2;
 const TOTAL_SHELF_SLOTS = TIERS * SLOTS_PER_TIER;
 
 export function Room2D() {
-  const { profile, stats, generators, userGenerators, isLoading, error } = useGame();
+  const { profile, stats, generators, userGenerators, isLoading, error, updateProfile } = useGame();
   const { settings } = useSettings();
   const [selectedMinerSlot, setSelectedMinerSlot] = useState<number | null>(null);
+  const [roomSwitching, setRoomSwitching] = useState(false);
+  const [unlockingRoom, setUnlockingRoom] = useState<number | null>(null);
   const roomRef = useRef<HTMLDivElement | null>(null);
+
+  const currentRoom = profile?.current_room || 1;
+  const playerLevel = profile?.player_level || 1;
+  const room2Unlocked = profile?.room_2_unlocked || false;
+  const room3Unlocked = profile?.room_3_unlocked || false;
+
+  const canAccessRoom2 = room2Unlocked;
+  const canAccessRoom3 = room3Unlocked;
+  const canUnlockRoom2 = playerLevel >= 50 && !room2Unlocked;
+  const canUnlockRoom3 = playerLevel >= 100 && !room3Unlocked;
+
+  async function handleSwitchRoom(roomNum: number) {
+    if (roomSwitching) return;
+    if (roomNum === currentRoom) return;
+    if (roomNum === 2 && !canAccessRoom2) return;
+    if (roomNum === 3 && !canAccessRoom3) return;
+
+    setRoomSwitching(true);
+    const result = await switchRoom(roomNum);
+    setRoomSwitching(false);
+
+    if (result.success) {
+      updateProfile({ current_room: roomNum });
+    }
+  }
+
+  async function handleUnlockRoom(roomNum: number) {
+    if (unlockingRoom) return;
+
+    setUnlockingRoom(roomNum);
+    const result = await unlockRoom(roomNum);
+    setUnlockingRoom(null);
+
+    if (result.success && result.newBalance !== undefined) {
+      if (roomNum === 2) {
+        updateProfile({
+          balance_ovk: result.newBalance,
+          current_room: roomNum,
+          room_2_unlocked: true,
+        });
+      } else {
+        updateProfile({
+          balance_ovk: result.newBalance,
+          current_room: roomNum,
+          room_3_unlocked: true,
+        });
+      }
+    }
+  }
 
   const obstacles = useMemo(() => [
     { x: 0, y: 50, width: 25, height: 50 },
@@ -310,6 +362,82 @@ export function Room2D() {
           )}
 
           {settings.showGrid && <div className="pxl-room-grid" />}
+
+          <div className="pxl-room-nav">
+            <button
+              className={cn(
+                "pxl-room-nav-btn pxl-room-nav-left",
+                currentRoom === 1 && "pxl-room-nav-disabled"
+              )}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (currentRoom > 1) handleSwitchRoom(currentRoom - 1);
+              }}
+              disabled={currentRoom === 1 || roomSwitching}
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+
+            <div className="pxl-room-indicators">
+              {[1, 2, 3].map((roomNum) => {
+                const isLocked = (roomNum === 2 && !canAccessRoom2) || (roomNum === 3 && !canAccessRoom3);
+                const canUnlock = (roomNum === 2 && canUnlockRoom2) || (roomNum === 3 && canUnlockRoom3);
+                const isCurrent = roomNum === currentRoom;
+                const requiredLevel = roomNum === 2 ? 50 : roomNum === 3 ? 100 : 0;
+                const unlockCost = roomNum === 2 ? 50000 : roomNum === 3 ? 500000 : 0;
+
+                return (
+                  <button
+                    key={roomNum}
+                    className={cn(
+                      "pxl-room-indicator",
+                      isCurrent && "pxl-room-indicator-active",
+                      isLocked && "pxl-room-indicator-locked"
+                    )}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (canUnlock) {
+                        handleUnlockRoom(roomNum);
+                      } else if (!isLocked) {
+                        handleSwitchRoom(roomNum);
+                      }
+                    }}
+                    disabled={roomSwitching || unlockingRoom === roomNum}
+                    title={isLocked ? `Lv ${requiredLevel} | ${unlockCost.toLocaleString()} OVK` : `Room ${roomNum}`}
+                  >
+                    {isLocked ? (
+                      <Lock className="w-3 h-3" />
+                    ) : (
+                      <span>{roomNum}</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              className={cn(
+                "pxl-room-nav-btn pxl-room-nav-right",
+                (currentRoom === 3 || (currentRoom === 1 && !canAccessRoom2) || (currentRoom === 2 && !canAccessRoom3)) && "pxl-room-nav-disabled"
+              )}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (currentRoom < 3) {
+                  const nextRoom = currentRoom + 1;
+                  if ((nextRoom === 2 && canAccessRoom2) || (nextRoom === 3 && canAccessRoom3)) {
+                    handleSwitchRoom(nextRoom);
+                  }
+                }
+              }}
+              disabled={currentRoom === 3 || roomSwitching || (currentRoom === 1 && !canAccessRoom2) || (currentRoom === 2 && !canAccessRoom3)}
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="pxl-room-label">
+            Room {currentRoom}
+          </div>
         </div>
       </div>
 

@@ -415,3 +415,64 @@ export async function checkAdminAccess(): Promise<boolean> {
   const session = await getAdminSession();
   return !!session;
 }
+
+export async function getMusicConfig(): Promise<{ preset: string; customUrl: string } | null> {
+  const session = await getAdminSession();
+  if (!session) {
+    return null;
+  }
+
+  const serviceSupabase = getServiceSupabase();
+  const { data, error } = await serviceSupabase
+    .from("game_settings")
+    .select("value")
+    .eq("key", "music_config")
+    .single();
+
+  if (error || !data) {
+    return { preset: "chiptune1", customUrl: "" };
+  }
+
+  try {
+    return JSON.parse(data.value);
+  } catch {
+    return { preset: "chiptune1", customUrl: "" };
+  }
+}
+
+export async function updateMusicConfig(
+  preset: string,
+  customUrl: string
+): Promise<{ success: boolean; error?: string }> {
+  const session = await getAdminSession();
+  if (!session) {
+    return { success: false, error: "Unauthorized" };
+  }
+
+  const validPresets = ["chiptune1", "chiptune2", "ambient", "arcade", "custom"];
+  if (!validPresets.includes(preset)) {
+    return { success: false, error: "Invalid preset" };
+  }
+
+  if (preset === "custom" && !customUrl) {
+    return { success: false, error: "Custom URL required for custom preset" };
+  }
+
+  const serviceSupabase = getServiceSupabase();
+  const value = JSON.stringify({ preset, customUrl: customUrl || "" });
+
+  const { error } = await serviceSupabase
+    .from("game_settings")
+    .upsert({
+      key: "music_config",
+      value,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: "key" });
+
+  if (error) {
+    return { success: false, error: "Failed to update music config" };
+  }
+
+  revalidatePath("/admin");
+  return { success: true };
+}

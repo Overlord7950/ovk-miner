@@ -3022,10 +3022,86 @@
   @apply py-1;
 }
 
+.settings-username-row {
+  @apply flex flex-col gap-2 p-3 rounded-xl bg-gray-800/50;
+}
+
+.settings-username-current {
+  @apply flex items-center gap-3;
+}
+
+.settings-username-info {
+  @apply flex flex-col;
+}
+
+.settings-username-label {
+  @apply text-xs text-gray-500;
+}
+
+.settings-username-value {
+  @apply text-sm font-medium text-white;
+}
+
+.settings-username-change {
+  @apply flex gap-2 mt-2;
+}
+
+.settings-username-input {
+  @apply flex-1 px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-sm text-white placeholder-gray-500 focus:border-blue-500 focus:outline-none;
+}
+
+.settings-username-btn {
+  @apply w-10 h-10 flex items-center justify-center rounded-lg bg-blue-600 hover:bg-blue-500 text-white transition-colors disabled:opacity-50;
+}
+
+.settings-username-used {
+  @apply text-xs text-gray-500 mt-1;
+}
+
+.settings-username-error {
+  @apply text-xs text-red-400 px-3;
+}
+
+.settings-username-success {
+  @apply text-xs text-green-400 px-3;
+}
+
 .pxl-room-grid {
   @apply absolute inset-0 pointer-events-none z-10;
   background-image:
     linear-gradient(rgba(255,255,255,0.05) 1px, transparent 1px),
     linear-gradient(90deg, rgba(255,255,255,0.05) 1px, transparent 1px);
   background-size: 10% 10%;
+}
+
+.pxl-room-nav {
+  @apply absolute top-2 left-1/2 -translate-x-1/2 flex items-center gap-2 z-20;
+}
+
+.pxl-room-nav-btn {
+  @apply w-6 h-6 flex items-center justify-center rounded bg-gray-800/80 text-gray-400 hover:text-white hover:bg-gray-700 transition-colors;
+}
+
+.pxl-room-nav-disabled {
+  @apply opacity-30 cursor-not-allowed hover:bg-gray-800/80 hover:text-gray-400;
+}
+
+.pxl-room-indicators {
+  @apply flex items-center gap-1;
+}
+
+.pxl-room-indicator {
+  @apply w-6 h-6 flex items-center justify-center rounded text-xs font-bold bg-gray-800/80 text-gray-400 hover:bg-gray-700 transition-colors;
+}
+
+.pxl-room-indicator-active {
+  @apply bg-ovk-600 text-white;
+}
+
+.pxl-room-indicator-locked {
+  @apply bg-gray-900/80 text-gray-600 hover:bg-amber-900/50 hover:text-amber-400;
+}
+
+.pxl-room-label {
+  @apply absolute top-10 left-1/2 -translate-x-1/2 text-[10px] font-bold text-gray-500 z-20;
 }

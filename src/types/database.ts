@@ -18,6 +18,11 @@ export interface Database {
           office_slots: number;
           unlocked_gen_slots: number;
           role: string;
+          free_name_change_used: boolean;
+          player_level: number;
+          current_room: number;
+          room_2_unlocked: boolean;
+          room_3_unlocked: boolean;
           created_at: string;
           updated_at: string;
         };
@@ -29,6 +34,11 @@ export interface Database {
           office_slots?: number;
           unlocked_gen_slots?: number;
           role?: string;
+          free_name_change_used?: boolean;
+          player_level?: number;
+          current_room?: number;
+          room_2_unlocked?: boolean;
+          room_3_unlocked?: boolean;
           created_at?: string;
           updated_at?: string;
         };
@@ -40,6 +50,11 @@ export interface Database {
           office_slots?: number;
           unlocked_gen_slots?: number;
           role?: string;
+          free_name_change_used?: boolean;
+          player_level?: number;
+          current_room?: number;
+          room_2_unlocked?: boolean;
+          room_3_unlocked?: boolean;
           created_at?: string;
           updated_at?: string;
         };
@@ -187,6 +202,26 @@ export interface Database {
           generator_id?: number;
           slot_index?: number;
           purchased_at?: string;
+        };
+      };
+      game_settings: {
+        Row: {
+          key: string;
+          value: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          key: string;
+          value: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          key?: string;
+          value?: string;
+          created_at?: string;
+          updated_at?: string;
         };
       };
     };

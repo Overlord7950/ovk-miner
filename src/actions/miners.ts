@@ -324,3 +324,186 @@ export async function syncBalance(currentBalance: number): Promise<void> {
     })
     .eq("id", user.id);
 }
+
+export async function changeUsername(
+  newUsername: string
+): Promise<SlotActionResult> {
+  const supabase = await createClient();
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { success: false, message: "Необходимо войти в аккаунт" };
+  }
+
+  const trimmed = newUsername.trim();
+  if (trimmed.length < 3 || trimmed.length > 20) {
+    return { success: false, message: "Имя должно быть от 3 до 20 символов" };
+  }
+
+  if (!/^[a-zA-Z0-9_а-яА-ЯёЁ]+$/.test(trimmed)) {
+    return { success: false, message: "Имя может содержать только буквы, цифры и _" };
+  }
+
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .select("free_name_change_used")
+    .eq("id", user.id)
+    .single();
+
+  if (profileError || !profile) {
+    return { success: false, message: "Профиль не найден" };
+  }
+
+  if (profile.free_name_change_used) {
+    return { success: false, message: "Бесплатная смена имени уже использована" };
+  }
+
+  const { error: updateError } = await supabase
+    .from("profiles")
+    .update({
+      username: trimmed,
+      free_name_change_used: true,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", user.id);
+
+  if (updateError) {
+    return { success: false, message: "Ошибка обновления имени" };
+  }
+
+  revalidatePath("/office");
+
+  return { success: true, message: "Имя успешно изменено!" };
+}
+
+export async function switchRoom(
+  roomNumber: number
+): Promise<SlotActionResult> {
+  const supabase = await createClient();
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { success: false, message: "Необходимо войти в аккаунт" };
+  }
+
+  if (roomNumber < 1 || roomNumber > 3) {
+    return { success: false, message: "Неверный номер комнаты" };
+  }
+
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .select("player_level, room_2_unlocked, room_3_unlocked")
+    .eq("id", user.id)
+    .single();
+
+  if (profileError || !profile) {
+    return { success: false, message: "Профиль не найден" };
+  }
+
+  if (roomNumber === 2 && !profile.room_2_unlocked) {
+    return { success: false, message: "Комната 2 не разблокирована" };
+  }
+
+  if (roomNumber === 3 && !profile.room_3_unlocked) {
+    return { success: false, message: "Комната 3 не разблокирована" };
+  }
+
+  const { error: updateError } = await supabase
+    .from("profiles")
+    .update({
+      current_room: roomNumber,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", user.id);
+
+  if (updateError) {
+    return { success: false, message: "Ошибка переключения комнаты" };
+  }
+
+  revalidatePath("/office");
+
+  return { success: true, message: `Вы в комнате ${roomNumber}` };
+}
+
+export async function unlockRoom(
+  roomNumber: number
+): Promise<UpgradeResult> {
+  const supabase = await createClient();
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { success: false, message: "Необходимо войти в аккаунт" };
+  }
+
+  if (roomNumber !== 2 && roomNumber !== 3) {
+    return { success: false, message: "Неверный номер комнаты" };
+  }
+
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .select("player_level, room_2_unlocked, room_3_unlocked, balance_ovk")
+    .eq("id", user.id)
+    .single();
+
+  if (profileError || !profile) {
+    return { success: false, message: "Профиль не найден" };
+  }
+
+  const requiredLevel = roomNumber === 2 ? 50 : 100;
+  const roomCost = roomNumber === 2 ? 50000 : 500000;
+
+  if (profile.player_level < requiredLevel) {
+    return { success: false, message: `Нужен уровень ${requiredLevel}` };
+  }
+
+  if (roomNumber === 2 && profile.room_2_unlocked) {
+    return { success: false, message: "Комната 2 уже разблокирована" };
+  }
+
+  if (roomNumber === 3 && profile.room_3_unlocked) {
+    return { success: false, message: "Комната 3 уже разблокирована" };
+  }
+
+  if (profile.balance_ovk < roomCost) {
+    return { success: false, message: `Недостаточно OVK. Нужно: ${roomCost.toLocaleString()}` };
+  }
+
+  const newBalance = profile.balance_ovk - roomCost;
+  const updateData: Record<string, unknown> = {
+    balance_ovk: newBalance,
+    current_room: roomNumber,
+    updated_at: new Date().toISOString(),
+  };
+
+  if (roomNumber === 2) {
+    updateData.room_2_unlocked = true;
+  } else {
+    updateData.room_3_unlocked = true;
+  }
+
+  const { error: updateError } = await supabase
+    .from("profiles")
+    .update(updateData)
+    .eq("id", user.id);
+
+  if (updateError) {
+    return { success: false, message: "Ошибка разблокировки комнаты" };
+  }
+
+  revalidatePath("/office");
+
+  return {
+    success: true,
+    message: `Комната ${roomNumber} разблокирована!`,
+    newBalance,
+  };
+}

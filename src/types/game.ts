@@ -48,6 +48,11 @@ export interface Profile {
   last_sync_at: string;
   office_slots: number;
   unlocked_gen_slots: number;
+  free_name_change_used: boolean;
+  player_level: number;
+  current_room: number;
+  room_2_unlocked: boolean;
+  room_3_unlocked: boolean;
   created_at: string;
   updated_at: string;
 }
