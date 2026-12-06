@@ -9,7 +9,7 @@ import { RoomInventory } from "./RoomInventory";
 import { cn } from "@/lib/utils";
 import { formatPower } from "@/lib/utils";
 import { AlertTriangle, ShoppingBag, ChevronLeft, ChevronRight, Lock, Zap } from "lucide-react";
-import { GeneratorVisual } from "@/components/generators/GeneratorVisual";
+import { FloorGenerator } from "@/components/generators/FloorGenerator";
 import { switchRoom, unlockRoom } from "@/actions/miners";
 
 const TIERS = 3;
@@ -151,95 +151,92 @@ export function PixelRoom() {
       <div className="rc-room-wrapper" ref={containerRef}>
         <div className="rc-room" data-frame={animFrame}>
           <div className="rc-wall">
-            <div className="rc-wall-texture" />
+            <div className="rc-wall-grid" />
             <div className="rc-baseboard" />
-            <div className="rc-crack rc-crack-1" />
-            <div className="rc-crack rc-crack-2" />
           </div>
 
           <div className="rc-window">
-            <div className="rc-window-frame" />
+            <div className="rc-window-frame-outer" />
             <div className="rc-window-glass">
-              <div className="rc-window-sky" />
+              <div className="rc-sky" />
+              <div className="rc-cloud rc-cloud-1" />
+              <div className="rc-cloud rc-cloud-2" />
             </div>
             <div className="rc-window-sill" />
           </div>
 
+          <div className="rc-poster-ovk">
+            <span>OVK</span>
+            <div className="rc-poster-coin" />
+          </div>
+
           <div className="rc-clock">
             <div className="rc-clock-face">
-              <div className="rc-clock-hand rc-clock-h" />
-              <div className="rc-clock-hand rc-clock-m" />
+              <div className="rc-clock-h" style={{ transform: `rotate(${60 + animFrame * 2}deg)` }} />
+              <div className="rc-clock-m" style={{ transform: `rotate(${animFrame * 90}deg)` }} />
+              <div className="rc-clock-center" />
             </div>
           </div>
 
-          <div className="rc-poster">
-            <div className="rc-poster-content">OVK</div>
+          <div className="rc-poster-sm rc-poster-1">
+            <div className="rc-poster-art" />
+          </div>
+
+          <div className="rc-lamp">
+            <div className="rc-lamp-shade" />
+            <div className="rc-lamp-pole" />
+            <div className="rc-lamp-base" />
+            <div className="rc-lamp-glow" data-on={settings.animations ? "1" : "0"} />
           </div>
 
           <div className="rc-floor">
-            <div className="rc-floor-boards" />
+            <div className="rc-floor-planks" />
           </div>
 
           <div className="rc-workstation">
             <div className="rc-desk">
               <div className="rc-desk-top" />
-              <div className="rc-desk-front">
-                <div className="rc-drawer">
-                  <div className="rc-handle" />
-                </div>
-                <div className="rc-drawer">
-                  <div className="rc-handle" />
-                </div>
+              <div className="rc-desk-panel">
+                <div className="rc-desk-drawer" />
+                <div className="rc-desk-drawer" />
               </div>
-              <div className="rc-desk-leg rc-leg-l" />
-              <div className="rc-desk-leg rc-leg-r" />
             </div>
 
-            <div className="rc-pc-setup">
+            <div className="rc-pc">
               <div className="rc-monitor">
-                <div className="rc-monitor-bezel">
+                <div className="rc-monitor-frame">
                   <div className="rc-screen">
-                    <div className="rc-screen-dots">
-                      <span className="rc-dot rc-dot-r" />
-                      <span className="rc-dot rc-dot-y" />
-                      <span className="rc-dot rc-dot-g" />
+                    <div className="rc-screen-header">
+                      <span className="rc-led-r" />
+                      <span className="rc-led-y" />
+                      <span className="rc-led-g" />
                     </div>
-                    <div className="rc-screen-lines">
-                      <div className="rc-line" data-anim={animFrame % 2} />
-                      <div className="rc-line" data-anim={(animFrame + 1) % 2} />
-                      <div className="rc-line" data-anim={animFrame % 2} />
+                    <div className="rc-screen-code">
+                      <div className="rc-code-line" data-w={animFrame % 2 === 0 ? "70" : "90"} />
+                      <div className="rc-code-line" data-w={animFrame % 2 === 0 ? "50" : "60"} />
+                      <div className="rc-code-line" data-w={animFrame % 2 === 0 ? "80" : "40"} />
                     </div>
-                    <div className="rc-cursor" data-blink={animFrame % 2} />
+                    <div className="rc-screen-cursor" data-blink={animFrame % 2} />
                     <div className="rc-scanlines" />
                   </div>
-                  <div className="rc-monitor-brand" />
                 </div>
                 <div className="rc-monitor-stand" />
-                <div className="rc-monitor-base" />
+                <div className="rc-monitor-foot" />
               </div>
 
               <div className="rc-tower">
-                <div className="rc-tower-bay" />
-                <div className="rc-tower-vent" />
-                <div className="rc-tower-panel">
-                  <div className="rc-tower-btn" />
-                  <div className="rc-tower-led rc-led-pwr" />
-                  <div className="rc-tower-led rc-led-hdd" data-blink={animFrame % 2} />
+                <div className="rc-tower-top" />
+                <div className="rc-tower-body">
+                  <div className="rc-tower-bay" />
+                  <div className="rc-tower-vents" />
+                  <div className="rc-tower-leds">
+                    <div className="rc-led-pwr" />
+                    <div className="rc-led-hdd" data-blink={animFrame % 2} />
+                  </div>
                 </div>
               </div>
 
-              <div className="rc-keyboard">
-                <div className="rc-kb-row">
-                  {[...Array(10)].map((_, i) => <div key={i} className="rc-key" />)}
-                </div>
-                <div className="rc-kb-row">
-                  {[...Array(9)].map((_, i) => <div key={i} className="rc-key" />)}
-                </div>
-                <div className="rc-kb-row">
-                  <div className="rc-key rc-key-space" />
-                </div>
-              </div>
-
+              <div className="rc-keyboard" />
               <div className="rc-mouse" />
             </div>
 
@@ -266,71 +263,20 @@ export function PixelRoom() {
             </div>
           </div>
 
-          <div className="rc-player" data-frame={settings.animations ? animFrame : 0}>
+          <div className="rc-player">
             <div className="rc-player-hair" />
             <div className="rc-player-head">
-              <div className="rc-player-eye rc-eye-l" />
-              <div className="rc-player-eye rc-eye-r" />
+              <div className="rc-eye rc-eye-l" />
+              <div className="rc-eye rc-eye-r" />
             </div>
             <div className="rc-player-body" />
             <div className="rc-player-arm rc-arm-l" />
             <div className="rc-player-arm rc-arm-r" />
           </div>
 
-          <div className="rc-floor-gens">
-            <div className="rc-gens-header">
-              <Zap className="w-3 h-3 text-yellow-400" />
-              <span className="rc-gens-label">PWR</span>
-              <span className={cn(
-                "rc-gens-status",
-                stats.isPowerDeficit ? "text-red-400" : "text-green-400"
-              )}>
-                {formatPower(stats.totalPowerWatts)}/{formatPower(stats.availablePowerWatts)}
-              </span>
-              <Link href="/shop" className="rc-gens-shop" onClick={(e) => e.stopPropagation()}>
-                <ShoppingBag className="w-3 h-3" />
-              </Link>
-            </div>
-            <div className="rc-gens-meter">
-              <div
-                className={cn(
-                  "rc-gens-fill",
-                  stats.isPowerDeficit ? "rc-fill-red" : powerPercent > 80 ? "rc-fill-yellow" : "rc-fill-green"
-                )}
-                style={{ width: `${powerPercent}%` }}
-              />
-            </div>
-            <div className="rc-gens-slots">
-              {genSlots.map(({ slotIndex, isUnlocked, gen }) => (
-                <div
-                  key={slotIndex}
-                  className={cn(
-                    "rc-gen-slot",
-                    !isUnlocked && "rc-gen-locked",
-                    gen && "rc-gen-active"
-                  )}
-                >
-                  {gen ? (
-                    <GeneratorVisual
-                      generatorId={gen.id}
-                      tier={gen.tier}
-                      iconKey={gen.icon_key}
-                      isActive={true}
-                      size="md"
-                    />
-                  ) : isUnlocked ? (
-                    <Link href="/shop" className="rc-gen-empty">
-                      <span>+</span>
-                    </Link>
-                  ) : (
-                    <div className="rc-gen-lock">
-                      <Lock className="w-4 h-4" />
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
+          <div className="rc-box rc-box-1" />
+          <div className="rc-box rc-box-2" />
+          <div className="rc-box rc-box-3" />
 
           <div className="rc-shelf">
             <div className="rc-shelf-frame">
@@ -373,22 +319,52 @@ export function PixelRoom() {
                 ))}
               </div>
 
-              <div className="rc-shelf-base">
-                <div className="rc-shelf-foot" />
-                <div className="rc-shelf-foot" />
-              </div>
+              <div className="rc-shelf-base" />
             </div>
-
             <div className="rc-shelf-count">{stats.usedSlots}/{unlockedSlots}</div>
           </div>
 
-          <div className="rc-box rc-box-1" />
-          <div className="rc-box rc-box-2" />
+          <div className="rc-plant">
+            <div className="rc-pot" />
+            <div className="rc-stem" />
+            <div className="rc-leaf rc-leaf-1" />
+            <div className="rc-leaf rc-leaf-2" />
+            <div className="rc-leaf rc-leaf-3" />
+          </div>
+
+          <div className="rc-floor-gens-area">
+            <div className="rc-gens-info">
+              <Zap className="w-3 h-3 text-yellow-400" />
+              <span className={cn(
+                "rc-gens-pwr",
+                stats.isPowerDeficit ? "text-red-400" : "text-green-400"
+              )}>
+                {formatPower(stats.totalPowerWatts)}/{formatPower(stats.availablePowerWatts)}
+              </span>
+              <Link href="/shop" className="rc-gens-shop" onClick={(e) => e.stopPropagation()}>
+                <ShoppingBag className="w-3 h-3" />
+              </Link>
+            </div>
+            <div className="rc-gens-row">
+              {genSlots.map(({ slotIndex, isUnlocked, gen }) => (
+                <div key={slotIndex} className="rc-gen-unit">
+                  <FloorGenerator
+                    slotIndex={slotIndex}
+                    generator={gen}
+                    isUnlocked={isUnlocked}
+                    animFrame={animFrame}
+                    animate={settings.animations}
+                  />
+                  <div className="rc-gen-shadow" />
+                </div>
+              ))}
+            </div>
+          </div>
 
           {stats.isPowerDeficit && (
             <div className="rc-warning">
               <AlertTriangle className="w-3 h-3" />
-              <span>POWER -50%</span>
+              <span>-50% PWR</span>
             </div>
           )}
 

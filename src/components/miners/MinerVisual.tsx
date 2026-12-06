@@ -59,54 +59,55 @@ const RARITY_COLORS: Record<RarityClass, {
   glow: string;
   highlight: string;
   dark: string;
+  rivet: string;
 }> = {
   common: {
     frame: "#6b7280", body: "#4b5563", accent: "#9ca3af",
-    core: "#22c55e", glow: "rgba(34,197,94,0.4)", highlight: "#d1d5db", dark: "#374151"
+    core: "#22c55e", glow: "rgba(34,197,94,0.4)", highlight: "#d1d5db", dark: "#374151", rivet: "#9ca3af"
   },
   uncommon: {
     frame: "#22c55e", body: "#166534", accent: "#4ade80",
-    core: "#86efac", glow: "rgba(134,239,172,0.5)", highlight: "#bbf7d0", dark: "#14532d"
+    core: "#86efac", glow: "rgba(134,239,172,0.5)", highlight: "#bbf7d0", dark: "#14532d", rivet: "#4ade80"
   },
   rare: {
     frame: "#3b82f6", body: "#1e40af", accent: "#60a5fa",
-    core: "#93c5fd", glow: "rgba(147,197,253,0.5)", highlight: "#bfdbfe", dark: "#1e3a8a"
+    core: "#93c5fd", glow: "rgba(147,197,253,0.5)", highlight: "#bfdbfe", dark: "#1e3a8a", rivet: "#60a5fa"
   },
   super_rare: {
     frame: "#8b5cf6", body: "#6b21a8", accent: "#a78bfa",
-    core: "#c4b5fd", glow: "rgba(196,181,253,0.5)", highlight: "#ddd6fe", dark: "#581c87"
+    core: "#c4b5fd", glow: "rgba(196,181,253,0.5)", highlight: "#ddd6fe", dark: "#581c87", rivet: "#a78bfa"
   },
   epic: {
     frame: "#d946ef", body: "#a21caf", accent: "#e879f9",
-    core: "#f0abfc", glow: "rgba(240,171,252,0.5)", highlight: "#f5d0fe", dark: "#86198f"
+    core: "#f0abfc", glow: "rgba(240,171,252,0.5)", highlight: "#f5d0fe", dark: "#86198f", rivet: "#e879f9"
   },
   legendary: {
     frame: "#f59e0b", body: "#b45309", accent: "#fbbf24",
-    core: "#fcd34d", glow: "rgba(252,211,77,0.6)", highlight: "#fef3c7", dark: "#92400e"
+    core: "#fcd34d", glow: "rgba(252,211,77,0.6)", highlight: "#fef3c7", dark: "#92400e", rivet: "#fcd34d"
   },
   mythic: {
     frame: "#ef4444", body: "#b91c1c", accent: "#f87171",
-    core: "#fca5a5", glow: "rgba(252,165,165,0.5)", highlight: "#fee2e2", dark: "#991b1b"
+    core: "#fca5a5", glow: "rgba(252,165,165,0.5)", highlight: "#fee2e2", dark: "#991b1b", rivet: "#f87171"
   },
   cosmic: {
     frame: "#06b6d4", body: "#0e7490", accent: "#22d3ee",
-    core: "#67e8f9", glow: "rgba(103,232,249,0.5)", highlight: "#cffafe", dark: "#155e75"
+    core: "#67e8f9", glow: "rgba(103,232,249,0.5)", highlight: "#cffafe", dark: "#155e75", rivet: "#22d3ee"
   },
   divine: {
     frame: "#fde68a", body: "#a16207", accent: "#fef3c7",
-    core: "#fef9c3", glow: "rgba(254,249,195,0.7)", highlight: "#fffbeb", dark: "#854d0e"
+    core: "#fef9c3", glow: "rgba(254,249,195,0.7)", highlight: "#fffbeb", dark: "#854d0e", rivet: "#fef3c7"
   },
   immortal: {
     frame: "#ec4899", body: "#be185d", accent: "#f472b6",
-    core: "#f9a8d4", glow: "rgba(249,168,212,0.5)", highlight: "#fce7f3", dark: "#9d174d"
+    core: "#f9a8d4", glow: "rgba(249,168,212,0.5)", highlight: "#fce7f3", dark: "#9d174d", rivet: "#f472b6"
   },
   supreme: {
     frame: "#0ea5e9", body: "#0369a1", accent: "#38bdf8",
-    core: "#7dd3fc", glow: "rgba(125,211,252,0.6)", highlight: "#e0f2fe", dark: "#075985"
+    core: "#7dd3fc", glow: "rgba(125,211,252,0.6)", highlight: "#e0f2fe", dark: "#075985", rivet: "#38bdf8"
   },
   galactic: {
     frame: "#a855f7", body: "#7e22ce", accent: "#c084fc",
-    core: "#e9d5ff", glow: "rgba(233,213,255,0.7)", highlight: "#f3e8ff", dark: "#6b21a8"
+    core: "#e9d5ff", glow: "rgba(233,213,255,0.7)", highlight: "#f3e8ff", dark: "#6b21a8", rivet: "#c084fc"
   },
 };
 
@@ -118,12 +119,12 @@ export function MinerVisual({ minerId, tier, isActive = false, isPowerDeficit = 
   const animate = isActive && settings.animations;
   const deficit = isPowerDeficit;
 
-  const hasDoubleFan = minerId > 27;
-  const hasTripleFan = minerId > 63;
+  const fanCount = minerId <= 27 ? 1 : minerId <= 63 ? 2 : 3;
   const hasGlowCore = minerId > 45;
-  const hasOrbitalRing = minerId > 72;
-  const isUltimate = minerId === 100;
-  const numLeds = Math.min(2 + Math.floor(tier / 2), 5);
+  const hasOrbital = minerId > 72;
+  const hasVents = minerId > 18;
+  const hasSideRibs = minerId > 36;
+  const numLeds = Math.min(2 + Math.floor(minerId / 20), 5);
 
   const sizeClass = {
     xs: "pmv-xs",
@@ -143,62 +144,86 @@ export function MinerVisual({ minerId, tier, isActive = false, isPowerDeficit = 
         "--pmv-glow": deficit ? "rgba(239,68,68,0.5)" : colors.glow,
         "--pmv-highlight": colors.highlight,
         "--pmv-dark": colors.dark,
+        "--pmv-rivet": colors.rivet,
       } as React.CSSProperties}
     >
       <div className="pmv-case">
-        <div className="pmv-case-top" />
-        <div className="pmv-case-body">
-          <div className="pmv-vent-top">
-            <div className="pmv-vent-slot" />
-            <div className="pmv-vent-slot" />
-            <div className="pmv-vent-slot" />
-          </div>
+        <div className="pmv-frame-top">
+          <div className="pmv-rivet pmv-rivet-tl" />
+          <div className="pmv-rivet pmv-rivet-tr" />
+        </div>
 
-          <div className="pmv-core-section">
-            {hasOrbitalRing && (
+        <div className="pmv-body">
+          {hasSideRibs && (
+            <>
+              <div className="pmv-ribs pmv-ribs-l">
+                <div className="pmv-rib" />
+                <div className="pmv-rib" />
+                <div className="pmv-rib" />
+              </div>
+              <div className="pmv-ribs pmv-ribs-r">
+                <div className="pmv-rib" />
+                <div className="pmv-rib" />
+                <div className="pmv-rib" />
+              </div>
+            </>
+          )}
+
+          {hasVents && (
+            <div className="pmv-vents-top">
+              <div className="pmv-vent" />
+              <div className="pmv-vent" />
+              <div className="pmv-vent" />
+            </div>
+          )}
+
+          <div className="pmv-core-area">
+            {hasOrbital && (
               <div className={cn("pmv-orbital", animate && "pmv-orbital-spin")}>
                 <div className="pmv-orbital-ring" />
-                {isUltimate && <div className="pmv-orbital-ring pmv-orbital-ring-2" />}
+                {minerId === 100 && <div className="pmv-orbital-ring pmv-ring-2" />}
               </div>
             )}
 
             {hasGlowCore ? (
               <div className={cn("pmv-glow-core", animate && "pmv-core-pulse")}>
                 <div className="pmv-core-inner" />
-              </div>
-            ) : hasTripleFan ? (
-              <div className="pmv-fans-row">
-                <div className={cn("pmv-fan pmv-fan-sm", animate && "pmv-fan-spin")} />
-                <div className={cn("pmv-fan pmv-fan-sm", animate && "pmv-fan-spin-rev")} />
-                <div className={cn("pmv-fan pmv-fan-sm", animate && "pmv-fan-spin")} />
-              </div>
-            ) : hasDoubleFan ? (
-              <div className="pmv-fans-row">
-                <div className={cn("pmv-fan pmv-fan-md", animate && "pmv-fan-spin")} />
-                <div className={cn("pmv-fan pmv-fan-md", animate && "pmv-fan-spin-rev")} />
+                {minerId > 63 && <div className="pmv-core-ring" />}
               </div>
             ) : (
-              <div className={cn("pmv-fan pmv-fan-lg", animate && "pmv-fan-spin")} />
+              <div className="pmv-fans">
+                {fanCount >= 3 && (
+                  <div className={cn("pmv-fan pmv-fan-sm", animate && "pmv-fan-spin")} />
+                )}
+                <div className={cn("pmv-fan", fanCount === 1 ? "pmv-fan-lg" : "pmv-fan-md", animate && "pmv-fan-spin")} />
+                {fanCount >= 2 && (
+                  <div className={cn("pmv-fan", fanCount === 2 ? "pmv-fan-md" : "pmv-fan-sm", animate && "pmv-fan-spin-rev")} />
+                )}
+              </div>
             )}
           </div>
 
-          <div className="pmv-vent-bottom">
-            <div className="pmv-vent-slot" />
-            <div className="pmv-vent-slot" />
-            <div className="pmv-vent-slot" />
-            <div className="pmv-vent-slot" />
+          <div className="pmv-vents-bottom">
+            <div className="pmv-vent" />
+            <div className="pmv-vent" />
+            <div className="pmv-vent" />
+            <div className="pmv-vent" />
           </div>
 
-          <div className="pmv-led-row">
+          <div className="pmv-leds">
             {Array.from({ length: numLeds }).map((_, i) => (
               <div
                 key={i}
-                className={cn("pmv-led", animate && (i % 2 === 0 ? "pmv-led-blink" : "pmv-led-blink-alt"))}
+                className={cn("pmv-led", animate && (i % 2 === 0 ? "pmv-led-blink" : "pmv-led-alt"))}
               />
             ))}
           </div>
         </div>
-        <div className="pmv-case-bottom" />
+
+        <div className="pmv-frame-bottom">
+          <div className="pmv-rivet pmv-rivet-bl" />
+          <div className="pmv-rivet pmv-rivet-br" />
+        </div>
       </div>
 
       {animate && <div className="pmv-glow-fx" />}
