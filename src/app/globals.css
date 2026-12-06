@@ -2235,13 +2235,13 @@
   @apply absolute;
   left: 2%;
   bottom: 4%;
-  width: 36%;
-  height: 46%;
+  width: 28%;
+  height: 38%;
 }
 
 .pxl-desk {
   @apply absolute bottom-0 left-0 right-0;
-  height: 34%;
+  height: 32%;
 }
 
 .pxl-desk-surface {
@@ -2302,7 +2302,7 @@
 
 .pxl-monitor {
   @apply relative flex flex-col items-center;
-  width: 48%;
+  width: 42%;
 }
 
 .pxl-monitor-bezel {
@@ -2415,12 +2415,12 @@
 
 .pxl-tower {
   @apply relative;
-  width: 16%;
-  height: 72%;
+  width: 14%;
+  height: 65%;
   background: linear-gradient(180deg, #3a3a4e 0%, #2a2a3e 50%, #1a1a2e 100%);
   border: 2px solid #1a1a2e;
   box-shadow:
-    3px 3px 0 rgba(0,0,0,0.4),
+    2px 2px 0 rgba(0,0,0,0.4),
     inset 1px 1px 0 rgba(255,255,255,0.1);
 }
 
@@ -2594,9 +2594,9 @@
 
 .pxl-chair {
   @apply absolute bottom-0;
-  left: 18%;
-  width: 24%;
-  height: 48%;
+  left: 16%;
+  width: 18%;
+  height: 40%;
   z-index: 5;
 }
 
@@ -2663,10 +2663,10 @@
 .pxl-player {
   @apply absolute;
   z-index: 8;
-  left: 20%;
-  bottom: 28%;
-  width: 16%;
-  height: 32%;
+  left: 16%;
+  bottom: 24%;
+  width: 12%;
+  height: 26%;
 }
 
 .pxl-player-hair {
@@ -2762,10 +2762,10 @@
 
 .pxl-plant {
   @apply absolute;
-  right: 26%;
+  right: 30%;
   bottom: 6%;
-  width: 6%;
-  height: 18%;
+  width: 5%;
+  height: 14%;
 }
 
 .pxl-pot {
@@ -3435,32 +3435,47 @@
   image-rendering: pixelated;
 }
 
+.pfm.pfm-deficit {
+  filter: saturate(0.5) brightness(0.8);
+}
+
 .pfm-frame {
   @apply absolute inset-0;
 }
 
 .pfm-corner {
-  @apply absolute w-[15%] h-[15%];
-  background: var(--pfm-frame);
-  box-shadow: inset 1px 1px 0 var(--pfm-highlight);
+  @apply absolute w-[14%] h-[14%] flex items-center justify-center;
+  background: linear-gradient(135deg, var(--pfm-highlight) 0%, var(--pfm-frame) 50%, var(--pfm-dark, var(--pfm-body)) 100%);
+  box-shadow: inset 1px 1px 0 rgba(255,255,255,0.3), inset -1px -1px 0 rgba(0,0,0,0.3);
 }
 
-.pfm-corner-tl { top: 0; left: 0; }
-.pfm-corner-tr { top: 0; right: 0; }
-.pfm-corner-bl { bottom: 0; left: 0; }
-.pfm-corner-br { bottom: 0; right: 0; }
+.pfm-corner-tl { top: 0; left: 0; border-radius: 2px 0 0 0; }
+.pfm-corner-tr { top: 0; right: 0; border-radius: 0 2px 0 0; }
+.pfm-corner-bl { bottom: 0; left: 0; border-radius: 0 0 0 2px; }
+.pfm-corner-br { bottom: 0; right: 0; border-radius: 0 0 2px 0; }
+
+.pfm-rivet {
+  width: 3px;
+  height: 3px;
+  background: radial-gradient(circle, #888 0%, #444 100%);
+  border-radius: 50%;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.4), 0 1px 1px rgba(0,0,0,0.5);
+}
 
 .pfm-edge {
   @apply absolute;
   background: linear-gradient(90deg, var(--pfm-frame) 0%, var(--pfm-accent) 50%, var(--pfm-frame) 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.15);
 }
 
 .pfm-edge-t, .pfm-edge-b {
-  @apply left-[15%] right-[15%] h-[6%];
+  @apply left-[14%] right-[14%];
+  height: 5%;
 }
 
 .pfm-edge-l, .pfm-edge-r {
-  @apply top-[15%] bottom-[15%] w-[6%];
+  @apply top-[14%] bottom-[14%];
+  width: 5%;
   background: linear-gradient(180deg, var(--pfm-frame) 0%, var(--pfm-accent) 50%, var(--pfm-frame) 100%);
 }
 
@@ -3469,16 +3484,20 @@
 .pfm-edge-l { left: 0; }
 .pfm-edge-r { right: 0; }
 
+.pfm-edge-vent {
+  @apply absolute inset-x-2 top-1/2 -translate-y-1/2;
+  height: 2px;
+  background: repeating-linear-gradient(90deg, transparent 0px, transparent 2px, rgba(0,0,0,0.4) 2px, rgba(0,0,0,0.4) 3px);
+}
+
 .pfm-body {
-  @apply absolute flex flex-col items-center justify-between;
-  top: 15%;
-  left: 15%;
-  right: 15%;
-  bottom: 15%;
-  background: var(--pfm-body);
-  box-shadow:
-    inset 2px 2px 0 rgba(255,255,255,0.1),
-    inset -2px -2px 0 rgba(0,0,0,0.3);
+  @apply absolute flex flex-col;
+  top: 14%;
+  left: 14%;
+  right: 14%;
+  bottom: 14%;
+  background: linear-gradient(180deg, var(--pfm-body) 0%, var(--pfm-dark, var(--pfm-body)) 100%);
+  box-shadow: inset 2px 2px 0 rgba(255,255,255,0.1), inset -2px -2px 0 rgba(0,0,0,0.3);
 }
 
 .pfm-panel {
@@ -3488,43 +3507,40 @@
 
 .pfm-panel-lines {
   @apply absolute inset-0;
-  background: repeating-linear-gradient(0deg,
-    transparent 0px, transparent 3px,
-    rgba(0,0,0,0.15) 3px, rgba(0,0,0,0.15) 4px);
+  background: repeating-linear-gradient(0deg, transparent 0px, transparent 2px, rgba(0,0,0,0.12) 2px, rgba(0,0,0,0.12) 3px);
 }
 
 .pfm-panel-grid {
   @apply absolute inset-0;
-  background:
-    repeating-linear-gradient(0deg, transparent 0px, transparent 4px, rgba(0,0,0,0.1) 4px, rgba(0,0,0,0.1) 5px),
-    repeating-linear-gradient(90deg, transparent 0px, transparent 4px, rgba(0,0,0,0.1) 4px, rgba(0,0,0,0.1) 5px);
+  background: repeating-linear-gradient(0deg, transparent 0px, transparent 3px, rgba(0,0,0,0.08) 3px, rgba(0,0,0,0.08) 4px), repeating-linear-gradient(90deg, transparent 0px, transparent 3px, rgba(0,0,0,0.08) 3px, rgba(0,0,0,0.08) 4px);
 }
 
-.pfm-panel-hex {
+.pfm-panel-circuit {
   @apply absolute inset-0;
-  background: radial-gradient(circle at 50% 50%, rgba(255,255,255,0.05) 0%, transparent 70%);
+  background: radial-gradient(circle at 30% 30%, rgba(255,255,255,0.03) 0%, transparent 40%), radial-gradient(circle at 70% 70%, rgba(255,255,255,0.03) 0%, transparent 40%), linear-gradient(45deg, transparent 48%, rgba(0,0,0,0.1) 49%, rgba(0,0,0,0.1) 51%, transparent 52%);
+}
+
+.pfm-top-vents {
+  @apply flex gap-[4%] justify-center px-[8%] py-[4%];
+}
+
+.pfm-vent-slot {
+  @apply flex-1;
+  height: 2px;
+  background: linear-gradient(180deg, #111 0%, #333 100%);
+  box-shadow: inset 0 1px 0 rgba(0,0,0,0.6);
 }
 
 .pfm-core-area {
-  @apply absolute flex items-center justify-center;
-  top: 20%;
-  left: 15%;
-  right: 15%;
-  bottom: 30%;
+  @apply flex-1 flex items-center justify-center relative;
+  padding: 4%;
 }
 
 .pfm-fan {
-  @apply rounded-full;
-  background: conic-gradient(from 0deg,
-    #555 0deg, #333 45deg,
-    #555 90deg, #333 135deg,
-    #555 180deg, #333 225deg,
-    #555 270deg, #333 315deg,
-    #555 360deg);
-  border: 2px solid #222;
-  box-shadow:
-    inset 0 0 2px rgba(0,0,0,0.5),
-    0 0 3px rgba(0,0,0,0.3);
+  @apply relative rounded-full;
+  background: radial-gradient(circle, #333 0%, #222 100%);
+  border: 2px solid #111;
+  box-shadow: inset 0 0 4px rgba(0,0,0,0.6), 0 1px 2px rgba(0,0,0,0.4);
 }
 
 .pfm-fan::after {
@@ -3532,33 +3548,47 @@
   @apply absolute rounded-full;
   top: 50%;
   left: 50%;
-  width: 25%;
-  height: 25%;
+  width: 20%;
+  height: 20%;
   transform: translate(-50%, -50%);
   background: radial-gradient(circle, var(--pfm-core) 0%, var(--pfm-accent) 100%);
-  box-shadow: 0 0 4px var(--pfm-core);
+  box-shadow: 0 0 6px var(--pfm-core);
 }
 
-.pfm-fan-single {
-  width: 55%;
-  aspect-ratio: 1;
+.pfm-fan-lg { width: 60%; aspect-ratio: 1; }
+.pfm-fan-md { width: 42%; aspect-ratio: 1; }
+.pfm-fan-sm { width: 30%; aspect-ratio: 1; }
+
+.pfm-blade {
+  @apply absolute;
+  width: 35%;
+  height: 2px;
+  background: linear-gradient(90deg, #555 0%, #777 50%, #555 100%);
+  top: 50%;
+  left: 50%;
+  transform-origin: 0% 50%;
+  box-shadow: 0 1px 0 rgba(0,0,0,0.3);
 }
+
+.pfm-blade:nth-child(1) { transform: translateY(-50%) rotate(0deg); }
+.pfm-blade:nth-child(2) { transform: translateY(-50%) rotate(90deg); }
+.pfm-blade:nth-child(3) { transform: translateY(-50%) rotate(180deg); }
+.pfm-blade:nth-child(4) { transform: translateY(-50%) rotate(270deg); }
 
 .pfm-dual-fans {
-  @apply flex items-center justify-center gap-[8%] w-full h-full;
+  @apply flex items-center justify-center gap-[6%] w-full h-full;
 }
 
-.pfm-fan-l, .pfm-fan-r {
-  width: 40%;
-  aspect-ratio: 1;
+.pfm-triple-fans {
+  @apply flex items-center justify-center gap-[4%] w-full h-full;
 }
 
 .pfm-fan-spin {
-  animation: pfm-spin 0.4s linear infinite;
+  animation: pfm-spin 0.35s linear infinite;
 }
 
 .pfm-fan-spin-reverse {
-  animation: pfm-spin-rev 0.4s linear infinite;
+  animation: pfm-spin-rev 0.35s linear infinite;
 }
 
 @keyframes pfm-spin {
@@ -3571,35 +3601,44 @@
 
 .pfm-glow-core {
   @apply relative flex items-center justify-center;
-  width: 50%;
+  width: 55%;
   aspect-ratio: 1;
 }
 
 .pfm-core-inner {
   @apply absolute rounded-full;
-  width: 70%;
-  height: 70%;
-  background: radial-gradient(circle, var(--pfm-highlight) 0%, var(--pfm-core) 50%, var(--pfm-accent) 100%);
-  box-shadow: 0 0 8px var(--pfm-core), 0 0 4px var(--pfm-core);
+  width: 65%;
+  height: 65%;
+  background: radial-gradient(circle, var(--pfm-highlight) 0%, var(--pfm-core) 40%, var(--pfm-accent) 100%);
+  box-shadow: 0 0 10px var(--pfm-core), 0 0 5px var(--pfm-core), inset 0 0 4px rgba(255,255,255,0.3);
 }
 
 .pfm-core-rays {
   @apply absolute inset-0;
-  background: conic-gradient(from 0deg,
-    transparent 0deg, var(--pfm-core) 10deg, transparent 20deg,
-    transparent 90deg, var(--pfm-core) 100deg, transparent 110deg,
-    transparent 180deg, var(--pfm-core) 190deg, transparent 200deg,
-    transparent 270deg, var(--pfm-core) 280deg, transparent 290deg);
+  background: conic-gradient(from 0deg, transparent 0deg, var(--pfm-core) 8deg, transparent 16deg, transparent 90deg, var(--pfm-core) 98deg, transparent 106deg, transparent 180deg, var(--pfm-core) 188deg, transparent 196deg, transparent 270deg, var(--pfm-core) 278deg, transparent 286deg);
+  opacity: 0.6;
+  animation: pfm-rays 4s linear infinite;
+}
+
+@keyframes pfm-rays {
+  to { transform: rotate(360deg); }
+}
+
+.pfm-core-ring {
+  @apply absolute rounded-full;
+  width: 85%;
+  height: 85%;
+  border: 1px solid var(--pfm-accent);
   opacity: 0.5;
 }
 
 .pfm-core-pulse .pfm-core-inner {
-  animation: pfm-pulse 1s ease-in-out infinite;
+  animation: pfm-pulse 1.2s ease-in-out infinite;
 }
 
 @keyframes pfm-pulse {
-  0%, 100% { box-shadow: 0 0 8px var(--pfm-core), 0 0 4px var(--pfm-core); transform: scale(1); }
-  50% { box-shadow: 0 0 16px var(--pfm-core), 0 0 8px var(--pfm-core); transform: scale(1.05); }
+  0%, 100% { box-shadow: 0 0 10px var(--pfm-core), 0 0 5px var(--pfm-core); transform: scale(1); }
+  50% { box-shadow: 0 0 18px var(--pfm-core), 0 0 10px var(--pfm-core); transform: scale(1.08); }
 }
 
 .pfm-orbital {
@@ -3608,18 +3647,27 @@
 
 .pfm-orbital-ring {
   @apply absolute rounded-full;
-  width: 90%;
-  height: 90%;
+  width: 95%;
+  height: 95%;
   border: 2px solid var(--pfm-accent);
   border-top-color: transparent;
   border-bottom-color: transparent;
-  opacity: 0.6;
+  opacity: 0.7;
 }
 
 .pfm-orbital-ring-2 {
-  width: 110%;
-  height: 110%;
+  width: 115%;
+  height: 115%;
   transform: rotate(60deg);
+  border-width: 1px;
+}
+
+.pfm-orbital-ring-3 {
+  width: 130%;
+  height: 130%;
+  transform: rotate(120deg);
+  border-width: 1px;
+  opacity: 0.4;
 }
 
 .pfm-orbital-spin .pfm-orbital-ring {
@@ -3627,71 +3675,119 @@
 }
 
 .pfm-orbital-spin .pfm-orbital-ring-2 {
-  animation: pfm-orbit 3s linear infinite reverse;
+  animation: pfm-orbit 2.5s linear infinite reverse;
+}
+
+.pfm-orbital-spin .pfm-orbital-ring-3 {
+  animation: pfm-orbit 3.5s linear infinite;
 }
 
 @keyframes pfm-orbit {
   to { transform: rotate(360deg); }
 }
 
+.pfm-bottom-section {
+  @apply flex flex-col gap-[4%] px-[6%] pb-[4%];
+}
+
 .pfm-vents {
-  @apply absolute flex gap-[6%] justify-center;
-  bottom: 8%;
-  left: 15%;
-  right: 15%;
+  @apply flex gap-[4%] justify-center;
 }
 
 .pfm-vent {
   @apply flex-1;
-  height: 3px;
-  background: linear-gradient(180deg, #1a1a1a 0%, #333 100%);
+  height: 2px;
+  background: linear-gradient(180deg, #111 0%, #2a2a2a 100%);
   box-shadow: inset 0 1px 0 rgba(0,0,0,0.5);
 }
 
+.pfm-ports {
+  @apply flex gap-1 justify-center;
+}
+
+.pfm-port {
+  width: 4px;
+  height: 3px;
+  background: #222;
+  border: 1px solid #333;
+}
+
+.pfm-port-eth { background: #1a1a2e; }
+.pfm-port-usb { background: #2a2a3e; width: 3px; }
+.pfm-port-pwr { background: #3a2a1a; width: 5px; }
+
+.pfm-cables {
+  @apply absolute;
+  bottom: 16%;
+  right: 2px;
+}
+
+.pfm-cable {
+  width: 2px;
+  height: 6px;
+  background: linear-gradient(180deg, #444 0%, #222 100%);
+  margin-bottom: 1px;
+  border-radius: 0 0 1px 1px;
+}
+
+.pfm-cable-1 { background: linear-gradient(180deg, #444 0%, #333 100%); }
+.pfm-cable-2 { background: linear-gradient(180deg, #553 0%, #332 100%); height: 5px; }
+
 .pfm-leds {
-  @apply absolute flex gap-1 justify-center;
+  @apply absolute flex gap-[3px] justify-center;
   bottom: 2px;
   left: 50%;
   transform: translateX(-50%);
 }
 
 .pfm-led {
-  width: 4px;
-  height: 3px;
+  width: 3px;
+  height: 2px;
   background: var(--pfm-core);
-  box-shadow: 0 0 4px var(--pfm-core);
+  box-shadow: 0 0 4px var(--pfm-core), 0 0 2px var(--pfm-core);
   border-radius: 1px;
 }
 
 .pfm-led-blink {
-  animation: pfm-blink 0.8s ease-in-out infinite;
+  animation: pfm-blink 0.7s ease-in-out infinite;
 }
 
 .pfm-led-blink-delay {
-  animation: pfm-blink 0.8s ease-in-out infinite 0.4s;
+  animation: pfm-blink 0.7s ease-in-out infinite 0.35s;
 }
 
 @keyframes pfm-blink {
-  0%, 100% { opacity: 1; box-shadow: 0 0 6px var(--pfm-core); }
-  50% { opacity: 0.4; box-shadow: 0 0 2px var(--pfm-core); }
+  0%, 100% { opacity: 1; box-shadow: 0 0 5px var(--pfm-core), 0 0 2px var(--pfm-core); }
+  50% { opacity: 0.3; box-shadow: 0 0 1px var(--pfm-core); }
+}
+
+.pfm-tier-indicator {
+  @apply absolute text-[5px] font-bold px-[2px];
+  top: 1px;
+  left: 1px;
+  background: rgba(0,0,0,0.5);
+  color: var(--pfm-highlight);
+  border-radius: 1px;
 }
 
 .pfm-glow-effect {
   @apply absolute inset-0 pointer-events-none;
-  box-shadow:
-    inset 0 0 10px var(--pfm-glow),
-    0 0 8px var(--pfm-glow);
-  opacity: 0.6;
-  animation: pfm-glow 2s ease-in-out infinite;
+  box-shadow: inset 0 0 12px var(--pfm-glow), 0 0 10px var(--pfm-glow);
+  opacity: 0.5;
+  animation: pfm-glow 2.5s ease-in-out infinite;
 }
 
 @keyframes pfm-glow {
-  0%, 100% { opacity: 0.4; }
-  50% { opacity: 0.7; }
+  0%, 100% { opacity: 0.3; }
+  50% { opacity: 0.6; }
 }
 
 .pfm.pfm-active .pfm-frame {
-  filter: brightness(1.1);
+  filter: brightness(1.15);
+}
+
+.pfm.pfm-active .pfm-body {
+  filter: brightness(1.05);
 }
 
 .pxm-wrapper {
