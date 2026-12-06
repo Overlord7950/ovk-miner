@@ -286,8 +286,12 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     return () => {
       subscription.unsubscribe();
     };
+    // miners.length и generators.length проверяются в callback для условной загрузки,
+    // добавление в deps вызовет лишние пересоздания subscription
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [supabase, fetchMiners, fetchGenerators, fetchProfile, fetchUserMiners, fetchUserGenerators]);
 
+  // Пересчёт баланса в реальном времени на основе размещённых майнеров
   useEffect(() => {
     if (!profile || userMiners.length === 0) return;
 
@@ -316,8 +320,11 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     }, 1000);
 
     return () => clearInterval(interval);
+    // Зависимости ограничены для избежания пересоздания интервала при каждом обновлении профиля
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile?.id, userMiners, miners, userGenerators, generators, profile?.office_slots, profile?.unlocked_gen_slots]);
 
+  // Синхронизация баланса с сервером каждые 60 секунд
   useEffect(() => {
     if (!user || !profile) return;
 
@@ -352,6 +359,9 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       window.removeEventListener("beforeunload", handleUnload);
       syncToServer();
     };
+    // profile и user используются внутри для синхронизации, но мы хотим чтобы интервал
+    // создавался только при изменении id пользователя/профиля, а не при каждом обновлении баланса
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id, profile?.id, supabase]);
 
   const refreshProfile = useCallback(async () => {

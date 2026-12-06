@@ -46,3 +46,10 @@ next-env.d.ts
 # PWA
 public/sw.js
 public/workbox-*.js
+
+# Development tools and scripts
+coordinator.js
+test-gemini.js
+
+# Reference images and screenshots
+info/
