@@ -1,13 +1,11 @@
 "use client";
 
-import { useState, useRef, useMemo } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useGame } from "@/context/GameContext";
 import { useSettings } from "@/context/SettingsContext";
 import { MinerSlot2D } from "./MinerSlot2D";
 import { RoomInventory } from "./RoomInventory";
-import { PixelCharacter } from "./PixelCharacter";
-import { useCharacterMovement } from "@/hooks/useCharacterMovement";
 import { cn } from "@/lib/utils";
 import { formatPower } from "@/lib/utils";
 import { AlertTriangle, ShoppingBag, ChevronLeft, ChevronRight, Lock } from "lucide-react";
@@ -24,7 +22,6 @@ export function Room2D() {
   const [selectedMinerSlot, setSelectedMinerSlot] = useState<number | null>(null);
   const [roomSwitching, setRoomSwitching] = useState(false);
   const [unlockingRoom, setUnlockingRoom] = useState<number | null>(null);
-  const roomRef = useRef<HTMLDivElement | null>(null);
 
   const currentRoom = profile?.current_room || 1;
   const playerLevel = profile?.player_level || 1;
@@ -74,17 +71,6 @@ export function Room2D() {
       }
     }
   }
-
-  const obstacles = useMemo(() => [
-    { x: 0, y: 50, width: 25, height: 50 },
-    { x: 75, y: 50, width: 25, height: 50 },
-    { x: 38, y: 52, width: 24, height: 48 },
-  ], []);
-
-  const { position, direction, isWalking, walkFrame, handleClick } = useCharacterMovement(
-    roomRef,
-    obstacles
-  );
 
   if (isLoading) {
     return (
@@ -144,11 +130,7 @@ export function Room2D() {
   return (
     <>
       <div className="pxl-room-wrapper">
-        <div
-          ref={roomRef}
-          className="pxl-room"
-          onClick={handleClick}
-        >
+        <div className="pxl-room">
           <div className="pxl-wall">
             <div className="pxl-brick-row pxl-brick-row-1" />
             <div className="pxl-brick-row pxl-brick-row-2" />
@@ -160,10 +142,11 @@ export function Room2D() {
                 <div className="pxl-sky">
                   <div className="pxl-cloud pxl-cloud-1" />
                   <div className="pxl-cloud pxl-cloud-2" />
+                  <div className="pxl-sun" />
                 </div>
               </div>
               <div className="pxl-blinds">
-                {[...Array(6)].map((_, i) => (
+                {[...Array(5)].map((_, i) => (
                   <div key={i} className="pxl-blind" />
                 ))}
               </div>
@@ -186,8 +169,18 @@ export function Room2D() {
             </div>
 
             <div className="pxl-ac">
-              <div className="pxl-ac-vents" />
-              <div className="pxl-ac-led" />
+              <div className="pxl-ac-body">
+                <div className="pxl-ac-vents" />
+                <div className="pxl-ac-panel">
+                  <div className="pxl-ac-led pxl-ac-led-on" />
+                  <div className="pxl-ac-led" />
+                </div>
+              </div>
+            </div>
+
+            <div className="pxl-lamp">
+              <div className="pxl-lamp-shade" />
+              <div className="pxl-lamp-light" />
             </div>
           </div>
 
@@ -195,23 +188,127 @@ export function Room2D() {
             <div className="pxl-floor-pattern" />
           </div>
 
-          <div className="pxl-desk-area">
+          <div className="pxl-workstation">
             <div className="pxl-desk">
-              <div className="pxl-desk-top" />
-              <div className="pxl-desk-body" />
-              <div className="pxl-desk-legs" />
-            </div>
-            <div className="pxl-monitor">
-              <div className="pxl-monitor-screen">
-                <div className="pxl-screen-glow" />
+              <div className="pxl-desk-surface" />
+              <div className="pxl-desk-front">
+                <div className="pxl-desk-drawer">
+                  <div className="pxl-desk-handle" />
+                </div>
+                <div className="pxl-desk-drawer">
+                  <div className="pxl-desk-handle" />
+                </div>
               </div>
-              <div className="pxl-monitor-stand" />
+              <div className="pxl-desk-leg pxl-desk-leg-l" />
+              <div className="pxl-desk-leg pxl-desk-leg-r" />
             </div>
-            <div className="pxl-chair" />
-            <div className="pxl-plant">
-              <div className="pxl-pot" />
-              <div className="pxl-leaves" />
+
+            <div className="pxl-pc-setup">
+              <div className="pxl-monitor">
+                <div className="pxl-monitor-bezel">
+                  <div className="pxl-monitor-screen">
+                    <div className="pxl-screen-content">
+                      <div className="pxl-screen-header">
+                        <div className="pxl-screen-dot pxl-dot-red" />
+                        <div className="pxl-screen-dot pxl-dot-yellow" />
+                        <div className="pxl-screen-dot pxl-dot-green" />
+                      </div>
+                      <div className="pxl-screen-line pxl-line-1" />
+                      <div className="pxl-screen-line pxl-line-2" />
+                      <div className="pxl-screen-line pxl-line-3" />
+                      <div className="pxl-screen-cursor" />
+                    </div>
+                    <div className="pxl-screen-scanlines" />
+                  </div>
+                  <div className="pxl-monitor-logo" />
+                </div>
+                <div className="pxl-monitor-neck" />
+                <div className="pxl-monitor-base" />
+              </div>
+
+              <div className="pxl-tower">
+                <div className="pxl-tower-front">
+                  <div className="pxl-tower-bay">
+                    <div className="pxl-tower-drive" />
+                  </div>
+                  <div className="pxl-tower-bay">
+                    <div className="pxl-tower-vent" />
+                  </div>
+                  <div className="pxl-tower-panel">
+                    <div className="pxl-tower-btn" />
+                    <div className="pxl-tower-led pxl-led-power" />
+                    <div className="pxl-tower-led pxl-led-hdd" />
+                  </div>
+                </div>
+              </div>
+
+              <div className="pxl-keyboard">
+                <div className="pxl-kb-row">
+                  {[...Array(10)].map((_, i) => (
+                    <div key={i} className="pxl-key" />
+                  ))}
+                </div>
+                <div className="pxl-kb-row">
+                  {[...Array(9)].map((_, i) => (
+                    <div key={i} className="pxl-key" />
+                  ))}
+                </div>
+                <div className="pxl-kb-row">
+                  <div className="pxl-key pxl-key-space" />
+                </div>
+              </div>
+
+              <div className="pxl-mouse">
+                <div className="pxl-mouse-btn" />
+                <div className="pxl-mouse-wheel" />
+              </div>
+
+              <div className="pxl-mug">
+                <div className="pxl-mug-body" />
+                <div className="pxl-mug-handle" />
+                <div className="pxl-mug-steam">
+                  <div className="pxl-steam-1" />
+                  <div className="pxl-steam-2" />
+                </div>
+              </div>
             </div>
+
+            <div className="pxl-chair">
+              <div className="pxl-chair-back" />
+              <div className="pxl-chair-seat" />
+              <div className="pxl-chair-base">
+                <div className="pxl-chair-pole" />
+                <div className="pxl-chair-wheels">
+                  <div className="pxl-wheel" />
+                  <div className="pxl-wheel" />
+                  <div className="pxl-wheel" />
+                </div>
+              </div>
+            </div>
+
+            <div className="pxl-player">
+              <div className="pxl-player-hair" />
+              <div className="pxl-player-head">
+                <div className="pxl-player-eye pxl-eye-l" />
+                <div className="pxl-player-eye pxl-eye-r" />
+              </div>
+              <div className="pxl-player-body">
+                <div className="pxl-player-shirt" />
+              </div>
+              <div className="pxl-player-arm pxl-arm-l" />
+              <div className="pxl-player-arm pxl-arm-r" />
+            </div>
+          </div>
+
+          <div className="pxl-plant">
+            <div className="pxl-pot">
+              <div className="pxl-pot-rim" />
+              <div className="pxl-pot-body" />
+            </div>
+            <div className="pxl-plant-stem" />
+            <div className="pxl-leaf pxl-leaf-1" />
+            <div className="pxl-leaf pxl-leaf-2" />
+            <div className="pxl-leaf pxl-leaf-3" />
           </div>
 
           <div className="pxl-power-station">
@@ -337,14 +434,6 @@ export function Room2D() {
             <div className="pxl-shelf-3t-count">{stats.usedSlots}/{unlockedSlots}</div>
           </div>
 
-          <PixelCharacter
-            x={position.x}
-            y={position.y}
-            direction={direction}
-            isWalking={isWalking}
-            walkFrame={walkFrame}
-          />
-
           {stats.isPowerDeficit && (
             <div className="pxl-warning">
               <AlertTriangle className="w-4 h-4 text-red-400" />
@@ -352,12 +441,6 @@ export function Room2D() {
                 <span>POWER DEFICIT</span>
                 <span className="text-[9px]">-50%</span>
               </div>
-            </div>
-          )}
-
-          {settings.showHints && (
-            <div className="pxl-controls-hint">
-              <span>WASD / Стрелки / Клик</span>
             </div>
           )}
 

@@ -1612,7 +1612,7 @@
 }
 
 .pxl-room {
-  @apply relative w-full cursor-crosshair;
+  @apply relative w-full;
   aspect-ratio: 16/10;
   min-height: 400px;
   background: #1a1a2e;
@@ -1797,20 +1797,36 @@
 .pxl-ac {
   @apply absolute;
   right: 4%;
-  top: 40%;
-  width: 12%;
-  height: 16%;
-  background: #e0e0e0;
-  border: 2px solid #bbb;
+  top: 32%;
+  width: 10%;
+  height: 20%;
+}
+
+.pxl-ac-body {
+  @apply w-full h-full;
+  background: #e8e8e8;
+  border: 2px solid #ccc;
+  box-shadow: 2px 2px 0 rgba(0,0,0,0.2);
 }
 
 .pxl-ac-vents {
-  @apply absolute inset-1;
-  background: repeating-linear-gradient(0deg, #aaa 0px, #aaa 2px, #e0e0e0 2px, #e0e0e0 4px);
+  @apply absolute top-1 left-1 right-1 bottom-4;
+  background: repeating-linear-gradient(0deg, #bbb 0px, #bbb 2px, #e8e8e8 2px, #e8e8e8 4px);
+}
+
+.pxl-ac-panel {
+  @apply absolute bottom-1 left-1 right-1 h-2 flex items-center justify-end gap-1 pr-1;
+  background: #ddd;
 }
 
 .pxl-ac-led {
-  @apply absolute bottom-1 right-1 w-2 h-2 bg-green-400;
+  @apply w-1 h-1;
+  background: #666;
+}
+
+.pxl-ac-led-on {
+  background: #22c55e;
+  box-shadow: 0 0 3px #22c55e;
   animation: pxl-blink 2s infinite;
 }
 
@@ -1819,114 +1835,467 @@
   50% { opacity: 0.4; }
 }
 
-.pxl-shelf-deco {
+.pxl-lamp {
   @apply absolute;
-  right: 3%;
-  top: 65%;
-  width: 14%;
+  right: 18%;
+  top: 28%;
+  width: 4%;
+  height: 14%;
 }
 
-.pxl-shelf-wood {
-  @apply h-2;
-  background: #8b6914;
-  box-shadow: 0 2px 0 #5d4037;
+.pxl-lamp-shade {
+  @apply w-full h-1/2;
+  background: linear-gradient(180deg, #f5deb3 0%, #daa520 100%);
+  clip-path: polygon(20% 0%, 80% 0%, 100% 100%, 0% 100%);
 }
 
-.pxl-trophy {
-  @apply absolute w-3 h-4 md:w-4 md:h-5 -top-4 md:-top-5 left-1;
-  background: #ffd700;
-  border: 1px solid #b8860b;
-  clip-path: polygon(20% 100%, 80% 100%, 100% 60%, 80% 0%, 20% 0%, 0% 60%);
+.pxl-lamp-light {
+  @apply absolute top-1/2 left-1/2 -translate-x-1/2 w-6 h-6;
+  background: radial-gradient(circle, rgba(255,223,0,0.3) 0%, transparent 70%);
+  animation: pxl-glow 3s ease-in-out infinite;
 }
 
-.pxl-book {
-  @apply absolute w-[6px] md:w-2 -top-3 md:-top-4;
+.pxl-sun {
+  @apply absolute;
+  top: 15%;
+  right: 10%;
+  width: 10px;
+  height: 10px;
+  background: #fff700;
+  box-shadow: 0 0 6px #fff700;
 }
 
-.pxl-book-1 {
-  @apply h-3 md:h-4 bg-blue-700;
-  right: 8px;
-}
-
-.pxl-book-2 {
-  @apply h-2.5 md:h-3 bg-red-700;
-  right: 2px;
-}
-
-.pxl-desk-area {
+.pxl-workstation {
   @apply absolute;
   left: 2%;
-  bottom: 6%;
-  width: 26%;
-  height: 38%;
+  bottom: 4%;
+  width: 32%;
+  height: 44%;
 }
 
 .pxl-desk {
-  @apply absolute bottom-0 left-0 w-full h-10 md:h-12;
+  @apply absolute bottom-0 left-0 right-0;
+  height: 32%;
 }
 
-.pxl-desk-top {
-  @apply absolute top-0 left-0 right-0 h-2;
-  background: #a0522d;
+.pxl-desk-surface {
+  @apply absolute top-0 left-0 right-0 h-3;
+  background: linear-gradient(90deg, #8b5a2b 0%, #a0522d 50%, #8b5a2b 100%);
+  border: 2px solid #6d4c3d;
+  box-shadow: 0 2px 0 #4a3728;
 }
 
-.pxl-desk-body {
-  @apply absolute top-2 left-1 right-1 bottom-2;
+.pxl-desk-front {
+  @apply absolute top-3 left-2 right-2 bottom-3 flex gap-1;
   background: #6d4c3d;
+  border: 1px solid #5d3c2d;
 }
 
-.pxl-desk-legs {
-  @apply absolute bottom-0 left-0 right-0 h-2;
+.pxl-desk-drawer {
+  @apply flex-1 flex items-center justify-center;
+  background: #5d3c2d;
+  border: 1px solid #4a3728;
+}
+
+.pxl-desk-handle {
+  @apply w-3 h-1;
+  background: #8b6914;
+  border: 1px solid #6d5212;
+}
+
+.pxl-desk-leg {
+  @apply absolute bottom-0 w-2;
+  height: 4px;
   background: #4a3728;
 }
 
+.pxl-desk-leg-l { left: 4px; }
+.pxl-desk-leg-r { right: 4px; }
+
+.pxl-pc-setup {
+  @apply absolute bottom-[32%] left-0 right-0 h-[60%] flex items-end justify-center gap-2 px-2;
+}
+
 .pxl-monitor {
-  @apply absolute w-12 h-10 md:w-16 md:h-12 bottom-10 md:bottom-12 left-1/2 -translate-x-1/2;
+  @apply relative flex flex-col items-center;
+  width: 50%;
+}
+
+.pxl-monitor-bezel {
+  @apply w-full relative;
+  aspect-ratio: 4/3;
+  background: #2a2a3e;
+  border: 3px solid #1a1a2e;
+  box-shadow: 2px 2px 0 rgba(0,0,0,0.3);
 }
 
 .pxl-monitor-screen {
-  @apply absolute top-0 left-0 right-0 h-7 md:h-9;
-  background: #1a1a2e;
-  border: 2px solid #333;
+  @apply absolute inset-1;
+  background: #0f1a25;
+  overflow: hidden;
 }
 
-.pxl-screen-glow {
-  @apply absolute inset-1;
-  background: linear-gradient(135deg, rgba(34, 197, 94, 0.3) 0%, rgba(34, 197, 94, 0.1) 100%);
-  animation: pxl-glow 2s ease-in-out infinite;
+.pxl-screen-content {
+  @apply absolute inset-1 flex flex-col gap-1;
+}
+
+.pxl-screen-header {
+  @apply flex gap-0.5 mb-1;
+}
+
+.pxl-screen-dot {
+  @apply w-1 h-1;
+}
+
+.pxl-dot-red { background: #ef4444; }
+.pxl-dot-yellow { background: #eab308; }
+.pxl-dot-green { background: #22c55e; }
+
+.pxl-screen-line {
+  background: #22c55e;
+  animation: pxl-type 3s steps(20) infinite;
+}
+
+.pxl-line-1 { @apply h-[2px] w-3/4; animation-delay: 0s; }
+.pxl-line-2 { @apply h-[2px] w-1/2; animation-delay: 1s; }
+.pxl-line-3 { @apply h-[2px] w-2/3; animation-delay: 2s; }
+
+@keyframes pxl-type {
+  0%, 100% { width: 0; }
+  50% { width: 80%; }
+}
+
+.pxl-screen-cursor {
+  @apply w-1 h-2 mt-1;
+  background: #22c55e;
+  animation: pxl-cursor 1s step-end infinite;
+}
+
+@keyframes pxl-cursor {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+
+.pxl-screen-scanlines {
+  @apply absolute inset-0 pointer-events-none;
+  background: repeating-linear-gradient(0deg, transparent 0px, transparent 1px, rgba(0,0,0,0.1) 1px, rgba(0,0,0,0.1) 2px);
+}
+
+.pxl-monitor-logo {
+  @apply absolute bottom-1 left-1/2 -translate-x-1/2 w-3 h-1;
+  background: #4a4a6a;
+}
+
+.pxl-monitor-neck {
+  @apply w-3 h-1;
+  background: #333;
+}
+
+.pxl-monitor-base {
+  @apply w-6 h-1;
+  background: linear-gradient(180deg, #444 0%, #222 100%);
+  border-radius: 0 0 2px 2px;
+}
+
+.pxl-tower {
+  @apply relative;
+  width: 18%;
+  height: 70%;
+  background: #2a2a3e;
+  border: 2px solid #1a1a2e;
+  box-shadow: 2px 2px 0 rgba(0,0,0,0.3);
+}
+
+.pxl-tower-front {
+  @apply absolute inset-0 flex flex-col;
+}
+
+.pxl-tower-bay {
+  @apply flex items-center justify-center p-0.5;
+  height: 25%;
+  background: #1a1a2e;
+  border-bottom: 1px solid #333;
+}
+
+.pxl-tower-drive {
+  @apply w-full h-2;
+  background: #333;
+  border: 1px solid #444;
+}
+
+.pxl-tower-vent {
+  @apply w-full h-full;
+  background: repeating-linear-gradient(0deg, #1a1a2e 0px, #1a1a2e 2px, #333 2px, #333 3px);
+}
+
+.pxl-tower-panel {
+  @apply flex-1 flex flex-col items-center justify-end gap-1 pb-1;
+}
+
+.pxl-tower-btn {
+  @apply w-2 h-2;
+  background: #444;
+  border: 1px solid #555;
+}
+
+.pxl-tower-led {
+  @apply w-1 h-1;
+}
+
+.pxl-led-power {
+  background: #22c55e;
+  box-shadow: 0 0 3px #22c55e;
+}
+
+.pxl-led-hdd {
+  background: #f97316;
+  animation: pxl-hdd 0.2s infinite;
+}
+
+@keyframes pxl-hdd {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+.pxl-keyboard {
+  @apply absolute bottom-0 left-1/2 -translate-x-1/2 flex flex-col gap-px p-0.5;
+  width: 60%;
+  background: #333;
+  border: 1px solid #444;
+}
+
+.pxl-kb-row {
+  @apply flex gap-px justify-center;
+}
+
+.pxl-key {
+  @apply w-1 h-1;
+  background: #555;
+  border: 1px solid #666;
+}
+
+.pxl-key-space {
+  @apply w-6 h-1;
+}
+
+.pxl-mouse {
+  @apply absolute bottom-0 right-2 flex flex-col items-center;
+  width: 8%;
+  aspect-ratio: 2/3;
+  background: #444;
+  border: 1px solid #555;
+  border-radius: 2px 2px 4px 4px;
+}
+
+.pxl-mouse-btn {
+  @apply w-full h-1/3;
+  border-bottom: 1px solid #333;
+}
+
+.pxl-mouse-wheel {
+  @apply w-1 h-1 mt-0.5;
+  background: #666;
+  border-radius: 1px;
+}
+
+.pxl-mug {
+  @apply absolute bottom-1 left-1 w-3 h-4;
+}
+
+.pxl-mug-body {
+  @apply w-full h-full;
+  background: #fff;
+  border: 1px solid #ddd;
+  border-radius: 0 0 1px 1px;
+}
+
+.pxl-mug-handle {
+  @apply absolute right-[-3px] top-1 w-1 h-2;
+  border: 1px solid #ddd;
+  border-left: none;
+  border-radius: 0 2px 2px 0;
+}
+
+.pxl-mug-steam {
+  @apply absolute -top-2 left-1/2 -translate-x-1/2 flex gap-0.5;
+}
+
+.pxl-steam-1, .pxl-steam-2 {
+  @apply w-px h-2 bg-white/40;
+  animation: pxl-steam 2s ease-in-out infinite;
+}
+
+.pxl-steam-2 { animation-delay: 0.5s; }
+
+@keyframes pxl-steam {
+  0%, 100% { opacity: 0; transform: translateY(0); }
+  50% { opacity: 0.6; transform: translateY(-2px); }
+}
+
+.pxl-chair {
+  @apply absolute left-[20%] bottom-0;
+  width: 25%;
+  height: 50%;
+}
+
+.pxl-chair-back {
+  @apply absolute top-0 left-1/2 -translate-x-1/2 w-3/4;
+  height: 40%;
+  background: linear-gradient(180deg, #374151 0%, #1f2937 100%);
+  border: 2px solid #4b5563;
+  border-radius: 2px 2px 0 0;
+}
+
+.pxl-chair-seat {
+  @apply absolute top-[38%] left-1/2 -translate-x-1/2 w-full;
+  height: 15%;
+  background: #374151;
+  border: 2px solid #4b5563;
+}
+
+.pxl-chair-base {
+  @apply absolute bottom-0 left-1/2 -translate-x-1/2;
+  width: 60%;
+  height: 45%;
+}
+
+.pxl-chair-pole {
+  @apply absolute top-0 left-1/2 -translate-x-1/2 w-1;
+  height: 60%;
+  background: #333;
+}
+
+.pxl-chair-wheels {
+  @apply absolute bottom-0 left-0 right-0 h-2 flex justify-between items-end;
+}
+
+.pxl-wheel {
+  @apply w-1 h-1;
+  background: #222;
+  border-radius: 50%;
+}
+
+.pxl-player {
+  @apply absolute z-10;
+  left: 24%;
+  bottom: 32%;
+  width: 20%;
+  height: 35%;
+}
+
+.pxl-player-hair {
+  @apply absolute top-0 left-1/2 -translate-x-1/2 w-3/4;
+  height: 15%;
+  background: #5d4037;
+  border-radius: 2px 2px 0 0;
+}
+
+.pxl-player-head {
+  @apply absolute top-[12%] left-1/2 -translate-x-1/2 w-3/4;
+  height: 25%;
+  background: #deb887;
+  border-radius: 2px;
+}
+
+.pxl-player-eye {
+  @apply absolute w-[2px] h-[2px] bg-gray-800;
+  top: 40%;
+}
+
+.pxl-eye-l { left: 25%; }
+.pxl-eye-r { right: 25%; }
+
+.pxl-player-body {
+  @apply absolute top-[35%] left-1/2 -translate-x-1/2 w-2/3;
+  height: 40%;
+  background: #3b82f6;
+  border-radius: 2px;
+}
+
+.pxl-player-shirt {
+  @apply absolute top-1/2 left-0 right-0 h-[2px];
+  background: #60a5fa;
+}
+
+.pxl-player-arm {
+  @apply absolute w-[4px];
+  top: 38%;
+  height: 25%;
+  background: #deb887;
+  border-radius: 1px;
+  transform-origin: top center;
+}
+
+.pxl-arm-l {
+  left: 15%;
+  transform: rotate(45deg);
+}
+
+.pxl-arm-r {
+  right: 15%;
+  transform: rotate(-45deg);
+}
+
+.pxl-plant {
+  @apply absolute;
+  right: 26%;
+  bottom: 6%;
+  width: 6%;
+  height: 18%;
+}
+
+.pxl-pot {
+  @apply absolute bottom-0 left-1/2 -translate-x-1/2 w-full;
+  height: 35%;
+}
+
+.pxl-pot-rim {
+  @apply absolute top-0 left-0 right-0 h-2;
+  background: #8b4513;
+  border: 1px solid #6d3610;
+}
+
+.pxl-pot-body {
+  @apply absolute top-2 left-1 right-1 bottom-0;
+  background: linear-gradient(180deg, #a0522d 0%, #8b4513 100%);
+  border-radius: 0 0 2px 2px;
+}
+
+.pxl-plant-stem {
+  @apply absolute bottom-[32%] left-1/2 -translate-x-1/2 w-[2px];
+  height: 30%;
+  background: #228b22;
+}
+
+.pxl-leaf {
+  @apply absolute;
+  width: 6px;
+  height: 8px;
+  background: #22c55e;
+  border-radius: 50% 0 50% 0;
+}
+
+.pxl-leaf-1 {
+  bottom: 55%;
+  left: 25%;
+  transform: rotate(-30deg);
+}
+
+.pxl-leaf-2 {
+  bottom: 60%;
+  right: 20%;
+  transform: rotate(30deg) scaleX(-1);
+}
+
+.pxl-leaf-3 {
+  bottom: 72%;
+  left: 35%;
+  transform: rotate(-15deg);
 }
 
 @keyframes pxl-glow {
   0%, 100% { opacity: 0.5; }
   50% { opacity: 1; }
-}
-
-.pxl-monitor-stand {
-  @apply absolute bottom-0 left-1/2 -translate-x-1/2 w-4 h-2;
-  background: #333;
-}
-
-.pxl-chair {
-  @apply absolute w-8 h-10 md:w-10 md:h-12 bottom-0;
-  left: 15%;
-  background: linear-gradient(180deg, #2a2a3e 0%, #1a1a2e 100%);
-  clip-path: polygon(10% 0%, 90% 0%, 100% 40%, 100% 100%, 0% 100%, 0% 40%);
-}
-
-.pxl-plant {
-  @apply absolute w-6 h-10 md:w-8 md:h-14 bottom-0;
-  right: 0;
-}
-
-.pxl-pot {
-  @apply absolute bottom-0 left-1/2 -translate-x-1/2 w-4 h-3 md:w-5 md:h-4;
-  background: #a0522d;
-}
-
-.pxl-leaves {
-  @apply absolute bottom-3 md:bottom-4 left-1/2 -translate-x-1/2 w-6 h-6 md:w-8 md:h-8;
-  background: #22c55e;
-  clip-path: polygon(50% 0%, 100% 50%, 80% 100%, 20% 100%, 0% 50%);
 }
 
 .pxl-power-station {
@@ -2178,96 +2547,7 @@
   @apply flex flex-col text-red-100 text-[10px] md:text-xs font-bold leading-tight;
 }
 
-.pxl-controls-hint {
-  @apply absolute bottom-1 left-1 px-1 py-0.5 text-[8px] md:text-[10px] text-gray-500;
-  background: rgba(0,0,0,0.5);
-}
 
-.pxc-container {
-  @apply absolute z-20 pointer-events-none;
-  width: 32px;
-  height: 48px;
-  transition: none;
-}
-
-@media (min-width: 768px) {
-  .pxc-container {
-    width: 40px;
-    height: 60px;
-  }
-}
-
-.pxc-body {
-  @apply relative w-full h-full;
-}
-
-.pxc-shadow {
-  @apply absolute bottom-0 left-1/2 -translate-x-1/2 w-3/4 h-1;
-  background: rgba(0,0,0,0.3);
-  border-radius: 50%;
-}
-
-.pxc-hair {
-  @apply absolute w-3/4 h-1/5 left-1/2 -translate-x-1/2;
-  top: 2px;
-  background: #5d4037;
-  border-radius: 2px 2px 0 0;
-}
-
-.pxc-head {
-  @apply absolute w-3/4 h-1/4 left-1/2 -translate-x-1/2;
-  top: 15%;
-  background: #deb887;
-  border-radius: 2px;
-}
-
-.pxc-eye {
-  @apply absolute w-[3px] h-[3px] bg-gray-800;
-  top: 40%;
-}
-
-.pxc-eye-l { left: 25%; }
-.pxc-eye-r { right: 25%; }
-
-.pxc-torso {
-  @apply absolute w-2/3 left-1/2 -translate-x-1/2;
-  top: 42%;
-  height: 30%;
-  background: #3b82f6;
-  border-radius: 2px;
-}
-
-.pxc-shirt-stripe {
-  @apply absolute top-1/2 left-0 right-0 h-[2px] bg-blue-400;
-}
-
-.pxc-arm {
-  @apply absolute w-[6px] rounded-sm;
-  top: 44%;
-  height: 20%;
-  background: #deb887;
-  transition: transform 0.1s;
-}
-
-.pxc-arm-l { left: 4px; }
-.pxc-arm-r { right: 4px; }
-
-.pxc-legs {
-  @apply absolute w-full bottom-[12%] h-[20%] flex justify-center gap-[2px];
-}
-
-.pxc-leg {
-  @apply w-[6px] h-full bg-gray-700;
-  transition: transform 0.1s;
-}
-
-.pxc-foot {
-  @apply absolute bottom-0 w-2 h-[6px] bg-gray-800;
-  transition: transform 0.1s;
-}
-
-.pxc-foot-l { left: 25%; }
-.pxc-foot-r { right: 25%; }
 
 .pxl-shop-page {
   @apply min-h-screen;
