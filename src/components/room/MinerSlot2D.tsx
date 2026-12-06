@@ -95,7 +95,7 @@ export function MinerSlot2D({ slotIndex, userMiner, onPlaceClick, isSelected, is
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
       className={cn(
-        "pxs pxs-with-visual",
+        "pxs pxs-clean-miner",
         isHovered && "pxs-active",
         isPowerDeficit && "pxs-deficit"
       )}
@@ -117,19 +117,13 @@ export function MinerSlot2D({ slotIndex, userMiner, onPlaceClick, isSelected, is
         )}
       </button>
 
-      <div className="pxs-visual-wrap">
-        <MinerVisual
-          minerId={miner.id}
-          tier={miner.tier}
-          isActive={animate && !isPowerDeficit}
-          isPowerDeficit={isPowerDeficit}
-          size="sm"
-        />
-      </div>
-
-      <div className="pxs-rarity-badge" data-rarity={rarity}>
-        {rarity.charAt(0).toUpperCase()}
-      </div>
+      <MinerVisual
+        minerId={miner.id}
+        tier={miner.tier}
+        isActive={animate && !isPowerDeficit}
+        isPowerDeficit={isPowerDeficit}
+        size="sm"
+      />
     </div>
   );
 }

@@ -110,165 +110,6 @@ const RARITY_COLORS: Record<RarityClass, {
   },
 };
 
-function FrontMiner({ colors, animate, deficit, minerId }: {
-  colors: typeof RARITY_COLORS.common;
-  animate: boolean;
-  deficit: boolean;
-  minerId: number;
-}) {
-  const tier = Math.ceil(minerId / 10);
-  const variant = minerId % 9;
-  const hasDoubleFan = minerId > 27;
-  const hasTripleFan = minerId > 63;
-  const hasGlowCore = minerId > 45;
-  const hasOrbitalRing = minerId > 72;
-  const isUltimate = minerId === 100;
-  const numLeds = Math.min(2 + Math.floor(tier / 2), 5);
-  const hasCables = minerId > 18;
-  const hasPorts = minerId > 36;
-  const hasVentGrille = minerId > 9;
-
-  return (
-    <div
-      className={cn("pfm", animate && "pfm-active", deficit && "pfm-deficit")}
-      style={{
-        "--pfm-frame": colors.frame,
-        "--pfm-body": colors.body,
-        "--pfm-accent": colors.accent,
-        "--pfm-core": deficit ? "#ef4444" : colors.core,
-        "--pfm-glow": deficit ? "rgba(239,68,68,0.5)" : colors.glow,
-        "--pfm-highlight": colors.highlight,
-        "--pfm-dark": colors.dark,
-      } as React.CSSProperties}
-    >
-      <div className="pfm-frame">
-        <div className="pfm-corner pfm-corner-tl">
-          <div className="pfm-rivet" />
-        </div>
-        <div className="pfm-corner pfm-corner-tr">
-          <div className="pfm-rivet" />
-        </div>
-        <div className="pfm-corner pfm-corner-bl">
-          <div className="pfm-rivet" />
-        </div>
-        <div className="pfm-corner pfm-corner-br">
-          <div className="pfm-rivet" />
-        </div>
-
-        <div className="pfm-edge pfm-edge-t">
-          {hasVentGrille && <div className="pfm-edge-vent" />}
-        </div>
-        <div className="pfm-edge pfm-edge-b" />
-        <div className="pfm-edge pfm-edge-l" />
-        <div className="pfm-edge pfm-edge-r" />
-      </div>
-
-      <div className="pfm-body">
-        <div className="pfm-panel">
-          {variant < 3 && <div className="pfm-panel-lines" />}
-          {variant >= 3 && variant < 6 && <div className="pfm-panel-grid" />}
-          {variant >= 6 && <div className="pfm-panel-circuit" />}
-        </div>
-
-        <div className="pfm-top-vents">
-          <div className="pfm-vent-slot" />
-          <div className="pfm-vent-slot" />
-          <div className="pfm-vent-slot" />
-          {tier > 5 && <div className="pfm-vent-slot" />}
-        </div>
-
-        <div className="pfm-core-area">
-          {hasOrbitalRing && (
-            <div className={cn("pfm-orbital", animate && !deficit && "pfm-orbital-spin")}>
-              <div className="pfm-orbital-ring" />
-              {isUltimate && (
-                <>
-                  <div className="pfm-orbital-ring pfm-orbital-ring-2" />
-                  <div className="pfm-orbital-ring pfm-orbital-ring-3" />
-                </>
-              )}
-            </div>
-          )}
-
-          {hasGlowCore ? (
-            <div className={cn("pfm-glow-core", animate && !deficit && "pfm-core-pulse")}>
-              <div className="pfm-core-inner" />
-              <div className="pfm-core-rays" />
-              <div className="pfm-core-ring" />
-            </div>
-          ) : hasTripleFan ? (
-            <div className="pfm-triple-fans">
-              <div className={cn("pfm-fan pfm-fan-sm", animate && !deficit && "pfm-fan-spin")}>
-                <div className="pfm-blade" /><div className="pfm-blade" /><div className="pfm-blade" /><div className="pfm-blade" />
-              </div>
-              <div className={cn("pfm-fan pfm-fan-sm", animate && !deficit && "pfm-fan-spin-reverse")}>
-                <div className="pfm-blade" /><div className="pfm-blade" /><div className="pfm-blade" /><div className="pfm-blade" />
-              </div>
-              <div className={cn("pfm-fan pfm-fan-sm", animate && !deficit && "pfm-fan-spin")}>
-                <div className="pfm-blade" /><div className="pfm-blade" /><div className="pfm-blade" /><div className="pfm-blade" />
-              </div>
-            </div>
-          ) : hasDoubleFan ? (
-            <div className="pfm-dual-fans">
-              <div className={cn("pfm-fan pfm-fan-md", animate && !deficit && "pfm-fan-spin")}>
-                <div className="pfm-blade" /><div className="pfm-blade" /><div className="pfm-blade" /><div className="pfm-blade" />
-              </div>
-              <div className={cn("pfm-fan pfm-fan-md", animate && !deficit && "pfm-fan-spin-reverse")}>
-                <div className="pfm-blade" /><div className="pfm-blade" /><div className="pfm-blade" /><div className="pfm-blade" />
-              </div>
-            </div>
-          ) : (
-            <div className={cn("pfm-fan pfm-fan-lg", animate && !deficit && "pfm-fan-spin")}>
-              <div className="pfm-blade" /><div className="pfm-blade" /><div className="pfm-blade" /><div className="pfm-blade" />
-            </div>
-          )}
-        </div>
-
-        <div className="pfm-bottom-section">
-          <div className="pfm-vents">
-            <div className="pfm-vent" />
-            <div className="pfm-vent" />
-            <div className="pfm-vent" />
-            <div className="pfm-vent" />
-          </div>
-
-          {hasPorts && (
-            <div className="pfm-ports">
-              <div className="pfm-port pfm-port-eth" />
-              <div className="pfm-port pfm-port-usb" />
-              {tier > 6 && <div className="pfm-port pfm-port-pwr" />}
-            </div>
-          )}
-        </div>
-
-        {hasCables && (
-          <div className="pfm-cables">
-            <div className="pfm-cable pfm-cable-1" />
-            {tier > 4 && <div className="pfm-cable pfm-cable-2" />}
-          </div>
-        )}
-      </div>
-
-      <div className="pfm-leds">
-        {Array.from({ length: numLeds }).map((_, i) => (
-          <div
-            key={i}
-            className={cn(
-              "pfm-led",
-              animate && !deficit && (i % 2 === 0 ? "pfm-led-blink" : "pfm-led-blink-delay")
-            )}
-            style={{ animationDelay: `${i * 150}ms` }}
-          />
-        ))}
-      </div>
-
-      <div className="pfm-tier-indicator">T{tier}</div>
-
-      {animate && !deficit && <div className="pfm-glow-effect" />}
-    </div>
-  );
-}
-
 export function MinerVisual({ minerId, tier, isActive = false, isPowerDeficit = false, size = "md", className }: MinerVisualProps) {
   const { settings } = useSettings();
   const rarity = useMemo(() => getRarityClass(minerId), [minerId]);
@@ -277,16 +118,90 @@ export function MinerVisual({ minerId, tier, isActive = false, isPowerDeficit = 
   const animate = isActive && settings.animations;
   const deficit = isPowerDeficit;
 
+  const hasDoubleFan = minerId > 27;
+  const hasTripleFan = minerId > 63;
+  const hasGlowCore = minerId > 45;
+  const hasOrbitalRing = minerId > 72;
+  const isUltimate = minerId === 100;
+  const numLeds = Math.min(2 + Math.floor(tier / 2), 5);
+
   const sizeClass = {
-    xs: "pfm-xs",
-    sm: "pfm-sm",
-    md: "pfm-md",
-    lg: "pfm-lg",
+    xs: "pmv-xs",
+    sm: "pmv-sm",
+    md: "pmv-md",
+    lg: "pmv-lg",
   }[size];
 
   return (
-    <div className={cn("pfm-wrapper", sizeClass, className)}>
-      <FrontMiner colors={colors} animate={animate} deficit={deficit} minerId={minerId} />
+    <div
+      className={cn("pmv-wrapper", sizeClass, deficit && "pmv-deficit", className)}
+      style={{
+        "--pmv-frame": colors.frame,
+        "--pmv-body": colors.body,
+        "--pmv-accent": colors.accent,
+        "--pmv-core": deficit ? "#ef4444" : colors.core,
+        "--pmv-glow": deficit ? "rgba(239,68,68,0.5)" : colors.glow,
+        "--pmv-highlight": colors.highlight,
+        "--pmv-dark": colors.dark,
+      } as React.CSSProperties}
+    >
+      <div className="pmv-case">
+        <div className="pmv-case-top" />
+        <div className="pmv-case-body">
+          <div className="pmv-vent-top">
+            <div className="pmv-vent-slot" />
+            <div className="pmv-vent-slot" />
+            <div className="pmv-vent-slot" />
+          </div>
+
+          <div className="pmv-core-section">
+            {hasOrbitalRing && (
+              <div className={cn("pmv-orbital", animate && "pmv-orbital-spin")}>
+                <div className="pmv-orbital-ring" />
+                {isUltimate && <div className="pmv-orbital-ring pmv-orbital-ring-2" />}
+              </div>
+            )}
+
+            {hasGlowCore ? (
+              <div className={cn("pmv-glow-core", animate && "pmv-core-pulse")}>
+                <div className="pmv-core-inner" />
+              </div>
+            ) : hasTripleFan ? (
+              <div className="pmv-fans-row">
+                <div className={cn("pmv-fan pmv-fan-sm", animate && "pmv-fan-spin")} />
+                <div className={cn("pmv-fan pmv-fan-sm", animate && "pmv-fan-spin-rev")} />
+                <div className={cn("pmv-fan pmv-fan-sm", animate && "pmv-fan-spin")} />
+              </div>
+            ) : hasDoubleFan ? (
+              <div className="pmv-fans-row">
+                <div className={cn("pmv-fan pmv-fan-md", animate && "pmv-fan-spin")} />
+                <div className={cn("pmv-fan pmv-fan-md", animate && "pmv-fan-spin-rev")} />
+              </div>
+            ) : (
+              <div className={cn("pmv-fan pmv-fan-lg", animate && "pmv-fan-spin")} />
+            )}
+          </div>
+
+          <div className="pmv-vent-bottom">
+            <div className="pmv-vent-slot" />
+            <div className="pmv-vent-slot" />
+            <div className="pmv-vent-slot" />
+            <div className="pmv-vent-slot" />
+          </div>
+
+          <div className="pmv-led-row">
+            {Array.from({ length: numLeds }).map((_, i) => (
+              <div
+                key={i}
+                className={cn("pmv-led", animate && (i % 2 === 0 ? "pmv-led-blink" : "pmv-led-blink-alt"))}
+              />
+            ))}
+          </div>
+        </div>
+        <div className="pmv-case-bottom" />
+      </div>
+
+      {animate && <div className="pmv-glow-fx" />}
     </div>
   );
 }
