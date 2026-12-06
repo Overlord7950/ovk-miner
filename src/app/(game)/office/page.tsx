@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useGame } from "@/context/GameContext";
 import { StatsPanel2D } from "@/components/office/StatsPanel2D";
-import { Room2D } from "@/components/room/Room2D";
+import { PixelRoom } from "@/components/room/PixelRoom";
 import { Card, CardContent } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Loader2, AlertTriangle, RefreshCw, Cpu, Wifi } from "lucide-react";
@@ -108,7 +108,7 @@ export default function OfficePage() {
               </div>
             </div>
 
-            <Room2D />
+            <PixelRoom />
           </main>
 
           <aside className="order-2 lg:order-2">
