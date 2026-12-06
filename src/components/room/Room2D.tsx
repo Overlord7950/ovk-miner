@@ -156,11 +156,12 @@ export function Room2D() {
                 <div className="pxl-sky">
                   <div className="pxl-cloud pxl-cloud-1" />
                   <div className="pxl-cloud pxl-cloud-2" />
+                  <div className="pxl-cloud pxl-cloud-3" />
                   <div className="pxl-sun" />
                 </div>
               </div>
               <div className="pxl-blinds">
-                {[...Array(5)].map((_, i) => (
+                {[...Array(6)].map((_, i) => (
                   <div key={i} className="pxl-blind" />
                 ))}
               </div>
@@ -351,6 +352,7 @@ export function Room2D() {
                 <div className="pxl-mug-steam">
                   <div className="pxl-steam-1" />
                   <div className="pxl-steam-2" />
+                  <div className="pxl-steam-3" />
                 </div>
               </div>
             </div>
