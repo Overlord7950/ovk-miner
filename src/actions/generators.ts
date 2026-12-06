@@ -28,12 +28,16 @@ export async function purchaseGenerator(generatorId: number): Promise<GeneratorP
 
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
-    .select("balance_ovk, unlocked_gen_slots")
+    .select("balance_ovk, unlocked_gen_slots, is_banned")
     .eq("id", user.id)
     .single();
 
   if (profileError || !profile) {
     return { success: false, message: "Профиль не найден" };
+  }
+
+  if (profile.is_banned) {
+    return { success: false, message: "Аккаунт заблокирован" };
   }
 
   if (profile.balance_ovk < generator.price_ovk) {
@@ -125,12 +129,16 @@ export async function replaceGenerator(
 
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
-    .select("balance_ovk, unlocked_gen_slots")
+    .select("balance_ovk, unlocked_gen_slots, is_banned")
     .eq("id", user.id)
     .single();
 
   if (profileError || !profile) {
     return { success: false, message: "Профиль не найден" };
+  }
+
+  if (profile.is_banned) {
+    return { success: false, message: "Аккаунт заблокирован" };
   }
 
   if (slotIndex > profile.unlocked_gen_slots) {
@@ -231,12 +239,16 @@ export async function upgradeGeneratorSlots(): Promise<UpgradeResult> {
 
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
-    .select("balance_ovk, unlocked_gen_slots")
+    .select("balance_ovk, unlocked_gen_slots, is_banned")
     .eq("id", user.id)
     .single();
 
   if (profileError || !profile) {
     return { success: false, message: "Профиль не найден" };
+  }
+
+  if (profile.is_banned) {
+    return { success: false, message: "Аккаунт заблокирован" };
   }
 
   if (profile.unlocked_gen_slots >= 4) {

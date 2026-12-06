@@ -53,6 +53,9 @@ export interface Profile {
   current_room: number;
   room_2_unlocked: boolean;
   room_3_unlocked: boolean;
+  is_banned: boolean;
+  banned_at: string | null;
+  ban_reason: string | null;
   created_at: string;
   updated_at: string;
 }

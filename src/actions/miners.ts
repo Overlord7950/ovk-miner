@@ -5,6 +5,15 @@ import { revalidatePath } from "next/cache";
 import type { PurchaseResult, SlotActionResult, UpgradeResult, Miner, UserMiner } from "@/types/game";
 import { getSlotUpgradeCost } from "@/lib/game/economy";
 
+async function checkBanStatus(supabase: Awaited<ReturnType<typeof createClient>>, userId: string): Promise<boolean> {
+  const { data } = await supabase
+    .from("profiles")
+    .select("is_banned")
+    .eq("id", userId)
+    .single();
+  return data?.is_banned === true;
+}
+
 export async function purchaseMiner(minerId: number): Promise<PurchaseResult> {
   const supabase = await createClient();
 
@@ -28,12 +37,16 @@ export async function purchaseMiner(minerId: number): Promise<PurchaseResult> {
 
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
-    .select("balance_ovk")
+    .select("balance_ovk, is_banned")
     .eq("id", user.id)
     .single();
 
   if (profileError || !profile) {
     return { success: false, message: "Профиль не найден" };
+  }
+
+  if (profile.is_banned) {
+    return { success: false, message: "Аккаунт заблокирован" };
   }
 
   if (profile.balance_ovk < miner.price_ovk) {
@@ -101,6 +114,10 @@ export async function placeMiner(
     return { success: false, message: "Необходимо войти в аккаунт" };
   }
 
+  if (await checkBanStatus(supabase, user.id)) {
+    return { success: false, message: "Аккаунт заблокирован" };
+  }
+
   const { data: existingMiner } = await supabase
     .from("user_miners")
     .select("id")
@@ -154,6 +171,10 @@ export async function removeMiner(
     return { success: false, message: "Необходимо войти в аккаунт" };
   }
 
+  if (await checkBanStatus(supabase, user.id)) {
+    return { success: false, message: "Аккаунт заблокирован" };
+  }
+
   const { data: userMiner, error: findError } = await supabase
     .from("user_miners")
     .select("*")
@@ -194,6 +215,10 @@ export async function sellMiner(
 
   if (!user) {
     return { success: false, message: "Необходимо войти в аккаунт" };
+  }
+
+  if (await checkBanStatus(supabase, user.id)) {
+    return { success: false, message: "Аккаунт заблокирован" };
   }
 
   const { data: userMiner, error: findError } = await supabase
@@ -259,12 +284,16 @@ export async function upgradeOfficeSlots(): Promise<UpgradeResult> {
 
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
-    .select("balance_ovk, office_slots")
+    .select("balance_ovk, office_slots, is_banned")
     .eq("id", user.id)
     .single();
 
   if (profileError || !profile) {
     return { success: false, message: "Профиль не найден" };
+  }
+
+  if (profile.is_banned) {
+    return { success: false, message: "Аккаунт заблокирован" };
   }
 
   const upgradeCost = getSlotUpgradeCost(profile.office_slots);
@@ -349,12 +378,40 @@ export async function changeUsername(
 
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
-    .select("free_name_change_used")
+    .select("free_name_change_used, is_banned")
     .eq("id", user.id)
     .single();
 
-  if (profileError || !profile) {
-    return { success: false, message: "Профиль не найден" };
+  if (profileError && profileError.code === "PGRST116") {
+    const { error: insertError } = await supabase
+      .from("profiles")
+      .insert({
+        id: user.id,
+        username: trimmed,
+        free_name_change_used: true,
+        balance_ovk: 1.0,
+        office_slots: 6,
+        updated_at: new Date().toISOString(),
+      });
+
+    if (insertError) {
+      return { success: false, message: `Ошибка создания профиля: ${insertError.message}` };
+    }
+
+    revalidatePath("/office");
+    return { success: true, message: "Имя успешно установлено!" };
+  }
+
+  if (profileError) {
+    return { success: false, message: `Ошибка загрузки профиля: ${profileError.message}` };
+  }
+
+  if (!profile) {
+    return { success: false, message: "Данные профиля не получены" };
+  }
+
+  if (profile.is_banned) {
+    return { success: false, message: "Аккаунт заблокирован" };
   }
 
   if (profile.free_name_change_used) {
@@ -371,7 +428,7 @@ export async function changeUsername(
     .eq("id", user.id);
 
   if (updateError) {
-    return { success: false, message: "Ошибка обновления имени" };
+    return { success: false, message: `Ошибка обновления имени: ${updateError.message}` };
   }
 
   revalidatePath("/office");
@@ -398,12 +455,16 @@ export async function switchRoom(
 
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
-    .select("player_level, room_2_unlocked, room_3_unlocked")
+    .select("player_level, room_2_unlocked, room_3_unlocked, is_banned")
     .eq("id", user.id)
     .single();
 
   if (profileError || !profile) {
     return { success: false, message: "Профиль не найден" };
+  }
+
+  if (profile.is_banned) {
+    return { success: false, message: "Аккаунт заблокирован" };
   }
 
   if (roomNumber === 2 && !profile.room_2_unlocked) {
@@ -450,12 +511,16 @@ export async function unlockRoom(
 
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
-    .select("player_level, room_2_unlocked, room_3_unlocked, balance_ovk")
+    .select("player_level, room_2_unlocked, room_3_unlocked, balance_ovk, is_banned")
     .eq("id", user.id)
     .single();
 
   if (profileError || !profile) {
     return { success: false, message: "Профиль не найден" };
+  }
+
+  if (profile.is_banned) {
+    return { success: false, message: "Аккаунт заблокирован" };
   }
 
   const requiredLevel = roomNumber === 2 ? 50 : 100;

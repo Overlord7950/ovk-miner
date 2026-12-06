@@ -77,6 +77,18 @@ export async function signIn(formData: FormData): Promise<AuthResult> {
     return { success: false, error: "Не удалось войти" };
   }
 
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("is_banned, ban_reason")
+    .eq("id", data.user.id)
+    .single();
+
+  if (profile?.is_banned) {
+    await supabase.auth.signOut();
+    const reason = profile.ban_reason ? `: ${profile.ban_reason}` : "";
+    return { success: false, error: `Аккаунт заблокирован${reason}` };
+  }
+
   revalidatePath("/", "layout");
   return { success: true };
 }

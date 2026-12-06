@@ -132,6 +132,12 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       }
 
       const profileData = data as Profile;
+
+      if (profileData.is_banned) {
+        setError("Ваш аккаунт заблокирован. Обратитесь к администратору.");
+        return false;
+      }
+
       setProfile(profileData);
       balanceRef.current = profileData.balance_ovk;
       lastUpdateRef.current = Date.now();
