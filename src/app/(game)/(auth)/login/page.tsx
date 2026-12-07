@@ -50,10 +50,10 @@ export default function LoginPage() {
     <div className="min-h-[80vh] flex items-center justify-center px-4">
       <Card className="w-full max-w-md">
         <CardHeader className="text-center">
-          <div className="inline-flex items-center justify-center w-14 h-14 rounded-xl bg-ovk-600 mx-auto mb-4">
+          <div className="px-icon !w-14 !h-14 mx-auto mb-4">
             <Coins className="w-7 h-7 text-white" />
           </div>
-          <CardTitle className="text-2xl">Вход в OVK Miner</CardTitle>
+          <CardTitle className="text-[12px] md:text-[14px]">Вход в OVK Miner</CardTitle>
           <p className="text-dark-muted text-sm mt-2">
             Введите email и пароль для входа
           </p>

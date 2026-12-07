@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { purchaseMiner } from "@/actions/miners";
 import { useGame } from "@/context/GameContext";
 import { MinerVisual } from "@/components/miners/MinerVisual";
+import { useSfx } from "@/hooks/useSfx";
 import {
   formatOVK,
   formatOVKRate,
@@ -26,6 +27,7 @@ export function MinerCard({ miner, canAfford }: MinerCardProps) {
   const [isPurchasing, setIsPurchasing] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
   const { updateBalance, addUserMiner } = useGame();
+  const sfx = useSfx();
 
   const roi = calculateROI(miner.price_ovk, miner.ovk_per_minute);
 
@@ -36,15 +38,18 @@ export function MinerCard({ miner, canAfford }: MinerCardProps) {
     try {
       const result = await purchaseMiner(miner.id);
       if (result.success && result.newBalance !== undefined) {
+        sfx("buy");
         updateBalance(result.newBalance);
         if (result.userMiner) {
           addUserMiner({ ...result.userMiner, miner });
         }
       } else {
+        sfx("error");
         alert(result.message);
       }
     } catch (err) {
       console.error("Error purchasing miner:", err);
+      sfx("error");
       alert("Ошибка покупки");
     } finally {
       setIsPurchasing(false);

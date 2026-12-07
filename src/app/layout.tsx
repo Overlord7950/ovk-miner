@@ -1,8 +1,18 @@
 import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
+import { Inter, Press_Start_2P } from "next/font/google";
 import "./globals.css";
+import "./pixel-ui.css";
+import "./night-cycle.css";
 
 const inter = Inter({ subsets: ["latin", "cyrillic"] });
+
+// Pixel font for HUD, headings and buttons (RollerCoin-style UI)
+const pixelFont = Press_Start_2P({
+  weight: "400",
+  subsets: ["latin", "cyrillic"],
+  variable: "--font-pixel",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: "OVK Miner - Симулятор майнинг-офиса",
@@ -16,7 +26,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0f1419",
+  themeColor: "#161827",
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
@@ -33,7 +43,7 @@ export default function RootLayout({
       <head>
         <link rel="apple-touch-icon" href="/icons/icon-192.png" />
       </head>
-      <body className={inter.className}>
+      <body className={`${inter.className} ${pixelFont.variable}`}>
         {children}
       </body>
     </html>

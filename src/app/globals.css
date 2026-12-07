@@ -15,6 +15,15 @@
   body {
     @apply bg-dark-bg text-dark-text antialiased;
     font-feature-settings: "rlig" 1, "calt" 1;
+    /* Еле заметная пиксельная сетка фона в духе ретро-аркад */
+    background-image:
+      linear-gradient(rgba(255,255,255,0.018) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.018) 1px, transparent 1px);
+    background-size: 16px 16px;
+  }
+
+  img {
+    image-rendering: pixelated;
   }
 }
 

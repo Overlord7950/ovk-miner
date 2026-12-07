@@ -14,8 +14,8 @@ export function Card({ children, className, glow = false, id }: CardProps) {
     <div
       id={id}
       className={cn(
-        "bg-dark-card border border-dark-border rounded-xl p-4",
-        glow && "glow-ovk",
+        "px-panel p-4",
+        glow && "outline outline-2 outline-offset-2 outline-px-green/40",
         className
       )}
     >
@@ -44,7 +44,7 @@ interface CardTitleProps {
 
 export function CardTitle({ children, className }: CardTitleProps) {
   return (
-    <h3 className={cn("text-lg font-semibold text-dark-text", className)}>
+    <h3 className={cn("px-title text-[11px] md:text-[12px]", className)}>
       {children}
     </h3>
   );

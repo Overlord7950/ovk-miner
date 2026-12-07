@@ -58,10 +58,10 @@ export default function RegisterPage() {
     <div className="min-h-[80vh] flex items-center justify-center px-4">
       <Card className="w-full max-w-md">
         <CardHeader className="text-center">
-          <div className="inline-flex items-center justify-center w-14 h-14 rounded-xl bg-ovk-600 mx-auto mb-4">
+          <div className="px-icon !w-14 !h-14 mx-auto mb-4">
             <Coins className="w-7 h-7 text-white" />
           </div>
-          <CardTitle className="text-2xl">Регистрация</CardTitle>
+          <CardTitle className="text-[12px] md:text-[14px]">Регистрация</CardTitle>
           <p className="text-dark-muted text-sm mt-2">
             Создайте аккаунт и начните майнить OVK
           </p>

@@ -6,6 +6,7 @@ import type { UserMiner, Miner } from "@/types/game";
 import { removeMiner } from "@/actions/miners";
 import { useGame } from "@/context/GameContext";
 import { useSettings } from "@/context/SettingsContext";
+import { useSfx } from "@/hooks/useSfx";
 import { X, Loader2, Lock } from "lucide-react";
 import { MinerVisual, getRarityClass, type RarityClass } from "@/components/miners/MinerVisual";
 
@@ -38,6 +39,7 @@ export function MinerSlot2D({ slotIndex, userMiner, onPlaceClick, isSelected, is
   const [isHovered, setIsHovered] = useState(false);
   const { updateUserMiner, refreshProfile } = useGame();
   const { settings } = useSettings();
+  const sfx = useSfx();
 
   const miner = userMiner?.miner as Miner | undefined;
   const isEmpty = !userMiner || !miner;
@@ -52,6 +54,7 @@ export function MinerSlot2D({ slotIndex, userMiner, onPlaceClick, isSelected, is
     try {
       const result = await removeMiner(userMiner.id);
       if (result.success) {
+        sfx("drop");
         updateUserMiner(userMiner.id, { slot_index: null });
         await refreshProfile();
       }
@@ -99,6 +102,7 @@ export function MinerSlot2D({ slotIndex, userMiner, onPlaceClick, isSelected, is
         isHovered && "pxs-active",
         isPowerDeficit && "pxs-deficit"
       )}
+      title={isPowerDeficit ? `${miner.name} — отключён: не хватает мощности` : miner.name}
       style={{
         "--pxs-bg": rarityStyle.bg,
         "--pxs-border": rarityStyle.border,

@@ -1,0 +1,765 @@
+/* ==========================================================================
+   OVK PIXEL UI KIT (RollerCoin-style)
+   Единая система: толстые контуры 3px, жёсткие тени без размытия,
+   верхний блик / нижняя тень, пиксельный шрифт для HUD и кнопок.
+   Подключается ПОСЛЕ globals.css — переопределяет legacy rc-* стили комнаты.
+   ========================================================================== */
+
+:root {
+  --px-outline: #0d0e17;
+  --px-bg: #161827;
+  --px-panel: #252842;
+  --px-panel-2: #2f3354;
+  --px-panel-hi: #3c416a;
+  --px-text: #e8ecff;
+  --px-muted: #8a90b8;
+  --px-green: #3ee07a;
+  --px-green-dk: #1f9e50;
+  --px-yellow: #ffc93c;
+  --px-yellow-dk: #c98a12;
+  --px-cyan: #34d1ff;
+  --px-cyan-dk: #1a8fc2;
+  --px-red: #ff4d5e;
+  --px-red-dk: #b8232f;
+  --px-purple: #a970ff;
+  --px-purple-dk: #6c3cc4;
+  --px-font: var(--font-pixel), ui-monospace, monospace;
+}
+
+.font-pixel {
+  font-family: var(--px-font);
+  letter-spacing: 0.02em;
+}
+
+/* --- Panel ------------------------------------------------------------- */
+.px-panel {
+  position: relative;
+  background: var(--px-panel);
+  border: 3px solid var(--px-outline);
+  border-radius: 0;
+  box-shadow:
+    inset 0 3px 0 var(--px-panel-hi),
+    inset 0 -3px 0 rgba(0,0,0,0.35),
+    0 4px 0 var(--px-outline);
+}
+
+.px-panel-head {
+  @apply flex items-center justify-between gap-2 px-3 py-2;
+  background: var(--px-panel-2);
+  border-bottom: 3px solid var(--px-outline);
+  box-shadow: inset 0 3px 0 var(--px-panel-hi);
+}
+
+/* Размер шрифта задаётся утилитами в месте использования (text-[Npx]) */
+.px-title {
+  font-family: var(--px-font);
+  @apply uppercase leading-relaxed;
+  color: var(--px-text);
+  text-shadow: 0 2px 0 var(--px-outline);
+}
+
+.px-label {
+  font-family: var(--px-font);
+  @apply text-[7px] md:text-[8px] uppercase leading-relaxed;
+  color: var(--px-muted);
+}
+
+.px-value {
+  font-family: var(--px-font);
+  @apply text-[11px] md:text-[13px] leading-tight;
+  color: var(--px-value, var(--px-text));
+  text-shadow: 0 2px 0 var(--px-outline);
+  word-break: break-all;
+}
+
+/* --- Icon box ---------------------------------------------------------- */
+.px-icon {
+  @apply flex items-center justify-center flex-shrink-0 w-7 h-7 md:w-8 md:h-8;
+  background: var(--px-icon, var(--px-green));
+  border: 2px solid var(--px-outline);
+  box-shadow:
+    inset 0 2px 0 rgba(255,255,255,0.35),
+    inset 0 -2px 0 rgba(0,0,0,0.3);
+  color: #fff;
+}
+
+.px-icon svg {
+  filter: drop-shadow(0 1px 0 rgba(0,0,0,0.5));
+}
+
+/* --- Buttons ----------------------------------------------------------- */
+.px-btn {
+  --btn-bg: var(--px-panel-hi);
+  --btn-dk: var(--px-panel);
+  @apply relative inline-flex items-center justify-center gap-2 select-none;
+  font-family: var(--px-font);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  line-height: 1.5;
+  color: #fff;
+  background: var(--btn-bg);
+  border: 3px solid var(--px-outline);
+  border-radius: 0;
+  box-shadow:
+    inset 0 -4px 0 var(--btn-dk),
+    inset 0 3px 0 rgba(255,255,255,0.28),
+    0 3px 0 var(--px-outline);
+  text-shadow: 0 2px 0 rgba(0,0,0,0.45);
+  transition: transform 60ms steps(1), filter 120ms ease, box-shadow 60ms steps(1);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.px-btn:hover:not(:disabled) {
+  filter: brightness(1.12);
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 -4px 0 var(--btn-dk),
+    inset 0 3px 0 rgba(255,255,255,0.35),
+    0 4px 0 var(--px-outline);
+}
+
+.px-btn:active:not(:disabled) {
+  transform: translateY(3px);
+  filter: brightness(0.95);
+  box-shadow:
+    inset 0 3px 0 var(--btn-dk),
+    0 0 0 var(--px-outline);
+}
+
+.px-btn:focus-visible {
+  outline: 3px solid var(--px-yellow);
+  outline-offset: 2px;
+}
+
+.px-btn:disabled {
+  --btn-bg: #34374f;
+  --btn-dk: #24263a;
+  color: #7a7fa6;
+  text-shadow: none;
+  cursor: not-allowed;
+  filter: none;
+}
+
+.px-btn-sm { @apply px-3 py-1.5 text-[8px] md:text-[9px]; }
+.px-btn-md { @apply px-4 py-2 text-[9px] md:text-[10px]; }
+.px-btn-lg { @apply px-6 py-3 text-[11px] md:text-[12px]; }
+
+.px-btn-primary   { --btn-bg: var(--px-green);    --btn-dk: var(--px-green-dk); }
+.px-btn-secondary { --btn-bg: var(--px-panel-hi); --btn-dk: var(--px-panel); }
+.px-btn-danger    { --btn-bg: var(--px-red);      --btn-dk: var(--px-red-dk); }
+.px-btn-purple    { --btn-bg: var(--px-purple);   --btn-dk: var(--px-purple-dk); }
+.px-btn-gold {
+  --btn-bg: var(--px-yellow);
+  --btn-dk: var(--px-yellow-dk);
+  color: #2a1a00;
+  text-shadow: 0 1px 0 rgba(255,255,255,0.35);
+}
+
+.px-btn-ghost {
+  --btn-bg: transparent;
+  --btn-dk: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--px-muted);
+  text-shadow: none;
+}
+
+.px-btn-ghost:hover:not(:disabled) {
+  --btn-bg: var(--px-panel-2);
+  color: var(--px-text);
+  border-color: var(--px-outline);
+  box-shadow: inset 0 2px 0 var(--px-panel-hi);
+}
+
+.px-btn-ghost:active:not(:disabled) {
+  box-shadow: inset 0 2px 0 rgba(0,0,0,0.4);
+}
+
+.px-btn-icon {
+  @apply p-0 w-9 h-9;
+}
+
+/* --- Segmented progress bar ------------------------------------------- */
+.px-bar {
+  @apply relative overflow-hidden;
+  height: 14px;
+  background: #0b0c15;
+  border: 3px solid var(--px-outline);
+  box-shadow: inset 0 2px 0 rgba(0,0,0,0.6);
+}
+
+.px-bar-lg { height: 18px; }
+
+.px-bar-fill {
+  @apply h-full;
+  background: var(--bar-color, var(--px-green));
+  box-shadow:
+    inset 0 3px 0 rgba(255,255,255,0.3),
+    inset 0 -3px 0 rgba(0,0,0,0.25);
+  transition: width 0.4s steps(8);
+}
+
+.px-bar::after {
+  content: "";
+  @apply absolute inset-0 pointer-events-none;
+  background: repeating-linear-gradient(90deg,
+    transparent 0px, transparent 8px,
+    rgba(11,12,21,0.85) 8px, rgba(11,12,21,0.85) 10px);
+}
+
+/* --- Stat tile / chips / alerts --------------------------------------- */
+.px-stat {
+  @apply relative p-2 md:p-3;
+  background: var(--px-panel-2);
+  border: 3px solid var(--px-outline);
+  box-shadow:
+    inset 0 2px 0 var(--px-panel-hi),
+    inset 0 -2px 0 rgba(0,0,0,0.3);
+}
+
+.px-chip {
+  @apply inline-flex items-center gap-2 px-2 py-1 md:px-3;
+  background: #10111d;
+  border: 3px solid var(--px-outline);
+  box-shadow:
+    inset 0 2px 0 rgba(255,255,255,0.06),
+    0 3px 0 var(--px-outline);
+}
+
+.px-badge {
+  @apply inline-flex items-center justify-center px-1;
+  font-family: var(--px-font);
+  font-size: 7px;
+  line-height: 1;
+  min-width: 16px;
+  height: 16px;
+  color: #fff;
+  background: var(--px-red);
+  border: 2px solid var(--px-outline);
+}
+
+.px-alert {
+  @apply flex items-center gap-2 md:gap-3 p-2 md:p-3;
+  background: #3a121a;
+  border: 3px solid var(--px-outline);
+  box-shadow: inset 0 0 0 2px var(--px-red-dk);
+  color: #ffb3ba;
+  animation: px-alert-blink 1s steps(2) infinite;
+}
+
+@keyframes px-alert-blink {
+  0%, 100% { box-shadow: inset 0 0 0 2px var(--px-red-dk); }
+  50% { box-shadow: inset 0 0 0 2px var(--px-red); }
+}
+
+/* Монета OVK — пиксельный логотип без растровых картинок */
+.px-coin {
+  @apply relative inline-block flex-shrink-0;
+  width: 22px;
+  height: 22px;
+  background: var(--px-yellow);
+  border: 3px solid var(--px-outline);
+  box-shadow:
+    inset 3px 3px 0 #fff1b0,
+    inset -3px -3px 0 var(--px-yellow-dk);
+  clip-path: polygon(25% 0, 75% 0, 100% 25%, 100% 75%, 75% 100%, 25% 100%, 0 75%, 0 25%);
+}
+
+.px-coin::after {
+  content: "";
+  @apply absolute;
+  left: 50%;
+  top: 50%;
+  width: 4px;
+  height: 8px;
+  transform: translate(-50%, -50%);
+  background: var(--px-yellow-dk);
+}
+
+.px-coin-lg { width: 30px; height: 30px; }
+.px-coin-sm { width: 16px; height: 16px; border-width: 2px; box-shadow: inset 2px 2px 0 #fff1b0, inset -2px -2px 0 var(--px-yellow-dk); }
+.px-coin-sm::after { width: 2px; height: 6px; }
+
+/* --- Header / nav ------------------------------------------------------ */
+.px-header {
+  @apply sticky top-0 z-50;
+  background: var(--px-panel);
+  border-bottom: 3px solid var(--px-outline);
+  box-shadow:
+    inset 0 -3px 0 rgba(0,0,0,0.3),
+    0 3px 0 rgba(13,14,23,0.6);
+}
+
+.px-tab {
+  @apply flex items-center gap-2 px-3 py-2 text-[9px] uppercase;
+  font-family: var(--px-font);
+  color: var(--px-muted);
+  border: 3px solid transparent;
+  transition: color 120ms;
+}
+
+.px-tab:hover {
+  color: var(--px-text);
+  background: var(--px-panel-2);
+  border-color: var(--px-outline);
+}
+
+.px-tab-active,
+.px-tab-active:hover {
+  color: #fff;
+  background: var(--px-green);
+  border-color: var(--px-outline);
+  box-shadow:
+    inset 0 -3px 0 var(--px-green-dk),
+    inset 0 3px 0 rgba(255,255,255,0.3);
+  text-shadow: 0 2px 0 rgba(0,0,0,0.4);
+}
+
+.px-mobile-nav {
+  @apply fixed bottom-0 left-0 right-0 z-50;
+  background: var(--px-panel);
+  border-top: 3px solid var(--px-outline);
+  box-shadow: inset 0 3px 0 var(--px-panel-hi);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.px-mobile-tab {
+  @apply relative flex flex-col items-center justify-center gap-1 py-1.5 px-3 text-[7px] uppercase;
+  font-family: var(--px-font);
+  color: var(--px-muted);
+  border: 3px solid transparent;
+}
+
+.px-mobile-tab-active {
+  color: #fff;
+  background: var(--px-panel-2);
+  border-color: var(--px-outline);
+  box-shadow: inset 0 -3px 0 var(--px-green);
+}
+
+.px-mobile-tab-active svg {
+  color: var(--px-green);
+}
+
+/* --- Stats panel (HUD) ------------------------------------------------- */
+.px-balance {
+  @apply relative p-3 md:p-4;
+  background:
+    linear-gradient(180deg, rgba(62,224,122,0.12) 0%, rgba(62,224,122,0) 100%),
+    var(--px-panel);
+  border-bottom: 3px solid var(--px-outline);
+}
+
+.px-balance-value {
+  font-family: var(--px-font);
+  @apply text-[15px] md:text-[18px] leading-tight;
+  color: var(--px-green);
+  text-shadow: 0 3px 0 var(--px-outline);
+  word-break: break-all;
+}
+
+/* ==========================================================================
+   ROOM: DATA-CENTER ATMOSPHERE (переопределяет rc-* из globals.css)
+   Слои (z-index): декор стены 2-3 → рабочее место 8-11 → кабель пола 12
+   → рэк и генераторы 15 → навигация 20 → предупреждение 25
+   ========================================================================== */
+
+.rc-room-wrapper {
+  border: 4px solid var(--px-outline);
+  box-shadow: 0 4px 0 var(--px-outline), inset 0 0 0 3px #2a2d45;
+}
+
+/* Метка комнаты — пиксельная табличка */
+.rc-room-label {
+  font-family: var(--px-font);
+  @apply text-[7px] md:text-[8px] uppercase px-2 py-1;
+  top: 12px;
+  color: var(--px-text);
+  background: var(--px-panel);
+  border: 2px solid var(--px-outline);
+  box-shadow: inset 0 2px 0 var(--px-panel-hi);
+}
+
+.rc-nav-btn,
+.rc-nav-dot {
+  width: 24px;
+  height: 24px;
+  background: var(--px-panel-2);
+  border: 3px solid var(--px-outline);
+  box-shadow: inset 0 2px 0 var(--px-panel-hi), 0 2px 0 var(--px-outline);
+  color: var(--px-muted);
+}
+
+.rc-nav-dot {
+  font-family: var(--px-font);
+  font-size: 8px;
+}
+
+.rc-dot-active {
+  background: var(--px-green);
+  color: #fff;
+  box-shadow:
+    inset 0 -3px 0 var(--px-green-dk),
+    inset 0 2px 0 rgba(255,255,255,0.3),
+    0 2px 0 var(--px-outline);
+}
+
+.rc-warning {
+  font-family: var(--px-font);
+  font-size: 8px;
+  z-index: 25;
+  background: #3a121a;
+  border: 3px solid var(--px-outline);
+  box-shadow: inset 0 0 0 2px var(--px-red);
+  color: #ffb3ba;
+  animation: rc-pulse 1s steps(2) infinite;
+}
+
+/* --- Кабель-канал под потолком --------------------------------------- */
+.rc-dc-tray {
+  @apply absolute left-0 right-0 pointer-events-none;
+  top: 0;
+  height: 8px;
+  z-index: 2;
+  background: #2b2f48;
+  border-bottom: 3px solid var(--px-outline);
+  box-shadow: inset 0 2px 0 #3c416a;
+}
+
+.rc-dc-drop {
+  @apply absolute pointer-events-none;
+  top: 8px;
+  width: 4px;
+  z-index: 2;
+  border: 1px solid var(--px-outline);
+  border-top: none;
+}
+
+.rc-dc-drop-1 { left: 19%;  height: 16%; background: #3b82f6; }
+.rc-dc-drop-2 { left: 20%;  height: 22%; background: var(--px-yellow); }
+.rc-dc-drop-3 { right: 4%;  height: 12%; background: var(--px-green); }
+.rc-dc-drop-4 { right: 3%;  height: 18%; background: var(--px-red); }
+
+/* --- Настенный кондиционер (охлаждение) ------------------------------ */
+.rc-dc-ac {
+  @apply absolute flex items-center gap-1 p-1;
+  right: 14%;
+  top: 10%;
+  width: 15%;
+  min-width: 52px;
+  height: 18%;
+  z-index: 3;
+  background: #d9dcef;
+  border: 3px solid var(--px-outline);
+  box-shadow: inset 0 3px 0 #fff, inset 0 -4px 0 #9ea3c4, 0 3px 0 rgba(0,0,0,0.35);
+}
+
+.rc-dc-ac-fan {
+  @apply relative h-full flex-shrink-0 overflow-hidden;
+  aspect-ratio: 1;
+  background: #2b2f48;
+  border: 2px solid var(--px-outline);
+}
+
+.rc-dc-ac-blade {
+  @apply absolute;
+  inset: 2px;
+  background:
+    linear-gradient(90deg, transparent 40%, #8a90b8 40%, #8a90b8 60%, transparent 60%),
+    linear-gradient(0deg, transparent 40%, #8a90b8 40%, #8a90b8 60%, transparent 60%);
+}
+
+.rc-dc-spin .rc-dc-ac-blade {
+  animation: rc-dc-spin 0.4s steps(2) infinite;
+}
+
+@keyframes rc-dc-spin {
+  to { transform: rotate(90deg); }
+}
+
+.rc-dc-ac-grill {
+  @apply flex-1 h-full flex flex-col justify-around;
+}
+
+.rc-dc-ac-grill span {
+  @apply block w-full;
+  height: 2px;
+  background: #9ea3c4;
+}
+
+.rc-dc-ac-led {
+  @apply absolute;
+  right: 3px;
+  top: 3px;
+  width: 4px;
+  height: 4px;
+  background: var(--px-cyan);
+  box-shadow: 0 0 4px var(--px-cyan);
+}
+
+/* Поток холодного воздуха */
+.rc-dc-airflow {
+  @apply absolute pointer-events-none;
+  right: 15%;
+  top: 30%;
+  width: 13%;
+  height: 14%;
+  z-index: 3;
+  opacity: 0.6;
+  background: repeating-linear-gradient(180deg,
+    rgba(52,209,255,0.2) 0px, rgba(52,209,255,0.2) 2px,
+    transparent 2px, transparent 8px);
+}
+
+.rc-dc-airflow-on {
+  animation: rc-dc-air 0.8s steps(4) infinite;
+}
+
+@keyframes rc-dc-air {
+  from { background-position: 0 0; }
+  to { background-position: 0 8px; }
+}
+
+/* --- Табло хешрейта на стене ---------------------------------------- */
+.rc-dc-board {
+  @apply absolute flex flex-col items-center justify-center gap-1 overflow-hidden;
+  left: 55%;
+  top: 9%;
+  width: 15%;
+  min-width: 56px;
+  height: 22%;
+  z-index: 3;
+  background: #07080f;
+  border: 3px solid var(--px-outline);
+  box-shadow: inset 0 0 0 2px #2b2f48, 0 3px 0 rgba(0,0,0,0.35);
+}
+
+.rc-dc-board-label {
+  font-family: var(--px-font);
+  @apply text-[5px] md:text-[7px] uppercase;
+  color: var(--px-muted);
+}
+
+.rc-dc-board-value {
+  font-family: var(--px-font);
+  @apply text-[7px] md:text-[10px] leading-none px-1 text-center;
+  color: var(--px-green);
+  text-shadow: 0 0 6px rgba(62,224,122,0.6);
+}
+
+.rc-dc-board-bad {
+  color: var(--px-red);
+  text-shadow: 0 0 6px rgba(255,77,94,0.6);
+}
+
+.rc-dc-board::after {
+  content: "";
+  @apply absolute inset-0 pointer-events-none;
+  background: repeating-linear-gradient(0deg,
+    transparent 0px, transparent 2px,
+    rgba(0,0,0,0.25) 2px, rgba(0,0,0,0.25) 3px);
+}
+
+/* --- Силовой кабель по полу: генераторы → стойка ------------------- */
+.rc-dc-floor-cable {
+  @apply absolute pointer-events-none overflow-hidden;
+  left: 52%;
+  right: 6%;
+  bottom: 1%;
+  height: 7px;
+  z-index: 12;
+  background: #1f2135;
+  border: 2px solid var(--px-outline);
+}
+
+.rc-dc-floor-cable::after {
+  content: "";
+  @apply absolute inset-0;
+  opacity: 0.35;
+  background: repeating-linear-gradient(90deg,
+    var(--px-yellow) 0px, var(--px-yellow) 4px,
+    transparent 4px, transparent 16px);
+}
+
+.rc-dc-floor-cable[data-deficit="1"]::after {
+  background: repeating-linear-gradient(90deg,
+    var(--px-red) 0px, var(--px-red) 4px,
+    transparent 4px, transparent 16px);
+}
+
+.rc-dc-floor-cable[data-live="1"]::after {
+  opacity: 0.9;
+  animation: rc-dc-flow 0.8s steps(4) infinite;
+}
+
+@keyframes rc-dc-flow {
+  from { background-position: 16px 0; }
+  to { background-position: 0 0; }
+}
+
+/* --- Стойка майнеров: металлический серверный рэк ------------------- */
+.rc-shelf {
+  width: 84px;
+  height: 108px;
+}
+
+@media (min-width: 768px) {
+  .rc-shelf {
+    width: 132px;
+    height: 168px;
+  }
+}
+
+/* Перфорированная задняя стенка рэка */
+.rc-shelf-frame::before {
+  content: "";
+  @apply absolute;
+  left: 4px;
+  right: 4px;
+  top: 10px;
+  bottom: 0;
+  background:
+    radial-gradient(circle, #24273f 1px, transparent 1.5px) 0 0 / 6px 6px,
+    #12131f;
+  border: 2px solid var(--px-outline);
+}
+
+.rc-shelf-post {
+  width: 8px;
+  z-index: 1;
+  background:
+    repeating-linear-gradient(180deg, transparent 0 5px, #14162a 5px 7px) center / 2px 100% no-repeat,
+    #4a5072;
+  border: 2px solid var(--px-outline);
+  box-shadow: inset 2px 0 0 #6a7099;
+}
+
+.rc-shelf-top {
+  z-index: 2;
+  background: #2b2f48;
+  border: 2px solid var(--px-outline);
+  box-shadow: inset 0 2px 0 #3c416a;
+}
+
+.rc-shelf-label {
+  font-family: var(--px-font);
+  @apply text-[5px] md:text-[7px];
+  color: var(--px-green);
+  text-shadow: 0 0 4px rgba(62,224,122,0.5);
+}
+
+.rc-shelf-led {
+  background: #3a3d55;
+  border: 1px solid var(--px-outline);
+}
+
+.rc-shelf-led.rc-led-on {
+  background: var(--px-green);
+  box-shadow: 0 0 4px var(--px-green);
+}
+
+.rc-shelf-tiers { z-index: 2; }
+
+.rc-tier-board {
+  background: #5a6080;
+  border: 2px solid var(--px-outline);
+  box-shadow: inset 0 2px 0 #8a90b8;
+}
+
+.rc-tier-slot { max-width: 32px; }
+
+@media (min-width: 768px) {
+  .rc-tier-slot { max-width: 48px; }
+}
+
+.rc-shelf-base {
+  background: #2b2f48;
+  border: 2px solid var(--px-outline);
+  border-top: none;
+  box-shadow: inset 0 -2px 0 #14162a;
+}
+
+.rc-shelf-count {
+  font-family: var(--px-font);
+  @apply text-[7px] md:text-[8px] px-1 py-0.5;
+  bottom: -22px;
+  color: var(--px-text);
+  background: var(--px-panel);
+  border: 2px solid var(--px-outline);
+}
+
+/* Слоты-ячейки внутри рэка */
+.pxs-empty {
+  background: #0b0c15;
+  border: 2px dashed #3c416a;
+  box-shadow: inset 0 2px 0 rgba(0,0,0,0.6);
+}
+
+.pxs-empty:hover,
+.pxs-selected {
+  border-style: solid;
+  border-color: var(--px-green);
+  background: rgba(62,224,122,0.12);
+  box-shadow: inset 0 0 0 1px rgba(62,224,122,0.4), 0 0 6px rgba(62,224,122,0.35);
+}
+
+.pxs-plus {
+  font-family: var(--px-font);
+  @apply text-[8px] md:text-[10px];
+  color: #4a5072;
+}
+
+.pxs-empty:hover .pxs-plus,
+.pxs-selected .pxs-plus {
+  color: var(--px-green);
+}
+
+.pxs-locked {
+  background: repeating-linear-gradient(135deg, #14162a 0 4px, #1c1e33 4px 8px);
+  border: 2px solid #2b2f48;
+  opacity: 0.7;
+}
+
+.pxs-remove {
+  background: var(--px-red);
+  border: 2px solid var(--px-outline);
+  border-radius: 0;
+}
+
+/* --- Генераторы на полу ---------------------------------------------- */
+.rc-gens-info {
+  @apply px-1.5 py-0.5;
+  background: rgba(13,14,23,0.75);
+  border: 2px solid var(--px-outline);
+}
+
+.rc-gens-pwr {
+  font-family: var(--px-font);
+  @apply text-[6px] md:text-[8px];
+}
+
+/* На мобильных — сетка 2×2, чтобы генераторы не наезжали на рэк */
+@media (max-width: 767px) {
+  .rc-gens-row {
+    display: grid;
+    grid-template-columns: repeat(2, auto);
+    gap: 6px;
+  }
+
+  .rc-gens-info {
+    @apply justify-end flex-wrap;
+  }
+
+  .rc-dc-floor-cable { right: 24%; }
+}
+
+/* Доступность: убираем декоративные анимации */
+@media (prefers-reduced-motion: reduce) {
+  .rc-dc-spin .rc-dc-ac-blade,
+  .rc-dc-airflow-on,
+  .rc-dc-floor-cable[data-live="1"]::after,
+  .px-alert,
+  .rc-warning {
+    animation: none;
+  }
+}

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { useGame } from "@/context/GameContext";
-import { Building2, Store, Package } from "lucide-react";
+import { Building2, Store, Package, Gamepad2 } from "lucide-react";
 
 const authRoutes = ["/login", "/register"];
 
@@ -30,6 +30,12 @@ export function MobileNav() {
       badge: null,
     },
     {
+      href: "/arcade",
+      label: "Аркада",
+      icon: Gamepad2,
+      badge: stats && stats.boostPercent > 0 ? `+${Math.round(stats.boostPercent)}%` : null,
+    },
+    {
       href: "/office#inventory",
       label: "Инвентарь",
       icon: Package,
@@ -38,32 +44,33 @@ export function MobileNav() {
   ];
 
   return (
-    <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 glass border-t border-dark-border safe-area-bottom">
-      <div className="flex items-center justify-around h-16">
+    <nav className="px-mobile-nav md:hidden">
+      <div className="flex items-center justify-around h-16 px-1">
         {navItems.map((item) => {
           const Icon = item.icon;
-          const isActive = pathname === item.href || (item.href.includes("#") && pathname === "/office");
+          const isActive =
+            pathname === item.href ||
+            (item.href === "/arcade" && pathname.startsWith("/arcade/")) ||
+            (item.href.includes("#") && pathname === "/office");
 
           return (
             <Link
               key={item.href}
               href={item.href}
-              className={cn(
-                "flex flex-col items-center justify-center gap-1 py-2 px-4 rounded-lg transition-all relative",
-                isActive
-                  ? "text-ovk-400"
-                  : "text-dark-muted"
-              )}
+              className={cn("px-mobile-tab", isActive && "px-mobile-tab-active")}
             >
               <div className="relative">
-                <Icon className="w-6 h-6" />
+                <Icon className="w-5 h-5" />
                 {item.badge && (
-                  <span className="absolute -top-1 -right-2 min-w-[18px] h-[18px] flex items-center justify-center text-[10px] font-bold bg-ovk-600 text-white rounded-full px-1">
+                  <span
+                    className="px-badge absolute -top-2 -right-4"
+                    style={{ background: "var(--px-green-dk)" }}
+                  >
                     {item.badge}
                   </span>
                 )}
               </div>
-              <span className="text-xs">{item.label}</span>
+              <span>{item.label}</span>
             </Link>
           );
         })}

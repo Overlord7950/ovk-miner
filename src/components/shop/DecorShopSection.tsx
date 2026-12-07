@@ -1,0 +1,194 @@
+"use client";
+
+import { useState } from "react";
+import { Button } from "@/components/ui/Button";
+import { useGame } from "@/context/GameContext";
+import { buyDecor, setDecorEquipped } from "@/actions/decor";
+import { syncBalance } from "@/actions/miners";
+import { DECOR_KINDS, DECOR_KIND_LABELS } from "@/lib/game/decor";
+import { MAX_DECOR_PERCENT } from "@/lib/game/economy";
+import { formatOVK, cn } from "@/lib/utils";
+import { useSfx } from "@/hooks/useSfx";
+import { Sparkles, Check, ShoppingCart, AlertTriangle } from "lucide-react";
+import type { DecorItem } from "@/types/game";
+
+export function DecorShopSection() {
+  const { profile, stats, decorCatalog, userDecor, setUserDecor, updateBalance } = useGame();
+  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const sfx = useSfx();
+
+  if (!profile) return null;
+
+  if (decorCatalog.length === 0) {
+    return (
+      <div className="px-panel p-6 text-center">
+        <AlertTriangle className="w-8 h-8 mx-auto mb-3 text-px-yellow" />
+        <p className="px-title text-[10px] mb-2">Декор пока недоступен</p>
+        <p className="text-xs text-dark-muted">
+          Выполните <code>supabase/night-cycle-migration.sql</code> в Supabase SQL Editor.
+        </p>
+      </div>
+    );
+  }
+
+  const owned = new Map(userDecor.map((ud) => [ud.decor_key, ud]));
+
+  const handleBuy = async (item: DecorItem) => {
+    if (busyKey) return;
+    setBusyKey(item.key);
+    setMessage(null);
+    try {
+      // Сначала сохраняем накопленный баланс, чтобы сервер видел актуальную сумму
+      await syncBalance(profile.balance_ovk);
+      const result = await buyDecor(item.key);
+      if (result.success && result.newBalance !== undefined) {
+        sfx("buy");
+        updateBalance(result.newBalance);
+        setUserDecor((prev) => {
+          const sameKind = new Set(
+            decorCatalog.filter((d) => d.kind === item.kind).map((d) => d.key)
+          );
+          return [
+            ...prev.map((ud) => (sameKind.has(ud.decor_key) ? { ...ud, equipped: false } : ud)),
+            {
+              user_id: profile.id,
+              decor_key: item.key,
+              equipped: true,
+              purchased_at: new Date().toISOString(),
+            },
+          ];
+        });
+        setMessage({ ok: true, text: `${item.name}: куплено и установлено в комнате` });
+      } else {
+        sfx("error");
+        setMessage({ ok: false, text: result.message });
+      }
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleToggle = async (item: DecorItem, equip: boolean) => {
+    if (busyKey) return;
+    setBusyKey(item.key);
+    setMessage(null);
+    try {
+      const result = await setDecorEquipped(item.key, equip);
+      if (result.success) {
+        sfx(equip ? "equip" : "click");
+        const sameKind = new Set(
+          decorCatalog.filter((d) => d.kind === item.kind).map((d) => d.key)
+        );
+        setUserDecor((prev) =>
+          prev.map((ud) => {
+            if (ud.decor_key === item.key) return { ...ud, equipped: equip };
+            if (equip && sameKind.has(ud.decor_key)) return { ...ud, equipped: false };
+            return ud;
+          })
+        );
+      } else {
+        sfx("error");
+        setMessage({ ok: false, text: result.message });
+      }
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="px-panel p-3 flex items-center gap-3">
+        <span className="px-icon" style={{ "--px-icon": "var(--px-purple)" } as React.CSSProperties}>
+          <Sparkles className="w-4 h-4" />
+        </span>
+        <div className="flex-1">
+          <div className="px-label">Бонус декора к мощности</div>
+          <div className="px-value" style={{ "--px-value": "var(--px-purple)" } as React.CSSProperties}>
+            +{(stats?.decorPercent ?? 0).toFixed(1)}% / {MAX_DECOR_PERCENT}%
+          </div>
+        </div>
+        <p className="hidden md:block text-[11px] text-dark-muted max-w-xs">
+          В комнате работает по одному предмету каждого типа. Бонус суммируется.
+        </p>
+      </div>
+
+      {message && (
+        <div className={cn("px-panel p-3 text-xs", message.ok ? "text-px-green" : "text-px-red")}>
+          {message.text}
+        </div>
+      )}
+
+      {DECOR_KINDS.map((kind) => {
+        const items = decorCatalog.filter((d) => d.kind === kind);
+        if (items.length === 0) return null;
+        return (
+          <section key={kind}>
+            <h3 className="px-title text-[10px] mb-2">{DECOR_KIND_LABELS[kind]}</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {items.map((item) => {
+                const own = owned.get(item.key);
+                const canAfford = profile.balance_ovk >= item.price_ovk;
+                const isBusy = busyKey === item.key;
+                return (
+                  <div key={item.key} className={cn("px-panel decor-card", own?.equipped && "decor-card-on")}>
+                    <div className={`decor-preview decor-preview-${item.kind} dcp-${item.key}`} />
+                    <div className="p-3 flex-1 flex flex-col gap-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="font-bold text-sm">{item.name}</div>
+                        <span className="px-badge" style={{ background: "var(--px-purple-dk)" }}>
+                          +{item.bonus_percent}%
+                        </span>
+                      </div>
+                      {item.description && (
+                        <p className="text-[11px] text-dark-muted">{item.description}</p>
+                      )}
+                      <div className="mt-auto">
+                        {!own ? (
+                          <Button
+                            size="sm"
+                            variant={canAfford ? "gold" : "secondary"}
+                            className="w-full"
+                            onClick={() => handleBuy(item)}
+                            disabled={!canAfford || busyKey !== null}
+                            isLoading={isBusy}
+                          >
+                            <ShoppingCart className="w-3 h-3" />
+                            {formatOVK(item.price_ovk)} OVK
+                          </Button>
+                        ) : own.equipped ? (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            className="w-full"
+                            onClick={() => handleToggle(item, false)}
+                            disabled={busyKey !== null}
+                            isLoading={isBusy}
+                          >
+                            <Check className="w-3 h-3" />
+                            Установлено · снять
+                          </Button>
+                        ) : (
+                          <Button
+                            size="sm"
+                            variant="purple"
+                            className="w-full"
+                            onClick={() => handleToggle(item, true)}
+                            disabled={busyKey !== null}
+                            isLoading={isBusy}
+                          >
+                            Установить
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })}
+    </div>
+  );
+}

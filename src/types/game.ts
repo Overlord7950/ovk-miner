@@ -71,16 +71,74 @@ export interface GameState {
 }
 
 export interface OfficeStats {
+  /** Номинальный доход всех размещённых майнеров (без учёта энергии и бонусов) */
   totalOvkPerMinute: number;
+  /** Реальный доход: только запитанные майнеры × (1 + бусты + декор) */
   effectiveOvkPerMinute: number;
+  /** Суммарное потребление всех размещённых майнеров */
   totalPowerWatts: number;
+  /** Потребление только запитанных майнеров */
+  poweredPowerWatts: number;
   availablePowerWatts: number;
   usedSlots: number;
   availableSlots: number;
   placedMiners: UserMiner[];
   inventoryMiners: UserMiner[];
+  /** id майнеров, получивших питание (остальные отключены) */
+  poweredMinerIds: Set<string>;
+  /** Доля номинального дохода, приходящаяся на запитанные майнеры (0..1) */
   powerEfficiency: number;
   isPowerDeficit: boolean;
+  /** Активный буст аркады, % */
+  boostPercent: number;
+  /** Бонус декора, % */
+  decorPercent: number;
+  /** Итоговый множитель дохода (1 + (boost + decor) / 100) */
+  incomeMultiplier: number;
+}
+
+/** Активный временный буст мощности, полученный в аркаде */
+export interface ActiveBoost {
+  id: string;
+  game_key: string;
+  score: number;
+  boost_percent: number;
+  finished_at: string;
+  boost_expires_at: string;
+}
+
+export type DecorKind = "poster" | "rug" | "neon" | "wall" | "floor";
+
+export interface DecorItem {
+  key: string;
+  name: string;
+  kind: DecorKind;
+  price_ovk: number;
+  bonus_percent: number;
+  description: string | null;
+  sort_order: number;
+}
+
+export interface UserDecor {
+  user_id: string;
+  decor_key: string;
+  equipped: boolean;
+  purchased_at: string;
+}
+
+/** Результат синхронизации при входе (офлайн-доход) */
+export interface OfflineReport {
+  earnings: number;
+  minutes: number;
+}
+
+export interface ArcadeFinishResult {
+  success: boolean;
+  message: string;
+  acceptedScore?: number;
+  boostPercent?: number;
+  boostExpiresAt?: string | null;
+  totalBoost?: number;
 }
 
 export interface OfflineEarnings {

@@ -5,13 +5,14 @@ import { useRouter } from "next/navigation";
 import { useGame } from "@/context/GameContext";
 import { ShopGrid } from "@/components/shop/ShopGrid";
 import { GeneratorShopSection } from "@/components/shop/GeneratorShopSection";
+import { DecorShopSection } from "@/components/shop/DecorShopSection";
 import { Card, CardContent } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { formatOVK } from "@/lib/utils";
-import { Coins, Loader2, Store, AlertTriangle, RefreshCw, Activity, Cpu, Zap } from "lucide-react";
+import { Coins, Loader2, Store, AlertTriangle, RefreshCw, Activity, Cpu, Zap, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-type TabType = "miners" | "generators";
+type TabType = "miners" | "generators" | "decor";
 
 export default function ShopPage() {
   const { user, profile, stats, isLoading, error } = useGame();
@@ -115,11 +116,22 @@ export default function ShopPage() {
             <Zap className="w-4 h-4" />
             <span>Генераторы</span>
           </button>
+          <button
+            onClick={() => setActiveTab("decor")}
+            className={cn(
+              "pxl-tab",
+              activeTab === "decor" && "pxl-tab-active"
+            )}
+          >
+            <Sparkles className="w-4 h-4" />
+            <span>Декор</span>
+          </button>
         </div>
 
         <div className="pxl-shop-content">
           {activeTab === "miners" && <ShopGrid />}
           {activeTab === "generators" && <GeneratorShopSection />}
+          {activeTab === "decor" && <DecorShopSection />}
         </div>
       </div>
     </div>

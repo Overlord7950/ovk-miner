@@ -5,10 +5,13 @@ import { cn } from "@/lib/utils";
 import { formatOVKRate, formatPower, getTierColor } from "@/lib/utils";
 import type { UserMiner, Miner } from "@/types/game";
 import { placeMiner } from "@/actions/miners";
+import { mergeMiners } from "@/actions/inventory";
 import { useGame } from "@/context/GameContext";
 import { MinerVisual } from "@/components/miners/MinerVisual";
-import { Package, Loader2, ArrowRight, X } from "lucide-react";
+import { Package, Loader2, ArrowRight, X, Combine } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { getMergeOptions, MERGE_COUNT } from "@/lib/game/merge";
+import { useSfx } from "@/hooks/useSfx";
 
 interface RoomInventoryProps {
   selectedSlot: number | null;
@@ -17,12 +20,16 @@ interface RoomInventoryProps {
 }
 
 export function RoomInventory({ selectedSlot, onPlaced, onCancel }: RoomInventoryProps) {
-  const { stats, updateUserMiner, refreshProfile } = useGame();
+  const { stats, miners, updateUserMiner, refreshProfile, refreshMiners } = useGame();
   const [placingId, setPlacingId] = useState<string | null>(null);
+  const [mergingId, setMergingId] = useState<number | null>(null);
+  const [mergeMessage, setMergeMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const sfx = useSfx();
 
   if (!stats) return null;
 
   const inventoryMiners = stats.inventoryMiners || [];
+  const mergeOptions = getMergeOptions(inventoryMiners, miners);
 
   const handlePlace = async (userMiner: UserMiner) => {
     if (selectedSlot === null || placingId) return;
@@ -31,14 +38,40 @@ export function RoomInventory({ selectedSlot, onPlaced, onCancel }: RoomInventor
     try {
       const result = await placeMiner(userMiner.id, selectedSlot);
       if (result.success) {
+        sfx("equip");
         updateUserMiner(userMiner.id, { slot_index: selectedSlot });
         await refreshProfile();
         onPlaced();
+      } else {
+        sfx("error");
       }
     } catch (err) {
       console.error("Error placing miner:", err);
     } finally {
       setPlacingId(null);
+    }
+  };
+
+  const handleMerge = async (minerId: number) => {
+    if (mergingId !== null) return;
+    setMergingId(minerId);
+    setMergeMessage(null);
+    try {
+      const result = await mergeMiners(minerId);
+      if (result.success) {
+        sfx("merge");
+        await refreshMiners();
+        const target = miners.find((m) => m.id === minerId + 10);
+        setMergeMessage({ ok: true, text: `Получен ${target?.name ?? "новый майнер"}!` });
+      } else {
+        sfx("error");
+        setMergeMessage({ ok: false, text: result.message });
+      }
+    } catch (err) {
+      console.error("Error merging miners:", err);
+      setMergeMessage({ ok: false, text: "Ошибка соединения" });
+    } finally {
+      setMergingId(null);
     }
   };
 
@@ -88,6 +121,55 @@ export function RoomInventory({ selectedSlot, onPlaced, onCancel }: RoomInventor
           </Button>
         )}
       </div>
+
+      {!isSelecting && (mergeOptions.length > 0 || mergeMessage) && (
+        <div className="merge-panel">
+          <div className="flex items-center gap-2 mb-2">
+            <Combine className="w-4 h-4 text-px-purple" />
+            <span className="px-label !text-px-purple">
+              Слияние: {MERGE_COUNT} одинаковых → +1 тир
+            </span>
+          </div>
+          {mergeMessage && (
+            <div className={cn("merge-message", mergeMessage.ok ? "text-px-green" : "text-px-red")}>
+              {mergeMessage.text}
+            </div>
+          )}
+          <div className="flex flex-col gap-2">
+            {mergeOptions.map(({ miner, target, count }) => (
+              <div key={miner.id} className="merge-row">
+                <div className="merge-side">
+                  <MinerVisual minerId={miner.id} tier={miner.tier} size="sm" />
+                  <span className="merge-count">×{MERGE_COUNT}</span>
+                </div>
+                <ArrowRight className="w-4 h-4 text-dark-muted flex-shrink-0" />
+                <div className="merge-side">
+                  <MinerVisual minerId={target.id} tier={target.tier} size="sm" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="text-xs font-bold truncate">{target.name}</div>
+                  <div className="text-[10px] text-dark-muted">
+                    <span className="text-ovk-400">{formatOVKRate(target.ovk_per_minute)}/мин</span>
+                    {" · "}
+                    <span className="text-yellow-400">{formatPower(target.power_watts)}</span>
+                    {" · есть "}
+                    {count}
+                  </div>
+                </div>
+                <Button
+                  size="sm"
+                  variant="purple"
+                  onClick={() => handleMerge(miner.id)}
+                  isLoading={mergingId === miner.id}
+                  disabled={mergingId !== null}
+                >
+                  Слить
+                </Button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {inventoryMiners.length > 0 ? (
         <div className="p-3 md:p-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2 md:gap-3 max-h-[300px] overflow-y-auto scrollbar-hide">

@@ -37,13 +37,46 @@ export function calculateAvailablePower(
     }, 0);
 }
 
-export function calculatePowerEfficiency(
-  usedPower: number,
+/** Максимальный суммарный буст аркады, % (совпадает с SQL arcade_finish) */
+export const MAX_BOOST_PERCENT = 50;
+/** Максимальный бонус декора, % (совпадает с SQL calculate_offline_earnings) */
+export const MAX_DECOR_PERCENT = 10;
+
+/**
+ * Энергоменеджмент: майнеры получают питание по порядку слотов,
+ * пока хватает мощности генераторов. Майнер, которому не хватило
+ * мощности, отключается полностью (0 дохода) до апгрейда генераторов.
+ * Логика повторяет SQL-функцию calculate_offline_earnings.
+ */
+export function distributePower(
+  placedMiners: UserMiner[],
+  minersCatalog: Miner[],
   availablePower: number
-): number {
-  if (availablePower <= 0) return 0;
-  if (usedPower <= availablePower) return 1;
-  return 0.5;
+): { poweredIds: Set<string>; poweredWatts: number; poweredIncome: number } {
+  const poweredIds = new Set<string>();
+  let poweredWatts = 0;
+  let poweredIncome = 0;
+
+  const ordered = [...placedMiners].sort(
+    (a, b) => (a.slot_index ?? 0) - (b.slot_index ?? 0)
+  );
+
+  for (const um of ordered) {
+    const miner = minersCatalog.find((m) => m.id === um.miner_id);
+    if (!miner) continue;
+    if (poweredWatts + miner.power_watts <= availablePower) {
+      poweredWatts += miner.power_watts;
+      poweredIncome += miner.ovk_per_minute;
+      poweredIds.add(um.id);
+    }
+  }
+
+  return { poweredIds, poweredWatts, poweredIncome };
+}
+
+export interface IncomeBonuses {
+  boostPercent?: number;
+  decorPercent?: number;
 }
 
 export function getOfficeStats(
@@ -52,7 +85,8 @@ export function getOfficeStats(
   totalSlots: number,
   userGenerators: UserGenerator[],
   generatorsCatalog: Generator[],
-  unlockedGenSlots: number
+  unlockedGenSlots: number,
+  bonuses: IncomeBonuses = {}
 ): OfficeStats {
   const placedMiners = userMiners.filter((um) => um.slot_index !== null);
   const inventoryMiners = userMiners.filter((um) => um.slot_index === null);
@@ -70,21 +104,36 @@ export function getOfficeStats(
   const totalOvkPerMinute = calculateTotalIncome(userMiners, minersCatalog);
   const totalPowerWatts = calculateTotalPower(userMiners, minersCatalog);
   const availablePowerWatts = calculateAvailablePower(userGenerators, generatorsCatalog, unlockedGenSlots);
-  const powerEfficiency = calculatePowerEfficiency(totalPowerWatts, availablePowerWatts);
-  const effectiveOvkPerMinute = totalOvkPerMinute * powerEfficiency;
-  const isPowerDeficit = totalPowerWatts > availablePowerWatts;
+  const { poweredIds, poweredWatts, poweredIncome } = distributePower(
+    placedMiners,
+    minersCatalog,
+    availablePowerWatts
+  );
+
+  const boostPercent = Math.min(Math.max(bonuses.boostPercent ?? 0, 0), MAX_BOOST_PERCENT);
+  const decorPercent = Math.min(Math.max(bonuses.decorPercent ?? 0, 0), MAX_DECOR_PERCENT);
+  const incomeMultiplier = 1 + (boostPercent + decorPercent) / 100;
+
+  const powerEfficiency = totalOvkPerMinute > 0 ? poweredIncome / totalOvkPerMinute : 1;
+  const effectiveOvkPerMinute = poweredIncome * incomeMultiplier;
+  const isPowerDeficit = poweredIds.size < placedMiners.length;
 
   return {
     totalOvkPerMinute,
     effectiveOvkPerMinute,
     totalPowerWatts,
+    poweredPowerWatts: poweredWatts,
     availablePowerWatts,
     usedSlots: placedMiners.length,
     availableSlots: totalSlots - placedMiners.length,
     placedMiners: enrichedPlaced,
     inventoryMiners: enrichedInventory,
+    poweredMinerIds: poweredIds,
     powerEfficiency,
     isPowerDeficit,
+    boostPercent,
+    decorPercent,
+    incomeMultiplier,
   };
 }
 

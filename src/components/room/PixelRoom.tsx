@@ -1,30 +1,86 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useGame } from "@/context/GameContext";
 import { useSettings } from "@/context/SettingsContext";
 import { MinerSlot2D } from "./MinerSlot2D";
 import { RoomInventory } from "./RoomInventory";
+import { RackGrid } from "./RackGrid";
+import { RoomDecor } from "./RoomDecor";
 import { cn } from "@/lib/utils";
-import { formatPower } from "@/lib/utils";
+import { formatPower, formatOVKRate } from "@/lib/utils";
 import { AlertTriangle, ShoppingBag, ChevronLeft, ChevronRight, Lock, Zap } from "lucide-react";
 import { FloorGenerator } from "@/components/generators/FloorGenerator";
 import { switchRoom, unlockRoom } from "@/actions/miners";
+import { getEquippedDecor } from "@/lib/game/decor";
+import { useBlockTimer, BLOCK_SECONDS } from "@/hooks/useBlockTimer";
+import { useSfx } from "@/hooks/useSfx";
+import { audio } from "@/lib/audio/sfx";
 
 const TIERS = 3;
 const SLOTS_PER_TIER = 2;
 const TOTAL_SHELF_SLOTS = TIERS * SLOTS_PER_TIER;
 const GEN_SLOTS = 4;
+/** Как часто над случайным работающим майнером всплывает доход, мс */
+const FLOAT_INTERVAL_MS = 5000;
 
 export function PixelRoom() {
-  const { profile, stats, generators, userGenerators, isLoading, error, updateProfile } = useGame();
+  const { profile, stats, generators, userGenerators, isLoading, error, updateProfile, userDecor, decorCatalog } = useGame();
   const { settings } = useSettings();
+  const sfx = useSfx();
   const [selectedMinerSlot, setSelectedMinerSlot] = useState<number | null>(null);
   const [roomSwitching, setRoomSwitching] = useState(false);
   const [unlockingRoom, setUnlockingRoom] = useState<number | null>(null);
   const [animFrame, setAnimFrame] = useState(0);
+  const [floatSlot, setFloatSlot] = useState<{ slotIndex: number; key: number; text: string } | null>(null);
+  const [blockFloat, setBlockFloat] = useState<{ key: number; text: string } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const statsRef = useRef(stats);
+
+  useEffect(() => {
+    statsRef.current = stats;
+  }, [stats]);
+
+  // Найден блок: крупное всплывающее число над стойкой + звук монетки
+  const handleBlock = useCallback(
+    (blockNumber: number) => {
+      const s = statsRef.current;
+      if (!s || s.effectiveOvkPerMinute <= 0) return;
+      const reward = s.effectiveOvkPerMinute * (BLOCK_SECONDS / 60);
+      setBlockFloat({ key: blockNumber, text: `БЛОК! +${formatOVKRate(reward)} OVK` });
+      sfx("block");
+    },
+    [sfx]
+  );
+  useBlockTimer(handleBlock);
+
+  // Периодически показываем доход отдельного майнера (Floating Text)
+  useEffect(() => {
+    if (!settings.animations) return;
+    const id = setInterval(() => {
+      const s = statsRef.current;
+      if (!s) return;
+      const powered = s.placedMiners.filter((um) => s.poweredMinerIds.has(um.id) && um.miner);
+      if (powered.length === 0) return;
+      const um = powered[Math.floor(Math.random() * powered.length)];
+      const amount = (um.miner!.ovk_per_minute * s.incomeMultiplier * FLOAT_INTERVAL_MS) / 60000;
+      setFloatSlot({ slotIndex: um.slot_index as number, key: Date.now(), text: `+${formatOVKRate(amount)}` });
+    }, FLOAT_INTERVAL_MS);
+    return () => clearInterval(id);
+  }, [settings.animations]);
+
+  // Гул кулеров зависит от числа работающих майнеров
+  const poweredCount = stats?.poweredMinerIds.size ?? 0;
+  useEffect(() => {
+    if (settings.sounds) {
+      audio.setHum(poweredCount);
+    } else {
+      audio.stopHum();
+    }
+  }, [poweredCount, settings.sounds]);
+
+  useEffect(() => () => audio.stopHum(), []);
 
   const currentRoom = profile?.current_room || 1;
   const playerLevel = profile?.player_level || 1;
@@ -116,8 +172,12 @@ export function PixelRoom() {
   );
 
   const handleMinerSlotClick = (index: number) => {
+    sfx("click");
     setSelectedMinerSlot(index);
   };
+
+  const equippedDecor = getEquippedDecor(userDecor, decorCatalog);
+  const offMiners = stats.usedSlots - stats.poweredMinerIds.size;
 
   const handleMinerPlaced = () => {
     setSelectedMinerSlot(null);
@@ -149,11 +209,45 @@ export function PixelRoom() {
   return (
     <>
       <div className="rc-room-wrapper" ref={containerRef}>
-        <div className="rc-room" data-frame={animFrame}>
+        <div
+          className="rc-room"
+          data-frame={animFrame}
+          data-wall={equippedDecor.wall?.key}
+          data-floor={equippedDecor.floor?.key}
+        >
           <div className="rc-wall">
             <div className="rc-wall-grid" />
             <div className="rc-baseboard" />
           </div>
+
+          {/* Атмосфера дата-центра: кабель-канал под потолком */}
+          <div className="rc-dc-tray" />
+          <div className="rc-dc-drop rc-dc-drop-1" />
+          <div className="rc-dc-drop rc-dc-drop-2" />
+          <div className="rc-dc-drop rc-dc-drop-3" />
+          <div className="rc-dc-drop rc-dc-drop-4" />
+
+          {/* Табло мощности майнинга (OVK/мин) */}
+          <div className="rc-dc-board">
+            <span className="rc-dc-board-label">OVK/MIN</span>
+            <span className={cn("rc-dc-board-value", stats.isPowerDeficit && "rc-dc-board-bad")}>
+              {formatOVKRate(stats.effectiveOvkPerMinute)}
+            </span>
+          </div>
+
+          {/* Охлаждение: настенный кондиционер */}
+          <div className={cn("rc-dc-ac", settings.animations && "rc-dc-spin")}>
+            <div className="rc-dc-ac-fan">
+              <div className="rc-dc-ac-blade" />
+            </div>
+            <div className="rc-dc-ac-grill">
+              <span />
+              <span />
+              <span />
+            </div>
+            <div className="rc-dc-ac-led" />
+          </div>
+          <div className={cn("rc-dc-airflow", settings.animations && "rc-dc-airflow-on")} />
 
           <div className="rc-window">
             <div className="rc-window-frame-outer" />
@@ -192,6 +286,8 @@ export function PixelRoom() {
           <div className="rc-floor">
             <div className="rc-floor-planks" />
           </div>
+
+          <RoomDecor equipped={equippedDecor} animate={settings.animations} />
 
           <div className="rc-workstation">
             <div className="rc-desk">
@@ -310,8 +406,13 @@ export function PixelRoom() {
                             isSelected={selectedMinerSlot === slotIndex}
                             isLocked={!isUnlocked}
                             onPlaceClick={handleMinerSlotClick}
-                            isPowerDeficit={stats.isPowerDeficit}
+                            isPowerDeficit={userMiner ? !stats.poweredMinerIds.has(userMiner.id) : false}
                           />
+                          {floatSlot?.slotIndex === slotIndex && (
+                            <span key={floatSlot.key} className="ovk-float">
+                              {floatSlot.text}
+                            </span>
+                          )}
                         </div>
                       ))}
                     </div>
@@ -321,7 +422,12 @@ export function PixelRoom() {
 
               <div className="rc-shelf-base" />
             </div>
-            <div className="rc-shelf-count">{stats.usedSlots}/{unlockedSlots}</div>
+            <div className="rc-shelf-count">{stats.usedSlots}/{profile.office_slots}</div>
+            {blockFloat && settings.animations && (
+              <span key={blockFloat.key} className="ovk-float ovk-float-block">
+                {blockFloat.text}
+              </span>
+            )}
           </div>
 
           <div className="rc-plant">
@@ -331,6 +437,13 @@ export function PixelRoom() {
             <div className="rc-leaf rc-leaf-2" />
             <div className="rc-leaf rc-leaf-3" />
           </div>
+
+          {/* Силовой кабель: генераторы → стойка майнеров */}
+          <div
+            className="rc-dc-floor-cable"
+            data-live={settings.animations && stats.usedSlots > 0 ? "1" : "0"}
+            data-deficit={stats.isPowerDeficit ? "1" : "0"}
+          />
 
           <div className="rc-floor-gens-area">
             <div className="rc-gens-info">
@@ -364,7 +477,7 @@ export function PixelRoom() {
           {stats.isPowerDeficit && (
             <div className="rc-warning">
               <AlertTriangle className="w-3 h-3" />
-              <span>-50% PWR</span>
+              <span>{offMiners} OFF · NO PWR</span>
             </div>
           )}
 
@@ -433,6 +546,16 @@ export function PixelRoom() {
           <div className="rc-room-label">Room {currentRoom}</div>
         </div>
       </div>
+
+      <RackGrid
+        firstSlot={TOTAL_SHELF_SLOTS}
+        totalSlots={profile.office_slots}
+        slotMiners={slotMiners}
+        poweredIds={stats.poweredMinerIds}
+        selectedSlot={selectedMinerSlot}
+        onSlotClick={handleMinerSlotClick}
+        floatSlot={settings.animations ? floatSlot : null}
+      />
 
       <RoomInventory
         selectedSlot={selectedMinerSlot}
