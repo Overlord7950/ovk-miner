@@ -28,6 +28,21 @@ import { useBlockTimer, BLOCK_SECONDS } from "@/hooks/useBlockTimer";
 import { useSfx } from "@/hooks/useSfx";
 import { useMinerPlacement } from "@/hooks/useMinerPlacement";
 import { audio } from "@/lib/audio/sfx";
+import { usePixelScale } from "@/hooks/usePixelScale";
+import { PixelSprite } from "./PixelSprite";
+import {
+  ROOM_ART_W,
+  ROOM_ART_H,
+  FLOOR_TILE_URI,
+  FLOOR_TILE_W,
+  FLOOR_TILE_H,
+  PLANT_FRAME,
+  POSTER_OVK_FRAME,
+  POSTER_SMALL_FRAME,
+  getClockFrame,
+  getFloorLampFrame,
+  getWorkstationFrame,
+} from "@/lib/pixel/office-sprites";
 
 const GEN_SLOTS = 4;
 const EMPTY_TARGETS = new Set<number>();
@@ -53,6 +68,9 @@ export function PixelRoom() {
   const [floatSlot, setFloatSlot] = useState<{ slotIndex: number; key: number; text: string } | null>(null);
   const [blockFloat, setBlockFloat] = useState<{ key: number; text: string } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  /** Элемент сцены — от его размера считается единый масштаб pixel-art */
+  const [roomEl, setRoomEl] = useState<HTMLDivElement | null>(null);
+  const pxScale = usePixelScale(roomEl, ROOM_ART_W, ROOM_ART_H);
   const statsRef = useRef(stats);
 
   useEffect(() => {
@@ -329,6 +347,7 @@ export function PixelRoom() {
     <>
       <div className="rc-room-wrapper" ref={containerRef}>
         <div
+          ref={setRoomEl}
           className={cn("rc-room", armedMiner && "rc-room-targeting")}
           data-frame={animFrame}
           data-wall={equippedDecor.wall?.key}
@@ -378,120 +397,46 @@ export function PixelRoom() {
             <div className="rc-window-sill" />
           </div>
 
-          <div className="rc-poster-ovk">
-            <span>OVK</span>
-            <div className="rc-poster-coin" />
-          </div>
-
-          <div className="rc-clock">
-            <div className="rc-clock-face">
-              <div className="rc-clock-h" style={{ transform: `rotate(${60 + animFrame * 2}deg)` }} />
-              <div className="rc-clock-m" style={{ transform: `rotate(${animFrame * 90}deg)` }} />
-              <div className="rc-clock-center" />
-            </div>
-          </div>
-
-          <div className="rc-poster-sm rc-poster-1">
-            <div className="rc-poster-art" />
-          </div>
-
-          <div className="rc-lamp">
-            <div className="rc-lamp-shade" />
-            <div className="rc-lamp-pole" />
-            <div className="rc-lamp-base" />
-            <div className="rc-lamp-glow" data-on={settings.animations ? "1" : "0"} />
-          </div>
+          {/* Pixel-art декор стены и рабочая зона: единая пиксельная сетка (pxScale) */}
+          {pxScale > 0 && (
+            <>
+              <PixelSprite className="pxo-poster-ovk" frame={POSTER_OVK_FRAME} scale={pxScale} />
+              <PixelSprite className="pxo-clock" frame={getClockFrame(animFrame)} scale={pxScale} />
+              <PixelSprite className="pxo-poster-sm" frame={POSTER_SMALL_FRAME} scale={pxScale} />
+              <PixelSprite
+                className="pxo-lamp"
+                frame={getFloorLampFrame(settings.animations)}
+                scale={pxScale}
+              />
+            </>
+          )}
 
           <div className="rc-floor">
-            <div className="rc-floor-planks" />
+            <div
+              className="rc-floor-planks"
+              style={
+                !equippedDecor.floor && pxScale > 0
+                  ? {
+                      backgroundImage: FLOOR_TILE_URI,
+                      backgroundSize: `${FLOOR_TILE_W * pxScale}px ${FLOOR_TILE_H * pxScale}px`,
+                    }
+                  : undefined
+              }
+            />
           </div>
 
           <RoomDecor equipped={equippedDecor} animate={settings.animations} />
 
-          <div className="rc-workstation">
-            <div className="rc-desk">
-              <div className="rc-desk-top" />
-              <div className="rc-desk-panel">
-                <div className="rc-desk-drawer" />
-                <div className="rc-desk-drawer" />
-              </div>
-            </div>
+          {pxScale > 0 && (
+            <PixelSprite
+              className="pxo-workstation"
+              frame={getWorkstationFrame(animFrame, stats.isPowerDeficit)}
+              scale={pxScale}
+              title="Рабочее место майнера"
+            />
+          )}
 
-            <div className="rc-pc">
-              <div className="rc-monitor">
-                <div className="rc-monitor-frame">
-                  <div className="rc-screen">
-                    <div className="rc-screen-header">
-                      <span className="rc-led-r" />
-                      <span className="rc-led-y" />
-                      <span className="rc-led-g" />
-                    </div>
-                    <div className="rc-screen-code">
-                      <div className="rc-code-line" data-w={animFrame % 2 === 0 ? "70" : "90"} />
-                      <div className="rc-code-line" data-w={animFrame % 2 === 0 ? "50" : "60"} />
-                      <div className="rc-code-line" data-w={animFrame % 2 === 0 ? "80" : "40"} />
-                    </div>
-                    <div className="rc-screen-cursor" data-blink={animFrame % 2} />
-                    <div className="rc-scanlines" />
-                  </div>
-                </div>
-                <div className="rc-monitor-stand" />
-                <div className="rc-monitor-foot" />
-              </div>
-
-              <div className="rc-tower">
-                <div className="rc-tower-top" />
-                <div className="rc-tower-body">
-                  <div className="rc-tower-bay" />
-                  <div className="rc-tower-vents" />
-                  <div className="rc-tower-leds">
-                    <div className="rc-led-pwr" />
-                    <div className="rc-led-hdd" data-blink={animFrame % 2} />
-                  </div>
-                </div>
-              </div>
-
-              <div className="rc-keyboard" />
-              <div className="rc-mouse" />
-            </div>
-
-            <div className="rc-mug">
-              <div className="rc-mug-body" />
-              <div className="rc-mug-handle" />
-              {settings.animations && (
-                <div className="rc-steam">
-                  <div className="rc-steam-p" data-frame={animFrame} />
-                  <div className="rc-steam-p" data-frame={(animFrame + 2) % 4} />
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className="rc-chair">
-            <div className="rc-chair-back" />
-            <div className="rc-chair-seat" />
-            <div className="rc-chair-pole" />
-            <div className="rc-chair-base">
-              <div className="rc-wheel" />
-              <div className="rc-wheel" />
-              <div className="rc-wheel" />
-            </div>
-          </div>
-
-          <div className="rc-player">
-            <div className="rc-player-hair" />
-            <div className="rc-player-head">
-              <div className="rc-eye rc-eye-l" />
-              <div className="rc-eye rc-eye-r" />
-            </div>
-            <div className="rc-player-body" />
-            <div className="rc-player-arm rc-arm-l" />
-            <div className="rc-player-arm rc-arm-r" />
-          </div>
-
-          <div className="rc-box rc-box-1" />
-          <div className="rc-box rc-box-2" />
-          <div className="rc-box rc-box-3" />
+          {pxScale > 0 && <PixelSprite className="pxo-plant" frame={PLANT_FRAME} scale={pxScale} />}
 
           <div className="rc-shelf">
             <div className="rc-shelf-frame">
@@ -526,14 +471,6 @@ export function PixelRoom() {
                 {blockFloat.text}
               </span>
             )}
-          </div>
-
-          <div className="rc-plant">
-            <div className="rc-pot" />
-            <div className="rc-stem" />
-            <div className="rc-leaf rc-leaf-1" />
-            <div className="rc-leaf rc-leaf-2" />
-            <div className="rc-leaf rc-leaf-3" />
           </div>
 
           {/* Силовой кабель: генераторы → стойка майнеров */}
