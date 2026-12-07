@@ -11,6 +11,9 @@ import {
   CYCLE_LABELS,
   MAX_PLAYER_LEVEL,
   formatCountdown,
+  getClaimedSet,
+  getCounterValue,
+  getNextAchievementTier,
   getLevelInfo,
   getMissionsByCycle,
   getNextReset,
@@ -22,12 +25,11 @@ import {
   claimLevelReward,
   claimMissionReward,
   getLeaderboard,
-  getProgression,
   type IBalanceOpResult,
   type ILeaderboardRow,
-  type IProgressionSnapshot,
 } from "@/actions/progression";
 import { LevelBar } from "./LevelBar";
+import { useProgress } from "@/context/ProgressContext";
 
 type TTab = TMissionCycle | "achievements" | "levels" | "rating";
 
@@ -67,31 +69,12 @@ export function MissionsBoard() {
   const { profile, claimReward } = useGame();
   const sfx = useSfx();
   const [tab, setTab] = useState<TTab>("daily");
-  const [snapshot, setSnapshot] = useState<IProgressionSnapshot | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { snapshot, error: loadError, loading, counts, refresh, markClaimed } = useProgress();
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [rating, setRating] = useState<ILeaderboardRow[] | null>(null);
   const [ratingError, setRatingError] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await getProgression();
-      if (res.data) {
-        setSnapshot(res.data);
-        setLoadError(null);
-      } else {
-        setLoadError(res.error ?? "Не удалось загрузить прогресс");
-      }
-    } catch {
-      setLoadError("Ошибка соединения");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
 
   const loadRating = useCallback(async () => {
     try {
@@ -104,8 +87,10 @@ export function MissionsBoard() {
   }, []);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    void refresh();
+    const requested = new URLSearchParams(window.location.search).get("tab");
+    if (requested && TABS.some((t) => t.key === requested)) setTab(requested as TTab);
+  }, [refresh]);
 
   useEffect(() => {
     if (tab === "rating") void loadRating();
@@ -116,15 +101,15 @@ export function MissionsBoard() {
     return () => clearInterval(id);
   }, []);
 
-  const claimed = useMemo(
-    () => new Set((snapshot?.claims ?? []).map((c) => `${c.key}@${c.period}`)),
-    [snapshot]
-  );
+  const claimed = useMemo(() => getClaimedSet(snapshot), [snapshot]);
 
-  const counterValue = (period: string, counter: string) =>
-    snapshot?.counters.find((c) => c.period === period && c.counter === counter)?.value ?? 0;
+  const counterValue = (period: string, counter: string) => getCounterValue(snapshot, period, counter);
 
-  const runClaim = async (key: string, op: () => Promise<IBalanceOpResult>) => {
+  const runClaim = async (
+    key: string,
+    reward: { key: string; period: string },
+    op: () => Promise<IBalanceOpResult>
+  ) => {
     if (busyKey) return;
     setBusyKey(key);
     setNotice(null);
@@ -132,7 +117,8 @@ export function MissionsBoard() {
       const result = await claimReward(op);
       sfx(result.success ? "block" : "error");
       setNotice({ ok: result.success, text: result.message });
-      await load();
+      if (result.success || result.message === "Награда уже получена") markClaimed(reward.key, reward.period);
+      void refresh();
     } finally {
       setBusyKey(null);
     }
@@ -158,7 +144,15 @@ export function MissionsBoard() {
           const done = value >= m.target;
           const isClaimed = claimed.has(`mission:${m.key}@${period}`);
           return (
-            <div key={m.key} className={cn("mission-card", done && "mission-card-done", isClaimed && "mission-card-claimed")}>
+            <div
+              key={m.key}
+              className={cn(
+                "mission-card",
+                done && "mission-card-done",
+                done && !isClaimed && "mission-card-ready",
+                isClaimed && "mission-card-claimed"
+              )}
+            >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <div className="text-sm font-bold text-px-text">{m.title}</div>
@@ -174,7 +168,10 @@ export function MissionsBoard() {
                     variant={done ? "gold" : "secondary"}
                     disabled={!done || !!busyKey}
                     isLoading={busyKey === m.key}
-                    onClick={() => void runClaim(m.key, () => claimMissionReward(m.key))}
+                    className={cn(done && "mission-claim-btn")}
+                    onClick={() =>
+                      void runClaim(m.key, { key: `mission:${m.key}`, period }, () => claimMissionReward(m.key))
+                    }
                   >
                     <Gift className="w-3.5 h-3.5" />
                     Забрать
@@ -196,12 +193,12 @@ export function MissionsBoard() {
       {ACHIEVEMENTS.map((a) => {
         const value = Number(snapshot?.metrics[a.metric] ?? 0);
         const tiersClaimed = a.tiers.filter((_, i) => claimed.has(`ach:${a.key}:${i + 1}@all`)).length;
-        const nextIndex = a.tiers.findIndex((_, i) => !claimed.has(`ach:${a.key}:${i + 1}@all`));
+        const nextIndex = getNextAchievementTier(a, claimed);
         const tier = nextIndex >= 0 ? a.tiers[nextIndex] : null;
         const ready = tier !== null && value >= tier.target;
         const key = `ach-${a.key}`;
         return (
-          <div key={a.key} className={cn("mission-card", ready && "mission-card-done")}>
+          <div key={a.key} className={cn("mission-card", ready && "mission-card-done mission-card-ready")}>
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
@@ -229,7 +226,12 @@ export function MissionsBoard() {
                     variant={ready ? "gold" : "secondary"}
                     disabled={!ready || !!busyKey}
                     isLoading={busyKey === key}
-                    onClick={() => void runClaim(key, () => claimAchievementReward(a.key, nextIndex + 1))}
+                    className={cn(ready && "mission-claim-btn")}
+                    onClick={() =>
+                      void runClaim(key, { key: `ach:${a.key}:${nextIndex + 1}`, period: "all" }, () =>
+                        claimAchievementReward(a.key, nextIndex + 1)
+                      )
+                    }
                   >
                     <Gift className="w-3.5 h-3.5" />
                     Забрать
@@ -281,7 +283,7 @@ export function MissionsBoard() {
                     variant="gold"
                     disabled={!!busyKey}
                     isLoading={busyKey === `level-${l}`}
-                    onClick={() => void runClaim(`level-${l}`, () => claimLevelReward(l))}
+                    onClick={() => void runClaim(`level-${l}`, { key: `level:${l}`, period: "all" }, () => claimLevelReward(l))}
                   >
                     <Gift className="w-3.5 h-3.5" />
                     Забрать
@@ -339,17 +341,22 @@ export function MissionsBoard() {
       </div>
 
       <div className="flex flex-wrap gap-1 p-2 border-b-[3px] border-[var(--px-outline)] bg-[var(--px-bg)]">
-        {TABS.map(({ key, label, icon: Icon }) => (
-          <button
-            key={key}
-            type="button"
-            className={cn("px-tab", tab === key && "px-tab-active")}
-            onClick={() => setTab(key)}
-          >
-            <Icon className="w-3.5 h-3.5" />
-            {label}
-          </button>
-        ))}
+        {TABS.map(({ key, label, icon: Icon }) => {
+          const ready = key in counts ? counts[key as keyof typeof counts] : 0;
+          return (
+            <button
+              key={key}
+              type="button"
+              className={cn("px-tab relative", tab === key && "px-tab-active", ready > 0 && "px-tab-claim")}
+              onClick={() => setTab(key)}
+              title={ready > 0 ? `Готово к получению: ${ready}` : undefined}
+            >
+              <Icon className="w-3.5 h-3.5" />
+              {label}
+              {ready > 0 && <span className="px-claim-badge">{ready}</span>}
+            </button>
+          );
+        })}
       </div>
 
       <div className="p-3 md:p-4">
@@ -360,7 +367,7 @@ export function MissionsBoard() {
         )}
         {loadError && tab !== "rating" ? (
           <div className="text-xs text-px-red">{loadError}</div>
-        ) : loading && !snapshot && tab !== "rating" ? (
+        ) : !snapshot && tab !== "rating" ? (
           <Loader2 className="w-5 h-5 animate-spin mx-auto" />
         ) : (
           <>

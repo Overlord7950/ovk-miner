@@ -1,4 +1,6 @@
 import { GameProvider } from "@/context/GameContext";
+import { ProgressProvider } from "@/context/ProgressContext";
+import { ClaimToasts } from "@/components/progress/ClaimToasts";
 import { SettingsProvider } from "@/context/SettingsContext";
 import { MusicProvider } from "@/context/MusicContext";
 import { Header } from "@/components/layout/Header";
@@ -14,12 +16,15 @@ export default function GameLayout({
     <SettingsProvider>
       <MusicProvider>
         <GameProvider>
-          <div className="min-h-screen flex flex-col">
-            <Header />
-            <main className="flex-1 pb-20 md:pb-0">{children}</main>
-            <MobileNav />
-          </div>
-          <SettingsModal />
+          <ProgressProvider>
+            <div className="min-h-screen flex flex-col">
+              <Header />
+              <main className="flex-1 pb-20 md:pb-0">{children}</main>
+              <MobileNav />
+            </div>
+            <ClaimToasts />
+            <SettingsModal />
+          </ProgressProvider>
         </GameProvider>
       </MusicProvider>
     </SettingsProvider>

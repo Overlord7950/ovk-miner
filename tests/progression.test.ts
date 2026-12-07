@@ -4,6 +4,9 @@ import { readFileSync } from "node:fs";
 import {
   ACHIEVEMENTS,
   MISSIONS,
+  countClaimables,
+  diffNewClaimables,
+  getClaimables,
   expToNextLevel,
   getLevelInfo,
   getNextReset,
@@ -115,5 +118,61 @@ describe("missions and achievements contract", () => {
   it("claims are protected against double claiming", () => {
     assert.match(sql, /PRIMARY KEY \(user_id, reward_key, period\)/);
     assert.match(sql, /WHEN unique_violation THEN\s+RAISE EXCEPTION 'Награда уже получена'/);
+  });
+});
+
+describe("claimable rewards", () => {
+  const periods = { daily: "d:2026-12-07", weekly: "w:2026-50", monthly: "m:2026-12", all: "all" };
+  const daily = MISSIONS.find((m) => m.cycle === "daily")!;
+  const monthly = MISSIONS.find((m) => m.cycle === "monthly")!;
+  const ach = ACHIEVEMENTS[0];
+
+  const state = {
+    periods,
+    counters: [
+      { period: periods.daily, counter: daily.counter, value: daily.target },
+      { period: periods.monthly, counter: monthly.counter, value: monthly.target - 1 },
+    ],
+    claims: [] as { key: string; period: string }[],
+    metrics: { [ach.metric]: ach.tiers[1].target },
+  };
+
+  it("lists completed unclaimed missions and the next achievement tier", () => {
+    const list = getClaimables(state);
+    const ids = list.map((c) => c.id);
+    assert.ok(ids.includes(`mission:${daily.key}@${periods.daily}`));
+    assert.ok(!ids.some((id) => id.startsWith(`mission:${monthly.key}@`)));
+    assert.ok(ids.includes(`ach:${ach.key}:1@all`));
+    const counts = countClaimables(list);
+    assert.equal(counts.total, list.length);
+    assert.ok(counts.daily >= 1);
+    assert.equal(counts.monthly, list.filter((c) => c.tab === "monthly").length);
+  });
+
+  it("drops claimed rewards and advances achievement tiers", () => {
+    const claimed = {
+      ...state,
+      claims: [
+        { key: `mission:${daily.key}`, period: periods.daily },
+        { key: `ach:${ach.key}:1`, period: "all" },
+      ],
+    };
+    const ids = getClaimables(claimed).map((c) => c.id);
+    assert.ok(!ids.includes(`mission:${daily.key}@${periods.daily}`));
+    assert.ok(ids.includes(`ach:${ach.key}:2@all`));
+    assert.ok(!ids.includes(`ach:${ach.key}:1@all`));
+  });
+
+  it("does not re-announce rewards that were already seen", () => {
+    const list = getClaimables(state);
+    const seen = new Set(list.map((c) => c.id));
+    assert.equal(diffNewClaimables(list, seen).length, 0);
+    seen.delete(list[0].id);
+    assert.deepEqual(diffNewClaimables(list, seen).map((c) => c.id), [list[0].id]);
+  });
+
+  it("returns nothing without a snapshot", () => {
+    assert.deepEqual(getClaimables(null), []);
+    assert.equal(countClaimables([]).total, 0);
   });
 });

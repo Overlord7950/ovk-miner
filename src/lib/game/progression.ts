@@ -106,3 +106,86 @@ export function getMissionsByCycle(cycle: TMissionCycle): IMissionDef[] {
 export function findAchievement(key: string): IAchievementDef | undefined {
   return ACHIEVEMENTS.find((a) => a.key === key);
 }
+
+export type TClaimTab = TMissionCycle | "achievements";
+
+export interface IProgressState {
+  periods: { daily: string; weekly: string; monthly: string; all: string };
+  counters: { period: string; counter: string; value: number }[];
+  claims: { key: string; period: string }[];
+  metrics: Record<string, number>;
+}
+
+export interface IClaimable {
+  id: string;
+  tab: TClaimTab;
+  title: string;
+  rewardKey: string;
+  period: string;
+  missionKey?: string;
+  achievementKey?: string;
+  tier?: number;
+}
+
+export type TClaimCounts = Record<TClaimTab, number> & { total: number };
+
+export function claimId(rewardKey: string, period: string): string {
+  return `${rewardKey}@${period}`;
+}
+
+export function getClaimedSet(state: Pick<IProgressState, "claims"> | null | undefined): Set<string> {
+  return new Set((state?.claims ?? []).map((c) => claimId(c.key, c.period)));
+}
+
+export function getCounterValue(state: IProgressState | null | undefined, period: string, counter: string): number {
+  return state?.counters.find((c) => c.period === period && c.counter === counter)?.value ?? 0;
+}
+
+export function getNextAchievementTier(achievement: IAchievementDef, claimed: Set<string>): number {
+  return achievement.tiers.findIndex((_, i) => !claimed.has(claimId(`ach:${achievement.key}:${i + 1}`, "all")));
+}
+
+export function getClaimables(state: IProgressState | null | undefined): IClaimable[] {
+  if (!state) return [];
+  const claimed = getClaimedSet(state);
+  const result: IClaimable[] = [];
+  for (const m of MISSIONS) {
+    const period = state.periods[m.cycle];
+    if (!period) continue;
+    const rewardKey = `mission:${m.key}`;
+    const id = claimId(rewardKey, period);
+    if (claimed.has(id)) continue;
+    if (getCounterValue(state, period, m.counter) < m.target) continue;
+    result.push({ id, tab: m.cycle, title: m.title, rewardKey, period, missionKey: m.key });
+  }
+  for (const a of ACHIEVEMENTS) {
+    const index = getNextAchievementTier(a, claimed);
+    if (index < 0) continue;
+    const tier = a.tiers[index];
+    if (Number(state.metrics[a.metric] ?? 0) < tier.target) continue;
+    const rewardKey = `ach:${a.key}:${index + 1}`;
+    result.push({
+      id: claimId(rewardKey, "all"),
+      tab: "achievements",
+      title: `${a.title} · ступень ${index + 1}`,
+      rewardKey,
+      period: "all",
+      achievementKey: a.key,
+      tier: index + 1,
+    });
+  }
+  return result;
+}
+
+export function countClaimables(list: IClaimable[]): TClaimCounts {
+  const counts: TClaimCounts = { daily: 0, weekly: 0, monthly: 0, achievements: 0, total: 0 };
+  for (const c of list) {
+    counts[c.tab] += 1;
+    counts.total += 1;
+  }
+  return counts;
+}
+
+export function diffNewClaimables(list: IClaimable[], seen: Set<string>): IClaimable[] {
+  return list.filter((c) => !seen.has(c.id));
+}

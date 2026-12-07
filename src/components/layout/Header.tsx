@@ -8,6 +8,7 @@ import { useGame } from "@/context/GameContext";
 import { useSettings } from "@/context/SettingsContext";
 import { Building2, Store, User, LogOut, Settings, Cpu, Target } from "lucide-react";
 import { LevelBar } from "@/components/progress/LevelBar";
+import { useProgress } from "@/context/ProgressContext";
 import { signOut } from "@/actions/auth";
 
 const authRoutes = ["/login", "/register"];
@@ -16,6 +17,7 @@ export function Header() {
   const pathname = usePathname();
   const { user, profile, stats, isLoading } = useGame();
   const { openSettings, settings } = useSettings();
+  const { counts } = useProgress();
 
   const isAuthPage = authRoutes.some((route) => pathname.startsWith(route));
   const showGameUI = user && profile && !isAuthPage;
@@ -46,15 +48,18 @@ export function Header() {
               {navItems.map((item) => {
                 const Icon = item.icon;
                 const isActive = pathname === item.href || pathname.startsWith(`${item.href}/`);
+                const claimCount = item.href === "/missions" ? counts.total : 0;
 
                 return (
                   <Link
                     key={item.href}
                     href={item.href}
-                    className={cn("px-tab", isActive && "px-tab-active")}
+                    className={cn("px-tab relative", isActive && "px-tab-active", claimCount > 0 && "px-tab-claim")}
+                    title={claimCount > 0 ? `Незабранных наград: ${claimCount}` : undefined}
                   >
                     <Icon className="w-4 h-4" />
                     {item.label}
+                    {claimCount > 0 && <span className="px-claim-badge">{claimCount > 99 ? "99+" : claimCount}</span>}
                   </Link>
                 );
               })}

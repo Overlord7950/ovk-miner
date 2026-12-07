@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { useGame } from "@/context/GameContext";
+import { useProgress } from "@/context/ProgressContext";
 import { Building2, Store, Package, Target } from "lucide-react";
 
 const authRoutes = ["/login", "/register"];
@@ -11,6 +12,7 @@ const authRoutes = ["/login", "/register"];
 export function MobileNav() {
   const pathname = usePathname();
   const { user, stats } = useGame();
+  const { counts } = useProgress();
 
   const isAuthPage = authRoutes.some((route) => pathname.startsWith(route));
 
@@ -27,7 +29,7 @@ export function MobileNav() {
       href: "/missions",
       label: "Миссии",
       icon: Target,
-      badge: null,
+      badge: counts.total > 0 ? String(counts.total) : null,
     },
     {
       href: "/shop",
@@ -56,7 +58,11 @@ export function MobileNav() {
             <Link
               key={item.href}
               href={item.href}
-              className={cn("px-mobile-tab", isActive && "px-mobile-tab-active")}
+              className={cn(
+                "px-mobile-tab",
+                isActive && "px-mobile-tab-active",
+                item.href === "/missions" && counts.total > 0 && "px-mobile-tab-claim"
+              )}
             >
               <div className="relative">
                 <Icon className="w-5 h-5" />
