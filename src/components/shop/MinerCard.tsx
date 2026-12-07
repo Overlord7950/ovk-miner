@@ -26,7 +26,7 @@ interface MinerCardProps {
 export function MinerCard({ miner, canAfford }: MinerCardProps) {
   const [isPurchasing, setIsPurchasing] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
-  const { updateBalance, addUserMiner } = useGame();
+  const { runBalanceOp, addUserMiner } = useGame();
   const sfx = useSfx();
 
   const roi = calculateROI(miner.price_ovk, miner.ovk_per_minute);
@@ -36,11 +36,10 @@ export function MinerCard({ miner, canAfford }: MinerCardProps) {
 
     setIsPurchasing(true);
     try {
-      const result = await purchaseMiner(miner.id);
-      if (result.success && result.newBalance !== undefined) {
+      const result = await runBalanceOp(() => purchaseMiner(miner.id));
+      if (result.success) {
         sfx("buy");
-        updateBalance(result.newBalance);
-        if (result.userMiner) {
+        if ("userMiner" in result && result.userMiner) {
           addUserMiner({ ...result.userMiner, miner });
         }
       } else {

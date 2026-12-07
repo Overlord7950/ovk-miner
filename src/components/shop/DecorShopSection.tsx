@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { useGame } from "@/context/GameContext";
 import { buyDecor, setDecorEquipped } from "@/actions/decor";
-import { syncBalance } from "@/actions/miners";
+
 import { DECOR_KINDS, DECOR_KIND_LABELS } from "@/lib/game/decor";
 import { MAX_DECOR_PERCENT } from "@/lib/game/economy";
 import { formatOVK, cn } from "@/lib/utils";
@@ -13,7 +13,7 @@ import { Sparkles, Check, ShoppingCart } from "lucide-react";
 import type { DecorItem } from "@/types/game";
 
 export function DecorShopSection() {
-  const { profile, stats, decorCatalog, userDecor, setUserDecor, updateBalance, refreshDecor } = useGame();
+  const { profile, stats, decorCatalog, userDecor, setUserDecor, runBalanceOp, refreshDecor } = useGame();
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const sfx = useSfx();
@@ -27,11 +27,9 @@ export function DecorShopSection() {
     setBusyKey(item.key);
     setMessage(null);
     try {
-      await syncBalance(profile.balance_ovk);
-      const result = await buyDecor(item.key);
-      if (result.success && result.newBalance !== undefined) {
+      const result = await runBalanceOp(() => buyDecor(item.key));
+      if (result.success) {
         sfx("buy");
-        updateBalance(result.newBalance);
         setUserDecor((prev) => {
           const sameKind = new Set(
             decorCatalog.filter((d) => d.kind === item.kind).map((d) => d.key)

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Plus, ShoppingCart, X, Server } from "lucide-react";
 import { useGame } from "@/context/GameContext";
 import { useSfx } from "@/hooks/useSfx";
-import { buyRack, syncBalance } from "@/actions/miners";
+import { buyRack } from "@/actions/miners";
 import { getRackCost } from "@/lib/game/economy";
 import {
   MAX_RACKS,
@@ -97,7 +97,7 @@ function SceneRack({
 }
 
 export function RoomRacks({ scene, blockFloat, onNotify }: RoomRacksProps) {
-  const { profile, rackCatalog, updateProfile, refreshProfile } = useGame();
+  const { profile, rackCatalog, updateProfile, refreshProfile, runBalanceOp } = useGame();
   const sfx = useSfx();
   const [shopOpen, setShopOpen] = useState(false);
   const [buyingKey, setBuyingKey] = useState<string | null>(null);
@@ -136,12 +136,10 @@ export function RoomRacks({ scene, blockFloat, onNotify }: RoomRacksProps) {
     if (buyingKey || !canBuyMore || profile.balance_ovk < offer.price) return;
     setBuyingKey(offer.key);
     try {
-      await syncBalance(profile.balance_ovk);
-      const result = await buyRack(offer.id);
-      if (result.success && result.newBalance !== undefined && result.newRacks !== undefined) {
+      const result = await runBalanceOp(() => buyRack(offer.id));
+      if (result.success && "newRacks" in result && result.newRacks !== undefined) {
         sfx("buy");
         updateProfile({
-          balance_ovk: result.newBalance,
           rack_count: result.newRacks,
           office_slots: result.newSlots ?? profile.office_slots,
           rack_layout: result.newLayout ?? profile.rack_layout,

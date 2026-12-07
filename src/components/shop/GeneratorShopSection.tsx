@@ -13,7 +13,7 @@ import type { Generator } from "@/types/game";
 import { Zap, ShoppingCart, Lock, Plus, Check } from "lucide-react";
 
 export function GeneratorShopSection() {
-  const { profile, generators, userGenerators, updateProfile, refreshProfile, refreshGenerators } = useGame();
+  const { profile, generators, userGenerators, updateProfile, refreshProfile, refreshGenerators, runBalanceOp } = useGame();
   const [purchasingId, setPurchasingId] = useState<number | null>(null);
   const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
   const [isUnlockingSlot, setIsUnlockingSlot] = useState(false);
@@ -42,12 +42,11 @@ export function GeneratorShopSection() {
     if (isUnlockingSlot || !canAffordSlotUnlock || !canUnlockMore) return;
     setIsUnlockingSlot(true);
     try {
-      const result = await upgradeGeneratorSlots();
+      const result = await runBalanceOp(() => upgradeGeneratorSlots());
       if (result.success) {
-        updateProfile({
-          balance_ovk: result.newBalance,
-          unlocked_gen_slots: result.newGenSlots,
-        });
+        if ("newGenSlots" in result && result.newGenSlots !== undefined) {
+          updateProfile({ unlocked_gen_slots: result.newGenSlots });
+        }
         await refreshProfile();
       } else {
         alert(result.message);
@@ -64,17 +63,10 @@ export function GeneratorShopSection() {
 
     setPurchasingId(generator.id);
     try {
-      const currentGenerator = userGenerators.find((ug) => ug.slot_index === selectedSlot);
-      let result;
 
-      if (currentGenerator) {
-        result = await replaceGenerator(selectedSlot, generator.id);
-      } else {
-        result = await replaceGenerator(selectedSlot, generator.id);
-      }
+      const result = await runBalanceOp(() => replaceGenerator(selectedSlot, generator.id));
 
-      if (result.success && result.newBalance !== undefined) {
-        updateProfile({ balance_ovk: result.newBalance });
+      if (result.success) {
         await Promise.all([refreshProfile(), refreshGenerators()]);
         setSelectedSlot(null);
       } else {

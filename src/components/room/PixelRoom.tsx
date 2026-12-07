@@ -65,6 +65,7 @@ export function PixelRoom() {
     refreshProfile,
     sellUserMiner,
     upgradeUserMiner,
+    runBalanceOp,
     upgradeUserGenerator,
     sellUserGenerator,
   } = useGame();
@@ -183,19 +184,17 @@ export function PixelRoom() {
     if (unlockingRoom) return;
 
     setUnlockingRoom(roomNum);
-    const result = await unlockRoom(roomNum);
+    const result = await runBalanceOp(() => unlockRoom(roomNum));
     setUnlockingRoom(null);
 
-    if (result.success && result.newBalance !== undefined) {
+    if (result.success) {
       if (roomNum === 2) {
         updateProfile({
-          balance_ovk: result.newBalance,
           current_room: roomNum,
           room_2_unlocked: true,
         });
       } else {
         updateProfile({
-          balance_ovk: result.newBalance,
           current_room: roomNum,
           room_3_unlocked: true,
         });
@@ -317,8 +316,16 @@ export function PixelRoom() {
   const getUpgradeInfo = (um: UserMiner): IMinerUpgradeInfo => {
     const targetId = um.miner_id + MERGE_STEP;
     const target = targetId <= MAX_MINER_ID ? miners.find((m) => m.id === targetId) ?? null : null;
-    const have = stats.inventoryMiners.filter((m) => m.miner_id === um.miner_id).length;
-    return { target, have, need: MERGE_COUNT - 1 };
+    const copies = stats.inventoryMiners.filter((m) => m.miner_id === um.miner_id);
+    const consumed = [...copies, um]
+      .sort(
+        (a, b) =>
+          (a.upgrade_level ?? 0) - (b.upgrade_level ?? 0) ||
+          new Date(a.purchased_at).getTime() - new Date(b.purchased_at).getTime()
+      )
+      .slice(0, MERGE_COUNT);
+    const lostLevels = consumed.reduce((max, m) => Math.max(max, m.upgrade_level ?? 0), 0);
+    return { target, have: copies.length, need: MERGE_COUNT - 1, lostLevels };
   };
 
   const restoreMiner = async (userMinerId: string, slot: number) => {
@@ -330,7 +337,7 @@ export function PixelRoom() {
   const handleUpgrade = async (um: UserMiner) => {
     const slot = um.slot_index;
     const info = getUpgradeInfo(um);
-    if (slot === null || !info.target || info.have < info.need || minerBusyId) return;
+    if (slot === null || !info.target || info.have < info.need || minerBusyId || levelingId || sellingId) return;
     setMinerBusyId(um.id);
     try {
       const removed = await placement.remove(um.id);

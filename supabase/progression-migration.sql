@@ -733,6 +733,51 @@ RETURNS TABLE (rank BIGINT, username TEXT, player_level INTEGER, exp BIGINT, is_
     ORDER BY rnk;
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public;
 
+CREATE OR REPLACE FUNCTION public.merge_miners(p_miner_id INTEGER)
+RETURNS UUID AS $$
+DECLARE
+    v_uid UUID := auth.uid();
+    v_ids UUID[];
+    v_new_id UUID;
+    v_target INTEGER := p_miner_id + 10;
+BEGIN
+    IF v_uid IS NULL THEN
+        RAISE EXCEPTION 'Необходимо войти в аккаунт';
+    END IF;
+
+    IF EXISTS (SELECT 1 FROM profiles WHERE id = v_uid AND is_banned) THEN
+        RAISE EXCEPTION 'Аккаунт заблокирован';
+    END IF;
+
+    IF p_miner_id < 1 OR v_target > 100 OR NOT EXISTS (SELECT 1 FROM miners WHERE id = v_target) THEN
+        RAISE EXCEPTION 'Этот майнер уже максимального уровня';
+    END IF;
+
+    SELECT array_agg(t.id) INTO v_ids
+    FROM (
+        SELECT um.id FROM user_miners um
+        WHERE um.user_id = v_uid
+          AND um.miner_id = p_miner_id
+          AND um.slot_index IS NULL
+        ORDER BY um.upgrade_level, um.purchased_at
+        LIMIT 3
+        FOR UPDATE
+    ) t;
+
+    IF COALESCE(array_length(v_ids, 1), 0) < 3 THEN
+        RAISE EXCEPTION 'Нужно 3 одинаковых майнера в инвентаре';
+    END IF;
+
+    DELETE FROM user_miners WHERE id = ANY(v_ids);
+
+    INSERT INTO user_miners (user_id, miner_id, slot_index)
+    VALUES (v_uid, v_target, NULL)
+    RETURNING id INTO v_new_id;
+
+    RETURN v_new_id;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
+
 REVOKE ALL ON FUNCTION public.bump_counter(UUID, TEXT, NUMERIC) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.grant_exp(UUID, BIGINT) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.apply_reward_claim(UUID, TEXT, TEXT, NUMERIC, INTEGER) FROM PUBLIC, anon, authenticated;
@@ -762,3 +807,5 @@ GRANT EXECUTE ON FUNCTION public.claim_level_reward(INTEGER) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.get_progression() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.get_leaderboard(INTEGER) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.calculate_offline_earnings(UUID) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.merge_miners(INTEGER) TO authenticated;
+REVOKE EXECUTE ON FUNCTION public.merge_miners(INTEGER) FROM anon;

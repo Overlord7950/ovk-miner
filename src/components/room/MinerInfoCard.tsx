@@ -24,6 +24,7 @@ export interface IMinerUpgradeInfo {
   target: Miner | null;
   have: number;
   need: number;
+  lostLevels: number;
 }
 
 interface MinerInfoCardProps {
@@ -107,12 +108,17 @@ export function MinerInfoCard({
   const levelIncome = getMinerIncome(miner, level);
   const nextIncome = level < MAX_UPGRADE_LEVEL ? getMinerIncome(miner, level + 1) : null;
   const levelCost = getUpgradeCost(miner.price_ovk, level);
-  const canLevelUp = levelCost !== null && balance >= levelCost && !isPending && !isSelling && !isLevelingUp;
+  const busy = isPending || isSelling || isLevelingUp;
+  const canAffordLevel = levelCost !== null && balance >= levelCost;
+  const canLevelUp = levelCost !== null && canAffordLevel && !busy;
+  const mergeTotal = upgrade.need + 1;
+  const mergeHave = Math.min(upgrade.have, upgrade.need) + 1;
+  const mergeReady = Boolean(upgrade.target) && upgrade.have >= upgrade.need;
+  const canUpgrade = mergeReady && !busy;
   const income = status === "working" ? levelIncome * incomeMultiplier : 0;
   const share = totalOvkPerMinute > 0 ? income / totalOvkPerMinute : 0;
   const minerBuffer = Math.max(0, unclaimed * share);
   const canClaim = unclaimed > 0 && !isClaiming;
-  const canUpgrade = Boolean(upgrade.target) && upgrade.have >= upgrade.need && !isPending;
   const roi = calculateROI(miner.price_ovk, levelIncome);
   const efficiency = miner.power_watts > 0 ? levelIncome / miner.power_watts : 0;
 
@@ -121,7 +127,6 @@ export function MinerInfoCard({
     setView((prev) => (prev === next ? "main" : next));
   };
   const sellPrice = getMinerSellPrice(miner.price_ovk);
-  const busy = isPending || isSelling;
 
   return (
     <div className="px-panel mt-4 miner-info-card" role="dialog" aria-label={`Майнер ${miner.name}`}>
@@ -274,10 +279,24 @@ export function MinerInfoCard({
         />
       )}
 
-      {view === "main" && upgrade.target && (
-        <p className="miner-upgrade-hint">
-          Улучшение → {upgrade.target.name}: нужно ещё {upgrade.need} таких же в инвентаре ({upgrade.have}/{upgrade.need})
-        </p>
+      {view === "main" && (
+        <div className="miner-upgrade-hint flex flex-col gap-1">
+          <span>
+            <b className="text-px-yellow">Прокачка</b> — платно за OVK, +{level}/+{MAX_UPGRADE_LEVEL}
+            {levelCost !== null
+              ? canAffordLevel
+                ? `, следующий уровень за ${formatOVK(levelCost)} OVK`
+                : `, не хватает ${formatOVK(levelCost - balance)} OVK`
+              : ", максимум достигнут"}
+          </span>
+          <span>
+            <b className="text-px-purple">Слияние</b> —{" "}
+            {upgrade.target
+              ? `${mergeTotal} одинаковых → ${upgrade.target.name} (есть ${mergeHave}/${mergeTotal})`
+              : "это последняя модель линейки"}
+            {upgrade.target && upgrade.lostLevels > 0 && `, прокачка +${upgrade.lostLevels} расходуемых копий сбросится`}
+          </span>
+        </div>
       )}
 
       <div className="miner-action-grid">
@@ -305,12 +324,13 @@ export function MinerInfoCard({
           size="sm"
           variant="purple"
           onClick={onUpgrade}
-          disabled={!canUpgrade || isSelling}
-          title={upgrade.target ? `→ ${upgrade.target.name}` : "Максимальный уровень"}
+          disabled={!canUpgrade}
+          isLoading={isPending && mergeReady}
+          title={upgrade.target ? `Слияние ${mergeTotal} шт. → ${upgrade.target.name}` : "Последняя модель линейки"}
           className="flex items-center justify-center gap-1"
         >
-          <ArrowUpCircle className="w-4 h-4" />
-          Улучшить
+          <ArrowUpCircle className="w-4 h-4 shrink-0" />
+          <span className="truncate">{upgrade.target ? `Слияние ${mergeHave}/${mergeTotal}` : "Макс. модель"}</span>
         </Button>
         <Button
           size="sm"
@@ -328,7 +348,13 @@ export function MinerInfoCard({
           onClick={onLevelUp}
           disabled={!canLevelUp}
           isLoading={isLevelingUp}
-          title={levelCost !== null ? `Прокачка до +${level + 1}: доход ${formatOVKRate(nextIncome ?? 0)}/мин` : "Максимальная прокачка"}
+          title={
+            levelCost === null
+              ? "Максимальная прокачка"
+              : canAffordLevel
+                ? `Прокачка до +${level + 1}: доход ${formatOVKRate(nextIncome ?? 0)}/мин`
+                : `Не хватает ${formatOVK(levelCost - balance)} OVK`
+          }
           className="miner-action-full flex items-center justify-center gap-1"
         >
           <ChevronsUp className="w-4 h-4 shrink-0" />

@@ -33,6 +33,11 @@ BEGIN
     END IF;
 END $$;
 
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS rack_layout JSONB NOT NULL DEFAULT '[]'::jsonb;
+
+UPDATE public.profiles SET rack_count = LEAST(4, GREATEST(1, rack_count))
+WHERE rack_count NOT BETWEEN 1 AND 4;
+
 ALTER TABLE public.profiles DROP CONSTRAINT IF EXISTS profiles_rack_count_range;
 ALTER TABLE public.profiles ADD CONSTRAINT profiles_rack_count_range CHECK (rack_count BETWEEN 1 AND 4);
 
@@ -40,7 +45,9 @@ ALTER TABLE public.miners ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DE
 
 UPDATE public.miners
 SET is_active = id IN (1, 5, 9, 10, 14, 18, 19, 23, 27, 28, 32, 36, 37, 41, 45, 46, 50, 54,
-                       55, 59, 63, 64, 68, 72, 73, 77, 81, 82, 86, 90, 91, 95, 99, 100);
+                       55, 59, 63, 64, 68, 72, 73, 77, 81, 82, 86, 90, 91, 95, 99, 100)
+WHERE id <= 100
+  AND NOT EXISTS (SELECT 1 FROM public.miners m WHERE m.id <= 100 AND NOT m.is_active);
 
 CREATE TABLE IF NOT EXISTS public.decor_items (
     key TEXT PRIMARY KEY,
@@ -128,6 +135,9 @@ BEGIN
         RAISE EXCEPTION 'Предмет не найден';
     END IF;
 
+    PERFORM 1 FROM profiles WHERE id = v_uid FOR UPDATE;
+    PERFORM sync_player_state(v_uid);
+
     SELECT balance_ovk INTO v_balance
     FROM profiles WHERE id = v_uid AND NOT is_banned
     FOR UPDATE;
@@ -143,8 +153,6 @@ BEGIN
     IF v_balance < v_item.price_ovk THEN
         RAISE EXCEPTION 'Недостаточно OVK. Нужно: %', ROUND(v_item.price_ovk, 2);
     END IF;
-
-    PERFORM sync_player_state(v_uid);
 
     UPDATE profiles
     SET balance_ovk = balance_ovk - v_item.price_ovk,
@@ -219,6 +227,10 @@ BEGIN
         RETURN 0;
     END IF;
 
+    IF to_regprocedure('public.player_rate(uuid)') IS NOT NULL THEN
+        RETURN public.player_rate(p_user_id) * v_minutes * 0.5;
+    END IF;
+
     BEGIN
         SELECT COALESCE(SUM(g.power_output_watts), 0) INTO v_power_avail
         FROM user_generators ug
@@ -257,6 +269,7 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 GRANT EXECUTE ON FUNCTION public.buy_decor(TEXT) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.set_decor_equipped(TEXT, BOOLEAN) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.calculate_offline_earnings(UUID) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.sync_player_state(UUID) TO authenticated;
 
 REVOKE EXECUTE ON FUNCTION public.buy_decor(TEXT) FROM anon;
 REVOKE EXECUTE ON FUNCTION public.set_decor_equipped(TEXT, BOOLEAN) FROM anon;

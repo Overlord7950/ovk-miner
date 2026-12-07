@@ -148,9 +148,9 @@ export function validateMinerDraft(d: IMinerDraft): TValidation<IMinerRecord> {
   }
   const power = parseNumber(d.powerWatts, "Мощность W", 1, 10_000_000);
   if (!power.ok) return power;
-  const income = parseNumber(d.ovkPerMinute, "Доход/мин", 0.000001, 1e12);
+  const income = parseNumber(d.ovkPerMinute, "Доход/мин", 0.00000001, 1e11);
   if (!income.ok) return income;
-  const price = parseNumber(d.price, "Цена", 0, 1e15);
+  const price = parseNumber(d.price, "Цена", 0, 1e13);
   if (!price.ok) return price;
   const sprite = parseSprite(d.sprite);
   if (!sprite.ok) return sprite;
@@ -175,7 +175,7 @@ export function validateGeneratorDraft(d: IGeneratorDraft): TValidation<IGenerat
   if (!name.ok) return name;
   const power = parseNumber(d.powerWatts, "Мощность W", 1, 100_000_000);
   if (!power.ok) return power;
-  const price = parseNumber(d.price, "Цена", 0, 1e15);
+  const price = parseNumber(d.price, "Цена", 0, 1e13);
   if (!price.ok) return price;
   const sprite = parseSprite(d.sprite);
   if (!sprite.ok) return sprite;
@@ -196,7 +196,7 @@ export function validateDecorDraft(d: IDecorDraft): TValidation<IDecorRecord> {
   const name = parseName(d.name);
   if (!name.ok) return name;
   if (!(DECOR_KINDS as string[]).includes(d.kind)) return { ok: false, error: "Выберите слот размещения" };
-  const price = parseNumber(d.price, "Цена", 0, 1e15);
+  const price = parseNumber(d.price, "Цена", 0, 1e13);
   if (!price.ok) return price;
   const bonus = String(d.bonus ?? "").trim() === "" ? { ok: true as const, value: 0 } : parseNumber(d.bonus, "Бонус %", 0, 10);
   if (!bonus.ok) return bonus;
@@ -220,7 +220,7 @@ export function validateRackDraft(d: IRackDraft): TValidation<IRackRecord> {
   const capacity = parseNumber(d.capacity, "Вместимость", MIN_RACK_CAPACITY, MAX_RACK_CAPACITY);
   if (!capacity.ok) return capacity;
   if (!Number.isInteger(capacity.value)) return { ok: false, error: "Вместимость: целое число" };
-  const price = parseNumber(d.price, "Цена", 0, 1e15);
+  const price = parseNumber(d.price, "Цена", 0, 1e13);
   if (!price.ok) return price;
   const sprite = parseSprite(d.sprite);
   if (!sprite.ok) return sprite;

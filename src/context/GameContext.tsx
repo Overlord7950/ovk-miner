@@ -57,6 +57,9 @@ interface GameContextValue extends GameState {
   upgradeUserGenerator: (userGeneratorId: string) => Promise<IBalanceOpResult>;
   sellUserGenerator: (userGeneratorId: string) => Promise<IBalanceOpResult>;
   claimReward: (op: () => Promise<IBalanceOpResult>) => Promise<IBalanceOpResult>;
+  runBalanceOp: <T extends { success: boolean; message: string; newBalance?: number }>(
+    op: () => Promise<T>
+  ) => Promise<T | { success: false; message: string }>;
   refreshLevel: () => Promise<void>;
   dismissOfflineReport: () => void;
   refreshBoosts: () => Promise<void>;
@@ -281,9 +284,9 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     }
   }, [supabase]);
 
-  const fetchProfile = useCallback(async (userId: string): Promise<boolean> => {
+  const fetchProfile = useCallback(async (userId: string, withSync = true): Promise<boolean> => {
     try {
-      try {
+      if (withSync) try {
         const { data: syncData, error: syncError } = await supabase.rpc("sync_player_state", {
           p_user_id: userId,
         });
@@ -330,10 +333,15 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         return false;
       }
 
-      setProfile(profileData);
-      balanceRef.current = profileData.balance_ovk;
-      markSaved(profileData.balance_ovk);
-      lastUpdateRef.current = Date.now();
+      const serverBalance = Number(profileData.balance_ovk);
+      if (withSync) {
+        balanceRef.current = serverBalance;
+        lastUpdateRef.current = Date.now();
+      } else {
+        balanceRef.current += serverBalance - savedBalanceRef.current;
+      }
+      markSaved(serverBalance);
+      setProfile({ ...profileData, balance_ovk: balanceRef.current });
       return true;
     } catch (err) {
       console.error("Exception fetching profile:", err);
@@ -409,6 +417,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
           console.error("Auth error:", authError);
         }
 
+        userIdRef.current = authUser?.id ?? null;
         setUser(authUser);
 
         const [minersOk] = await Promise.all([
@@ -449,10 +458,15 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange(async (event, session) => {
-      console.log("Auth state changed:", event);
-      setUser(session?.user ?? null);
+      const nextUser = session?.user ?? null;
+      const previousId = userIdRef.current;
+      userIdRef.current = nextUser?.id ?? null;
+      setUser(nextUser);
 
-      if (session?.user) {
+      if (event !== "SIGNED_IN" && event !== "SIGNED_OUT") return;
+
+      if (nextUser && nextUser.id !== previousId) {
+        const sessionUser = nextUser;
         setIsLoading(true);
         setError(null);
         try {
@@ -465,16 +479,16 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
             ]);
           }
           await Promise.all([
-            fetchProfile(session.user.id),
-            fetchUserMiners(session.user.id),
-            fetchUserGenerators(session.user.id),
-            fetchBoosts(session.user.id),
-            fetchDecor(session.user.id),
+            fetchProfile(sessionUser.id),
+            fetchUserMiners(sessionUser.id),
+            fetchUserGenerators(sessionUser.id),
+            fetchBoosts(sessionUser.id),
+            fetchDecor(sessionUser.id),
           ]);
         } finally {
           setIsLoading(false);
         }
-      } else {
+      } else if (!nextUser) {
         setProfile(null);
         setUserMiners([]);
         setUserGenerators([]);
@@ -510,7 +524,11 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const decorPercent = getDecorBonusPercent(userDecor, decorCatalog);
 
   useEffect(() => {
-    if (!profile || userMiners.length === 0) return;
+    if (!profile || userMiners.length === 0) {
+      ratePerMinuteRef.current = 0;
+      lastUpdateRef.current = Date.now();
+      return;
+    }
 
     const interval = setInterval(() => {
       const now = Date.now();
@@ -715,7 +733,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
 
   const refreshProfile = useCallback(async () => {
     if (user) {
-      await fetchProfile(user.id);
+      await fetchProfile(user.id, false);
     }
   }, [user, fetchProfile]);
 
@@ -830,6 +848,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     upgradeUserGenerator,
     sellUserGenerator,
     claimReward,
+    runBalanceOp: runBalanceOperation,
     refreshLevel,
     dismissOfflineReport,
     refreshBoosts,
