@@ -11,6 +11,7 @@ import { ArrowUpCircle, BadgeDollarSign, ChevronsUp, Coins, Info, Move, PackageO
 import { getMinerSellPrice } from "@/lib/game/economy";
 import { MinerSellConfirm } from "./MinerSellConfirm";
 import { UpgradeBadge } from "@/components/miners/UpgradeBadge";
+import { MERGE_COUNT, type IMergePlan } from "@/lib/game/merge";
 import {
   MAX_UPGRADE_LEVEL,
   MINER_UPGRADE_INCOME,
@@ -20,12 +21,6 @@ import {
   getUpgradeCost,
 } from "@/lib/game/upgrades";
 
-export interface IMinerUpgradeInfo {
-  target: Miner | null;
-  have: number;
-  need: number;
-  lostLevels: number;
-}
 
 interface MinerInfoCardProps {
   userMiner: UserMiner;
@@ -36,12 +31,12 @@ interface MinerInfoCardProps {
   isClaiming: boolean;
   isMoving: boolean;
   isPending: boolean;
-  upgrade: IMinerUpgradeInfo;
+  mergePlan: IMergePlan;
   swapCandidates: UserMiner[];
   onClaim: () => void;
   onMove: () => void;
   onRemove: () => void;
-  onUpgrade: () => void;
+  onMerge: () => void;
   onSwap: (userMinerId: string) => void;
   onSell: () => void;
   onLevelUp: () => void;
@@ -76,12 +71,12 @@ export function MinerInfoCard({
   isClaiming,
   isMoving,
   isPending,
-  upgrade,
+  mergePlan,
   swapCandidates,
   onClaim,
   onMove,
   onRemove,
-  onUpgrade,
+  onMerge,
   onSwap,
   onSell,
   onLevelUp,
@@ -111,10 +106,14 @@ export function MinerInfoCard({
   const busy = isPending || isSelling || isLevelingUp;
   const canAffordLevel = levelCost !== null && balance >= levelCost;
   const canLevelUp = levelCost !== null && canAffordLevel && !busy;
-  const mergeTotal = upgrade.need + 1;
-  const mergeHave = Math.min(upgrade.have, upgrade.need) + 1;
-  const mergeReady = Boolean(upgrade.target) && upgrade.have >= upgrade.need;
-  const canUpgrade = mergeReady && !busy;
+  const mergeTarget = mergePlan.target;
+  const mergeHave = mergePlan.have;
+  const mergeReady = mergePlan.ready;
+  const canMerge = mergeReady && !busy;
+  const mergeWhere =
+    mergePlan.candidates.length === 0
+      ? "других копий нет ни в инвентаре, ни в слотах"
+      : `найдено: в инвентаре ${mergePlan.inventoryCount}, в слотах ${mergePlan.placedCount}`;
   const income = status === "working" ? levelIncome * incomeMultiplier : 0;
   const share = totalOvkPerMinute > 0 ? income / totalOvkPerMinute : 0;
   const minerBuffer = Math.max(0, unclaimed * share);
@@ -291,10 +290,11 @@ export function MinerInfoCard({
           </span>
           <span>
             <b className="text-px-purple">Слияние</b> —{" "}
-            {upgrade.target
-              ? `${mergeTotal} одинаковых → ${upgrade.target.name} (есть ${mergeHave}/${mergeTotal})`
-              : "это последняя модель линейки"}
-            {upgrade.target && upgrade.lostLevels > 0 && `, прокачка +${upgrade.lostLevels} расходуемых копий сбросится`}
+            {!mergeTarget
+              ? "это последняя модель линейки"
+              : mergeReady
+                ? `${MERGE_COUNT} копии → ${mergeTarget.name}. Готово: нажмите «Слияние», чтобы выбрать доноров и подтвердить`
+                : `${MERGE_COUNT} копии → ${mergeTarget.name}. Нужно ещё ${mergePlan.missing} ${mergePlan.missing === 1 ? "копия" : "копии"} «${miner.name}» (${mergeWhere}). Учитываются копии в инвентаре и в слотах, кроме выбранного майнера`}
           </span>
         </div>
       )}
@@ -323,14 +323,19 @@ export function MinerInfoCard({
         <Button
           size="sm"
           variant="purple"
-          onClick={onUpgrade}
-          disabled={!canUpgrade}
-          isLoading={isPending && mergeReady}
-          title={upgrade.target ? `Слияние ${mergeTotal} шт. → ${upgrade.target.name}` : "Последняя модель линейки"}
+          onClick={onMerge}
+          disabled={!canMerge}
+          title={
+            !mergeTarget
+              ? "Последняя модель линейки"
+              : mergeReady
+                ? `Слияние ${MERGE_COUNT} шт. → ${mergeTarget.name}`
+                : `Нужно ещё ${mergePlan.missing}: копии в инвентаре или слотах`
+          }
           className="flex items-center justify-center gap-1"
         >
           <ArrowUpCircle className="w-4 h-4 shrink-0" />
-          <span className="truncate">{upgrade.target ? `Слияние ${mergeHave}/${mergeTotal}` : "Макс. модель"}</span>
+          <span className="truncate">{mergeTarget ? `Слияние ${mergeHave}/${MERGE_COUNT}` : "Макс. модель"}</span>
         </Button>
         <Button
           size="sm"

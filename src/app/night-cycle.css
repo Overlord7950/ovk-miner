@@ -1753,3 +1753,96 @@
     animation: none;
   }
 }
+
+.merge-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  background: rgba(13, 14, 23, 0.72);
+}
+
+.merge-dialog {
+  width: min(420px, 100%);
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
+  box-shadow: inset 0 0 0 2px var(--px-purple), 6px 6px 0 var(--px-outline);
+  animation: px-toast-in 0.2s steps(4) both;
+}
+
+.merge-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  background: #1b1e33;
+  border: 2px solid var(--px-outline);
+}
+
+.merge-row-main {
+  box-shadow: inset 0 0 0 2px var(--px-green-dk);
+}
+
+.merge-row-donor {
+  box-shadow: inset 0 0 0 2px #3a2d5c;
+}
+
+.merge-row-visual {
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.merge-role {
+  font-family: var(--px-font);
+  font-size: 6px;
+  padding: 1px 3px;
+  color: var(--px-outline);
+  background: var(--px-purple);
+  border: 2px solid var(--px-outline);
+  text-transform: uppercase;
+}
+
+.merge-row-main .merge-role {
+  background: var(--px-green);
+}
+
+.merge-result {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  background: rgba(62, 224, 122, 0.08);
+  border: 2px dashed var(--px-green-dk);
+  min-width: 0;
+}
+
+.merge-deltas {
+  margin: 0;
+  padding: 8px;
+  background: #11131f;
+  border: 2px solid var(--px-outline);
+}
+
+.merge-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 6px 8px;
+  font-size: 11px;
+  color: var(--px-yellow);
+  background: rgba(255, 201, 60, 0.08);
+  border: 2px solid var(--px-yellow-dk);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .merge-dialog {
+    animation: none;
+  }
+}

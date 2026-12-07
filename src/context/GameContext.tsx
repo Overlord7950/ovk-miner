@@ -32,6 +32,7 @@ import {
   upgradeMinerLevel,
   type IBalanceOpResult,
 } from "@/actions/progression";
+import { mergeIntoMiner, type IMergeIntoResult } from "@/actions/inventory";
 import { getOfficeStats, getOvkPerSecond } from "@/lib/game/economy";
 import { DEFAULT_DECOR_CATALOG, getDecorBonusPercent } from "@/lib/game/decor";
 import { getMinerCapacity } from "@/lib/game/placement";
@@ -54,6 +55,7 @@ interface GameContextValue extends GameState {
   claimEarnings: () => Promise<boolean>;
   sellUserMiner: (userMinerId: string) => Promise<SellMinerResult>;
   upgradeUserMiner: (userMinerId: string) => Promise<IBalanceOpResult>;
+  mergeUserMiner: (mainId: string, donorIds: string[]) => Promise<IMergeIntoResult>;
   upgradeUserGenerator: (userGeneratorId: string) => Promise<IBalanceOpResult>;
   sellUserGenerator: (userGeneratorId: string) => Promise<IBalanceOpResult>;
   claimReward: (op: () => Promise<IBalanceOpResult>) => Promise<IBalanceOpResult>;
@@ -673,6 +675,39 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     [runBalanceOperation, applyLevel]
   );
 
+  const mergeUserMiner = useCallback(
+    async (mainId: string, donorIds: string[]): Promise<IMergeIntoResult> => {
+      let result: IMergeIntoResult;
+      try {
+        result = await mergeIntoMiner(mainId, donorIds);
+      } catch {
+        result = { success: false, message: "Ошибка соединения" };
+      }
+      if (result.success && result.newMinerId !== undefined) {
+        const newMinerId = result.newMinerId;
+        const removed = new Set(donorIds);
+        setUserMiners((prev) =>
+          prev
+            .filter((um) => !removed.has(um.id))
+            .map((um) =>
+              um.id === mainId
+                ? {
+                    ...um,
+                    miner_id: newMinerId,
+                    upgrade_level: 0,
+                    miner: miners.find((m) => m.id === newMinerId) ?? um.miner,
+                  }
+                : um
+            )
+        );
+        applyLevel(result.exp, result.level);
+      }
+      if (userIdRef.current) void fetchUserMiners(userIdRef.current);
+      return result;
+    },
+    [miners, applyLevel, fetchUserMiners]
+  );
+
   const upgradeUserGenerator = useCallback(
     (userGeneratorId: string): Promise<IBalanceOpResult> =>
       runBalanceOperation(
@@ -845,6 +880,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     claimEarnings,
     sellUserMiner,
     upgradeUserMiner,
+    mergeUserMiner,
     upgradeUserGenerator,
     sellUserGenerator,
     claimReward,

@@ -83,6 +83,22 @@ CREATE TRIGGER protect_miner_upgrade_level
     BEFORE INSERT OR UPDATE ON public.user_miners
     FOR EACH ROW EXECUTE FUNCTION public.protect_upgrade_level();
 
+CREATE OR REPLACE FUNCTION public.protect_user_miner_identity()
+RETURNS TRIGGER AS $$
+BEGIN
+    IF current_user IN ('authenticated', 'anon') THEN
+        NEW.miner_id := OLD.miner_id;
+        NEW.user_id := OLD.user_id;
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS protect_user_miner_identity ON public.user_miners;
+CREATE TRIGGER protect_user_miner_identity
+    BEFORE UPDATE ON public.user_miners
+    FOR EACH ROW EXECUTE FUNCTION public.protect_user_miner_identity();
+
 DROP TRIGGER IF EXISTS protect_generator_upgrade_level ON public.user_generators;
 CREATE TRIGGER protect_generator_upgrade_level
     BEFORE INSERT OR UPDATE ON public.user_generators
@@ -778,6 +794,74 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 
+CREATE OR REPLACE FUNCTION public.merge_into_miner(p_main_id UUID, p_donor_ids UUID[])
+RETURNS TABLE (main_id UUID, new_miner_id INTEGER, slot_index INTEGER, new_exp BIGINT, new_level INTEGER) AS $$
+DECLARE
+    v_uid UUID := auth.uid();
+    v_miner_id INTEGER;
+    v_slot INTEGER;
+    v_target INTEGER;
+    v_count INTEGER;
+    v_exp BIGINT;
+    v_level INTEGER;
+BEGIN
+    PERFORM public.lock_active_profile(v_uid);
+
+    IF p_main_id IS NULL OR p_donor_ids IS NULL OR COALESCE(array_length(p_donor_ids, 1), 0) <> 2 THEN
+        RAISE EXCEPTION 'Для слияния нужно ровно 2 донора';
+    END IF;
+
+    IF p_donor_ids[1] IS NULL OR p_donor_ids[2] IS NULL OR p_donor_ids[1] = p_donor_ids[2] THEN
+        RAISE EXCEPTION 'Доноры должны быть разными майнерами';
+    END IF;
+
+    IF p_main_id = ANY(p_donor_ids) THEN
+        RAISE EXCEPTION 'Основной майнер не может быть донором';
+    END IF;
+
+    SELECT um.miner_id, um.slot_index INTO v_miner_id, v_slot
+    FROM user_miners um
+    WHERE um.id = p_main_id AND um.user_id = v_uid
+    FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Основной майнер не найден';
+    END IF;
+
+    v_target := v_miner_id + 10;
+    IF v_target > 100 OR NOT EXISTS (SELECT 1 FROM miners WHERE id = v_target) THEN
+        RAISE EXCEPTION 'Этот майнер уже максимального уровня';
+    END IF;
+
+    SELECT COUNT(*) INTO v_count
+    FROM (
+        SELECT um.id FROM user_miners um
+        WHERE um.id = ANY(p_donor_ids)
+          AND um.user_id = v_uid
+          AND um.miner_id = v_miner_id
+        FOR UPDATE
+    ) d;
+    IF v_count <> 2 THEN
+        RAISE EXCEPTION 'Доноры не найдены или не совпадают с основным майнером';
+    END IF;
+
+    DELETE FROM user_miners um
+    WHERE um.id = ANY(p_donor_ids) AND um.user_id = v_uid AND um.miner_id = v_miner_id;
+    GET DIAGNOSTICS v_count = ROW_COUNT;
+    IF v_count <> 2 THEN
+        RAISE EXCEPTION 'Не удалось списать доноров';
+    END IF;
+
+    UPDATE user_miners um
+    SET miner_id = v_target, upgrade_level = 0
+    WHERE um.id = p_main_id AND um.user_id = v_uid;
+
+    PERFORM public.bump_counter(v_uid, 'merge', 1);
+    SELECT g.new_exp, g.new_level INTO v_exp, v_level FROM public.grant_exp(v_uid, 40) g;
+
+    RETURN QUERY SELECT p_main_id, v_target, v_slot, v_exp, v_level;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
+
 REVOKE ALL ON FUNCTION public.bump_counter(UUID, TEXT, NUMERIC) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.grant_exp(UUID, BIGINT) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.apply_reward_claim(UUID, TEXT, TEXT, NUMERIC, INTEGER) FROM PUBLIC, anon, authenticated;
@@ -809,3 +893,5 @@ GRANT EXECUTE ON FUNCTION public.get_leaderboard(INTEGER) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.calculate_offline_earnings(UUID) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.merge_miners(INTEGER) TO authenticated;
 REVOKE EXECUTE ON FUNCTION public.merge_miners(INTEGER) FROM anon;
+REVOKE ALL ON FUNCTION public.merge_into_miner(UUID, UUID[]) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.merge_into_miner(UUID, UUID[]) TO authenticated;

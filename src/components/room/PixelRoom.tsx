@@ -8,7 +8,8 @@ import { RoomInventory } from "./RoomInventory";
 import { RoomRacks } from "./RoomRacks";
 import { RoomDecor } from "./RoomDecor";
 import { SceneSlot, type ISlotScene } from "./SceneSlot";
-import { MinerInfoCard, type IMinerUpgradeInfo } from "./MinerInfoCard";
+import { MinerInfoCard } from "./MinerInfoCard";
+import { MergeConfirmDialog, type IMergePreview } from "./MergeConfirmDialog";
 import { GeneratorInfoCard } from "./GeneratorInfoCard";
 import { cn } from "@/lib/utils";
 import { formatPower, formatOVKRate } from "@/lib/utils";
@@ -16,14 +17,15 @@ import type { UserMiner } from "@/types/game";
 import { AlertTriangle, ShoppingBag, ChevronLeft, ChevronRight, Lock, Zap, X, CheckCircle2 } from "lucide-react";
 import { FloorGenerator } from "@/components/generators/FloorGenerator";
 import { placeMiner, switchRoom, unlockRoom } from "@/actions/miners";
-import { mergeMiners } from "@/actions/inventory";
-import { MAX_MINER_ID, MERGE_COUNT, MERGE_STEP } from "@/lib/game/merge";
-import { getEquippedDecor } from "@/lib/game/decor";
+import { getMergePlan, type IMergePlan } from "@/lib/game/merge";
+import { getDecorBonusPercent, getEquippedDecor } from "@/lib/game/decor";
+import { getOfficeStats } from "@/lib/game/economy";
 import { getUserMinerIncome } from "@/lib/game/upgrades";
 import {
   getFreeSlots,
   getMinerStatus,
   getMinerCapacity,
+  getRackIndex,
 } from "@/lib/game/placement";
 import { useBlockTimer, BLOCK_SECONDS } from "@/hooks/useBlockTimer";
 import { useSfx } from "@/hooks/useSfx";
@@ -68,6 +70,7 @@ export function PixelRoom() {
     runBalanceOp,
     upgradeUserGenerator,
     sellUserGenerator,
+    mergeUserMiner,
   } = useGame();
   const { settings } = useSettings();
   const sfx = useSfx();
@@ -82,6 +85,9 @@ export function PixelRoom() {
   const [sellingId, setSellingId] = useState<string | null>(null);
   const [levelingId, setLevelingId] = useState<string | null>(null);
   const [focusedGenId, setFocusedGenId] = useState<string | null>(null);
+  const [mergeDialog, setMergeDialog] = useState<{ mainId: string; donorIds: string[] } | null>(null);
+  const [merging, setMerging] = useState(false);
+  const [mergeError, setMergeError] = useState<string | null>(null);
   const [genBusy, setGenBusy] = useState(false);
   const [genSellError, setGenSellError] = useState<string | null>(null);
   const [sellError, setSellError] = useState<string | null>(null);
@@ -313,59 +319,87 @@ export function PixelRoom() {
     }
   };
 
-  const getUpgradeInfo = (um: UserMiner): IMinerUpgradeInfo => {
-    const targetId = um.miner_id + MERGE_STEP;
-    const target = targetId <= MAX_MINER_ID ? miners.find((m) => m.id === targetId) ?? null : null;
-    const copies = stats.inventoryMiners.filter((m) => m.miner_id === um.miner_id);
-    const consumed = [...copies, um]
-      .sort(
-        (a, b) =>
-          (a.upgrade_level ?? 0) - (b.upgrade_level ?? 0) ||
-          new Date(a.purchased_at).getTime() - new Date(b.purchased_at).getTime()
-      )
-      .slice(0, MERGE_COUNT);
-    const lostLevels = consumed.reduce((max, m) => Math.max(max, m.upgrade_level ?? 0), 0);
-    return { target, have: copies.length, need: MERGE_COUNT - 1, lostLevels };
+  const mergeBlocked = new Set<string>(
+    [minerBusyId, sellingId, levelingId, placement.pendingId, draggingId].filter((v): v is string => Boolean(v))
+  );
+  const getPlanFor = (um: UserMiner) => getMergePlan(um, userMiners, miners, mergeBlocked);
+
+  const slotLabelOf = (um: UserMiner) =>
+    um.slot_index === null
+      ? "инвентарь"
+      : `стеллаж #${getRackIndex(um.slot_index, profile) + 1}, слот #${um.slot_index + 1}`;
+
+  const buildMergePreview = (plan: IMergePlan): IMergePreview | null => {
+    if (!plan.target) return null;
+    const target = plan.target;
+    const donorIds = new Set(plan.donors.map((d) => d.id));
+    const after = userMiners
+      .filter((um) => !donorIds.has(um.id))
+      .map((um) => (um.id === plan.main.id ? { ...um, miner_id: target.id, miner: target, upgrade_level: 0 } : um));
+    const decorPercent = getDecorBonusPercent(userDecor, decorCatalog);
+    const next = getOfficeStats(after, miners, usableSlots, userGenerators, generators, profile.unlocked_gen_slots, {
+      boostPercent: 0,
+      decorPercent,
+    });
+    return {
+      rateBefore: stats.effectiveOvkPerMinute,
+      rateAfter: next.effectiveOvkPerMinute,
+      powerBefore: stats.totalPowerWatts,
+      powerAfter: next.totalPowerWatts,
+      availablePower: next.availablePowerWatts,
+      mainPoweredAfter: plan.main.slot_index === null || next.poweredMinerIds.has(plan.main.id),
+      offBefore: stats.usedSlots - stats.poweredMinerIds.size,
+      offAfter: next.usedSlots - next.poweredMinerIds.size,
+    };
+  };
+
+  const openMerge = (um: UserMiner) => {
+    const plan = getPlanFor(um);
+    if (!plan.ready) {
+      sfx("error");
+      return;
+    }
+    sfx("click");
+    setMergeError(null);
+    setMergeDialog({ mainId: um.id, donorIds: plan.donors.map((d) => d.id) });
+  };
+
+  const handleMergeConfirm = async () => {
+    if (!mergeDialog || merging) return;
+    const main = userMiners.find((um) => um.id === mergeDialog.mainId);
+    if (!main) {
+      setMergeDialog(null);
+      return;
+    }
+    const plan = getPlanFor(main);
+    const donorIds = plan.donors.map((d) => d.id);
+    if (!plan.ready || !plan.target || donorIds.join() !== mergeDialog.donorIds.join()) {
+      setMergeError("Состав доноров изменился — проверьте и подтвердите ещё раз");
+      setMergeDialog({ mainId: main.id, donorIds });
+      return;
+    }
+    setMerging(true);
+    setMergeError(null);
+    try {
+      const result = await mergeUserMiner(main.id, donorIds);
+      if (result.success) {
+        sfx("merge");
+        placement.notify(true, `Слияние: ${plan.target.name}`);
+        setMergeDialog(null);
+        setFocusedId(main.slot_index !== null ? main.id : null);
+      } else {
+        sfx("error");
+        setMergeError(result.message);
+      }
+    } finally {
+      setMerging(false);
+    }
   };
 
   const restoreMiner = async (userMinerId: string, slot: number) => {
     await placeMiner(userMinerId, slot).catch(() => null);
     await refreshMiners();
     await refreshProfile();
-  };
-
-  const handleUpgrade = async (um: UserMiner) => {
-    const slot = um.slot_index;
-    const info = getUpgradeInfo(um);
-    if (slot === null || !info.target || info.have < info.need || minerBusyId || levelingId || sellingId) return;
-    setMinerBusyId(um.id);
-    try {
-      const removed = await placement.remove(um.id);
-      if (!removed) return;
-      const result = await mergeMiners(um.miner_id);
-      if (!result.success || !result.newUserMinerId) {
-        sfx("error");
-        placement.notify(false, result.message);
-        await restoreMiner(um.id, slot);
-        return;
-      }
-      const placed = await placeMiner(result.newUserMinerId, slot);
-      await refreshMiners();
-      await refreshProfile();
-      sfx("merge");
-      placement.notify(
-        true,
-        placed.success ? `Улучшено: ${info.target.name}` : `${info.target.name} в инвентаре: ${placed.message}`
-      );
-      setFocusedId(placed.success ? result.newUserMinerId : null);
-    } catch (err) {
-      console.error("Upgrade error:", err);
-      sfx("error");
-      placement.notify(false, "Ошибка соединения");
-      await refreshMiners();
-    } finally {
-      setMinerBusyId(null);
-    }
   };
 
   const handleSwap = async (um: UserMiner, replacementId: string) => {
@@ -763,6 +797,31 @@ export function PixelRoom() {
         />
       )}
 
+      {mergeDialog &&
+        (() => {
+          const main = userMiners.find((um) => um.id === mergeDialog.mainId);
+          if (!main) return null;
+          const plan = getPlanFor(main);
+          const preview = buildMergePreview(plan);
+          if (!plan.target || !preview || plan.donors.length === 0) return null;
+          return (
+            <MergeConfirmDialog
+              plan={plan}
+              target={plan.target}
+              preview={preview}
+              isMerging={merging}
+              error={mergeError}
+              slotLabel={slotLabelOf}
+              onConfirm={() => void handleMergeConfirm()}
+              onCancel={() => {
+                if (merging) return;
+                setMergeError(null);
+                setMergeDialog(null);
+              }}
+            />
+          );
+        })()}
+
       {focusedMiner && (
         <MinerInfoCard
           userMiner={focusedMiner}
@@ -773,10 +832,10 @@ export function PixelRoom() {
           isClaiming={claiming}
           isMoving={armedId === focusedMiner.id}
           isPending={placement.pendingId === focusedMiner.id || minerBusyId === focusedMiner.id}
-          upgrade={getUpgradeInfo(focusedMiner)}
+          mergePlan={getPlanFor(focusedMiner)}
           swapCandidates={stats.inventoryMiners.filter((m) => m.miner_id !== focusedMiner.miner_id)}
           onClaim={() => void handleClaim()}
-          onUpgrade={() => void handleUpgrade(focusedMiner)}
+          onMerge={() => openMerge(focusedMiner)}
           onSwap={(id) => void handleSwap(focusedMiner, id)}
           onSell={() => void handleSell(focusedMiner)}
           onLevelUp={() => void handleLevelUp(focusedMiner)}
