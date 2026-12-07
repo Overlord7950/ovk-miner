@@ -12,9 +12,11 @@
     "test": "node --import ./tests/setup/register.mjs --test tests/economy.test.ts tests/features.test.ts tests/sql-contract.test.ts"
   },
   "dependencies": {
+    "@google/genai": "^3.7.0",
     "@supabase/ssr": "^0.5.0",
     "@supabase/supabase-js": "^2.45.0",
     "clsx": "^2.1.0",
+    "dotenv": "^18.0.10",
     "lucide-react": "^0.400.0",
     "next": "^14.2.0",
     "react": "^18.3.0",
