@@ -21,6 +21,7 @@ import type {
   DecorItem,
   UserDecor,
   OfflineReport,
+  RackItem,
 } from "@/types/game";
 import { getOfficeStats, getOvkPerSecond } from "@/lib/game/economy";
 import { DEFAULT_DECOR_CATALOG, getDecorBonusPercent } from "@/lib/game/decor";
@@ -37,6 +38,7 @@ interface GameContextValue extends GameState {
   stats: OfficeStats | null;
   boosts: ActiveBoost[];
   decorCatalog: DecorItem[];
+  rackCatalog: RackItem[];
   userDecor: UserDecor[];
   offlineReport: OfflineReport | null;
   lastSavedAt: number | null;
@@ -45,6 +47,7 @@ interface GameContextValue extends GameState {
   dismissOfflineReport: () => void;
   refreshBoosts: () => Promise<void>;
   refreshDecor: () => Promise<void>;
+  refreshCatalogs: () => Promise<void>;
   setUserDecor: React.Dispatch<React.SetStateAction<UserDecor[]>>;
   refreshProfile: () => Promise<void>;
   refreshMiners: () => Promise<void>;
@@ -73,6 +76,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const [boosts, setBoosts] = useState<ActiveBoost[]>([]);
   const [decorCatalog, setDecorCatalog] = useState<DecorItem[]>([]);
   const [userDecor, setUserDecor] = useState<UserDecor[]>([]);
+  const [rackCatalog, setRackCatalog] = useState<RackItem[]>([]);
   const [offlineReport, setOfflineReport] = useState<OfflineReport | null>(null);
   const [lastSavedAt, setLastSavedAt] = useState<number | null>(null);
   const [savedBalance, setSavedBalance] = useState(0);
@@ -143,6 +147,54 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       setDecorCatalog(DEFAULT_DECOR_CATALOG);
     }
   }, [supabase]);
+
+  const fetchRackCatalog = useCallback(async (): Promise<void> => {
+    try {
+      const { data, error: fetchError } = await supabase
+        .from("rack_items")
+        .select("*")
+        .order("sort_order")
+        .order("id");
+      if (fetchError) return;
+      setRackCatalog(
+        ((data || []) as RackItem[]).map((r) => ({
+          ...r,
+          capacity: Number(r.capacity),
+          price_ovk: Number(r.price_ovk),
+        }))
+      );
+    } catch {
+      setRackCatalog([]);
+    }
+  }, [supabase]);
+
+  const refreshCatalogs = useCallback(async (): Promise<void> => {
+    try {
+      const [minersRes, generatorsRes, decorRes] = await Promise.all([
+        supabase.from("miners").select("*").order("id"),
+        supabase.from("generators").select("*").order("id"),
+        supabase.from("decor_items").select("*").order("sort_order"),
+        fetchRackCatalog(),
+      ]);
+      if (!minersRes.error && minersRes.data && minersRes.data.length > 0) {
+        setMiners(minersRes.data as Miner[]);
+      }
+      if (!generatorsRes.error && generatorsRes.data) {
+        setGenerators(generatorsRes.data as Generator[]);
+      }
+      if (!decorRes.error && decorRes.data && decorRes.data.length > 0) {
+        setDecorCatalog(
+          (decorRes.data as DecorItem[]).map((d) => ({
+            ...d,
+            price_ovk: Number(d.price_ovk),
+            bonus_percent: Number(d.bonus_percent),
+          }))
+        );
+      }
+    } catch {
+      return;
+    }
+  }, [supabase, fetchRackCatalog]);
 
   const fetchMiners = useCallback(async (): Promise<boolean> => {
     try {
@@ -323,9 +375,10 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
 
         setUser(authUser);
 
-        const [minersOk, generatorsOk] = await Promise.all([
+        const [minersOk] = await Promise.all([
           fetchMiners(),
           fetchGenerators(),
+          fetchRackCatalog(),
         ]);
 
         if (!minersOk) {
@@ -401,7 +454,21 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     // miners.length и generators.length проверяются в callback для условной загрузки,
     // добавление в deps вызовет лишние пересоздания subscription
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [supabase, fetchMiners, fetchGenerators, fetchProfile, fetchUserMiners, fetchUserGenerators, fetchBoosts, fetchDecor]);
+  }, [supabase, fetchMiners, fetchGenerators, fetchRackCatalog, fetchProfile, fetchUserMiners, fetchUserGenerators, fetchBoosts, fetchDecor]);
+
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void refreshCatalogs();
+    };
+    window.addEventListener("focus", onVisible);
+    document.addEventListener("visibilitychange", onVisible);
+    const id = setInterval(() => void refreshCatalogs(), 120_000);
+    return () => {
+      window.removeEventListener("focus", onVisible);
+      document.removeEventListener("visibilitychange", onVisible);
+      clearInterval(id);
+    };
+  }, [refreshCatalogs]);
 
   useEffect(() => {
     boostsRef.current = boosts;
@@ -445,7 +512,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     return () => clearInterval(interval);
     // Зависимости ограничены для избежания пересоздания интервала при каждом обновлении профиля
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profile?.id, userMiners, miners, userGenerators, generators, profile?.office_slots, profile?.rack_count, profile?.unlocked_gen_slots, decorPercent]);
+  }, [profile?.id, userMiners, miners, userGenerators, generators, profile?.office_slots, profile?.rack_count, profile?.rack_layout, profile?.unlocked_gen_slots, decorPercent]);
 
   // Автосохранение: сервер + LocalStorage каждые 30 секунд,
   // а также при скрытии вкладки и закрытии страницы
@@ -607,6 +674,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     stats,
     boosts,
     decorCatalog,
+    rackCatalog,
     userDecor,
     offlineReport,
     lastSavedAt,
@@ -615,6 +683,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     dismissOfflineReport,
     refreshBoosts,
     refreshDecor,
+    refreshCatalogs,
     setUserDecor,
     refreshProfile,
     refreshMiners,

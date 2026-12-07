@@ -14,11 +14,60 @@ export const SHELF_SLOTS = SHELF_TIERS * SLOTS_PER_TIER;
 export const SLOTS_PER_RACK = SHELF_SLOTS;
 export const STARTER_RACKS = 1;
 export const MAX_RACKS = 4;
-export const MAX_OFFICE_SLOTS = MAX_RACKS * SLOTS_PER_RACK;
+export const MIN_RACK_CAPACITY = 2;
+export const MAX_RACK_CAPACITY = 12;
+export const MAX_OFFICE_SLOTS = MAX_RACKS * MAX_RACK_CAPACITY;
 
 export interface IRackOwner {
   rack_count?: number | null;
   office_slots?: number | null;
+  rack_layout?: unknown;
+}
+
+export interface IRackLayoutEntry {
+  id: number | null;
+  cap: number;
+}
+
+export interface IRackSlotRange extends IRackLayoutEntry {
+  index: number;
+  start: number;
+}
+
+export function clampRackCapacity(value: number): number {
+  if (!Number.isFinite(value)) return SLOTS_PER_RACK;
+  return Math.min(MAX_RACK_CAPACITY, Math.max(MIN_RACK_CAPACITY, Math.floor(value)));
+}
+
+function parseLayoutEntry(raw: unknown): IRackLayoutEntry | null {
+  if (!raw || typeof raw !== "object") return null;
+  const entry = raw as { id?: unknown; cap?: unknown };
+  const cap = Number(entry.cap);
+  if (!Number.isFinite(cap) || cap <= 0) return null;
+  const id = entry.id === null || entry.id === undefined ? null : Number(entry.id);
+  return { id: id !== null && Number.isInteger(id) ? id : null, cap: clampRackCapacity(cap) };
+}
+
+export function getRackLayout(owner: IRackOwner | null | undefined): IRackLayoutEntry[] {
+  const count = getRackCount(owner);
+  const raw = Array.isArray(owner?.rack_layout) ? (owner?.rack_layout as unknown[]) : [];
+  return Array.from({ length: count }, (_, i) => {
+    if (i === 0) return { id: null, cap: SLOTS_PER_RACK };
+    return parseLayoutEntry(raw[i]) ?? { id: null, cap: SLOTS_PER_RACK };
+  });
+}
+
+export function getRackSlotRanges(owner: IRackOwner | null | undefined): IRackSlotRange[] {
+  let start = 0;
+  return getRackLayout(owner).map((entry, index) => {
+    const range = { ...entry, index, start };
+    start += entry.cap;
+    return range;
+  });
+}
+
+export function getRackColumns(capacity: number): number {
+  return capacity > SHELF_SLOTS ? 3 : SLOTS_PER_TIER;
 }
 
 export function getRackCount(owner: IRackOwner | null | undefined): number {
@@ -33,11 +82,16 @@ export function getRackCount(owner: IRackOwner | null | undefined): number {
 }
 
 export function getMinerCapacity(owner: IRackOwner | null | undefined): number {
-  return getRackCount(owner) * SLOTS_PER_RACK;
+  return Math.min(
+    getRackLayout(owner).reduce((sum, entry) => sum + entry.cap, 0),
+    MAX_OFFICE_SLOTS
+  );
 }
 
-export function getRackIndex(slotIndex: number): number {
-  return Math.floor(slotIndex / SLOTS_PER_RACK);
+export function getRackIndex(slotIndex: number, owner?: IRackOwner | null): number {
+  const ranges = getRackSlotRanges(owner ?? null);
+  const found = ranges.find((r) => slotIndex >= r.start && slotIndex < r.start + r.cap);
+  return found ? found.index : Math.floor(slotIndex / SLOTS_PER_RACK);
 }
 
 /** Зона слота: полка в 2D-комнате или серверная стойка-расширение под ней */
@@ -75,7 +129,7 @@ export type TPlacementError =
 
 export const PLACEMENT_ERROR_MESSAGES: Record<TPlacementError, string> = {
   invalid_slot: "Некорректный слот",
-  out_of_bounds: "Слот недоступен — купите стеллаж в магазине",
+  out_of_bounds: "Слот недоступен — добавьте стеллаж в комнате",
   not_found: "Майнер не найден",
   already_placed: "Майнер уже размещён",
   not_placed: "Майнер не установлен в офисе",

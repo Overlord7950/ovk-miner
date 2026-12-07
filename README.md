@@ -13,7 +13,7 @@ npm install
 ### 2. Настройка Supabase
 
 1. Создайте проект на [supabase.com](https://supabase.com)
-2. Перейдите в **SQL Editor** и выполните содержимое файла `supabase/schema.sql`
+2. Перейдите в **SQL Editor** и выполните содержимое файла `supabase/schema.sql`, затем миграции из `supabase/` (в том числе `supabase/admin-catalog-migration.sql` — каталог стеллажей и спрайты для контента из /admin)
 3. Скопируйте `.env.local.example` в `.env.local`:
    ```bash
    cp .env.local.example .env.local

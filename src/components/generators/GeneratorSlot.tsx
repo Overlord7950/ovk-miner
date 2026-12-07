@@ -190,6 +190,7 @@ export function GeneratorSlot({
             generatorId={generator.id}
             tier={generator.tier}
             iconKey={generator.icon_key}
+            imageUrl={generator.image_url}
             isActive={true}
             size="md"
           />

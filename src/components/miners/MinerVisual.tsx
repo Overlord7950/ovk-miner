@@ -11,6 +11,8 @@ interface MinerVisualProps {
   isPowerDeficit?: boolean;
   size?: "xs" | "sm" | "md" | "lg";
   className?: string;
+  imageUrl?: string | null;
+  rarity?: string | null;
 }
 
 export type RarityClass =
@@ -31,6 +33,16 @@ export function getRarityClass(minerId: number): RarityClass {
   if (minerId >= 19) return "rare";
   if (minerId >= 10) return "uncommon";
   return "common";
+}
+
+export const RARITY_CLASSES: RarityClass[] = [
+  "common", "uncommon", "rare", "super_rare", "epic", "legendary",
+  "mythic", "cosmic", "divine", "immortal", "supreme", "galactic",
+];
+
+export function resolveRarity(minerId: number, rarity?: string | null): RarityClass {
+  if (rarity && (RARITY_CLASSES as string[]).includes(rarity)) return rarity as RarityClass;
+  return getRarityClass(minerId);
 }
 
 export function getRarityLabel(rarity: RarityClass): string {
@@ -111,9 +123,9 @@ const RARITY_COLORS: Record<RarityClass, {
   },
 };
 
-export function MinerVisual({ minerId, tier, isActive = false, isPowerDeficit = false, size = "md", className }: MinerVisualProps) {
+export function MinerVisual({ minerId, tier, isActive = false, isPowerDeficit = false, size = "md", className, imageUrl, rarity: rarityOverride }: MinerVisualProps) {
   const { settings } = useSettings();
-  const rarity = useMemo(() => getRarityClass(minerId), [minerId]);
+  const rarity = useMemo(() => resolveRarity(minerId, rarityOverride), [minerId, rarityOverride]);
   const colors = useMemo(() => RARITY_COLORS[rarity], [rarity]);
 
   const animate = isActive && settings.animations;
@@ -132,6 +144,17 @@ export function MinerVisual({ minerId, tier, isActive = false, isPowerDeficit = 
     md: "pmv-md",
     lg: "pmv-lg",
   }[size];
+
+  if (imageUrl) {
+    return (
+      <div
+        className={cn("pmv-wrapper pmv-sprite", sizeClass, deficit && "pmv-deficit", className)}
+        style={{ "--pmv-frame": colors.frame, "--pmv-glow": deficit ? "rgba(239,68,68,0.5)" : colors.glow } as React.CSSProperties}
+      >
+        <img src={imageUrl} alt="" className={cn("px-sprite-img", animate && "px-sprite-bob")} draggable={false} />
+      </div>
+    );
+  }
 
   return (
     <div

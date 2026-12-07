@@ -16,6 +16,7 @@ import {
 } from "@/actions/admin";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { AdminContentCreator } from "@/components/admin/AdminContentCreator";
 import {
   Shield,
   Users,
@@ -235,22 +236,22 @@ export default function AdminPage() {
 
   if (loading && players.length === 0) {
     return (
-      <div className="min-h-screen bg-gray-900 flex items-center justify-center">
+      <div className="min-h-screen adm-shell flex items-center justify-center">
         <Loader2 className="w-8 h-8 text-amber-500 animate-spin" />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gray-900">
-      <header className="bg-gray-800 border-b border-gray-700">
+    <div className="min-h-screen adm-shell">
+      <header className="px-header">
         <div className="max-w-7xl mx-auto px-4 py-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="p-2 bg-amber-500/20 rounded-lg">
-              <Shield className="w-6 h-6 text-amber-500" />
-            </div>
+            <span className="px-icon" style={{ "--px-icon": "var(--px-yellow-dk)" } as React.CSSProperties}>
+              <Shield className="w-5 h-5" />
+            </span>
             <div>
-              <h1 className="text-xl font-bold text-white">Admin Panel</h1>
+              <h1 className="px-title text-[12px]">Admin Panel</h1>
               <p className="text-sm text-gray-400">OVK Miner</p>
             </div>
           </div>
@@ -269,12 +270,14 @@ export default function AdminPage() {
       </header>
 
       <main className="max-w-7xl mx-auto px-4 py-8">
-        <div className="mb-8 bg-gray-800 rounded-xl border border-gray-700 p-6">
+        <AdminContentCreator />
+
+        <div className="mb-8 px-panel p-6">
           <div className="flex items-center gap-3 mb-4">
             <div className="p-2 bg-pink-500/20 rounded-lg">
               <Music className="w-5 h-5 text-pink-400" />
             </div>
-            <h2 className="text-lg font-bold text-white">Music Configuration</h2>
+            <h2 className="px-title text-[10px]">Music Configuration</h2>
           </div>
 
           <div className="grid md:grid-cols-2 gap-4">
@@ -390,7 +393,7 @@ export default function AdminPage() {
           </div>
         )}
 
-        <div className="bg-gray-800 rounded-xl border border-gray-700 overflow-hidden">
+        <div className="px-panel overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead>
@@ -579,9 +582,9 @@ export default function AdminPage() {
 
       {selectedPlayer && (
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50">
-          <div className="bg-gray-800 rounded-2xl border border-gray-700 w-full max-w-lg max-h-[90vh] overflow-y-auto">
+          <div className="px-panel w-full max-w-lg max-h-[90vh] overflow-y-auto">
             <div className="p-6 border-b border-gray-700 flex items-center justify-between">
-              <h2 className="text-xl font-bold text-white">Player Details</h2>
+              <h2 className="px-title text-[11px]">Player Details</h2>
               <button
                 onClick={() => {
                   setSelectedPlayer(null);

@@ -26,8 +26,10 @@ export const SHOWCASE_MINER_IDS: ReadonlySet<number> = new Set(
   RARITY_RANGES.flatMap(([from, to]) => pickShowcase(from, to))
 );
 
+export const CUSTOM_MINER_MIN_ID = 101;
+
 export function isShowcaseMiner(miner: Pick<Miner, "id">): boolean {
-  return SHOWCASE_MINER_IDS.has(miner.id);
+  return miner.id >= CUSTOM_MINER_MIN_ID || SHOWCASE_MINER_IDS.has(miner.id);
 }
 
 export function getShowcaseMiners(catalog: Miner[]): Miner[] {

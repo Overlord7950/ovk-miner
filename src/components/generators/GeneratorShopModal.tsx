@@ -101,6 +101,7 @@ export function GeneratorShopModal({ selectedSlot, onClose }: GeneratorShopModal
                   generatorId={currentGeneratorData.id}
                   tier={currentGeneratorData.tier}
                   iconKey={currentGeneratorData.icon_key}
+                  imageUrl={currentGeneratorData.image_url}
                   isActive={true}
                   size="sm"
                 />
@@ -149,6 +150,7 @@ export function GeneratorShopModal({ selectedSlot, onClose }: GeneratorShopModal
                             generatorId={generator.id}
                             tier={generator.tier}
                             iconKey={generator.icon_key}
+                            imageUrl={generator.image_url}
                             isActive={false}
                             size="sm"
                           />

@@ -1,0 +1,358 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { Cpu, ImagePlus, Loader2, PackagePlus, Server, Sparkles, Zap } from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { cn, formatOVK } from "@/lib/utils";
+import {
+  createDecorItem,
+  createGeneratorItem,
+  createMinerItem,
+  createRackItem,
+  getAdminCatalog,
+  type IAdminCatalog,
+  type IAdminCatalogRow,
+  type IAdminCreateResult,
+} from "@/actions/admin-catalog";
+import { MAX_SPRITE_BYTES, MINER_RARITIES } from "@/lib/admin/catalog";
+import { getRarityLabel, type RarityClass } from "@/components/miners/MinerVisual";
+import { DECOR_KINDS, DECOR_KIND_LABELS } from "@/lib/game/decor";
+import { MAX_RACK_CAPACITY, MIN_RACK_CAPACITY } from "@/lib/game/placement";
+
+type TSection = "miners" | "generators" | "decor" | "racks";
+
+const SECTIONS: { key: TSection; label: string; icon: typeof Cpu }[] = [
+  { key: "miners", label: "Майнеры", icon: Cpu },
+  { key: "generators", label: "Генераторы", icon: Zap },
+  { key: "decor", label: "Декор", icon: Sparkles },
+  { key: "racks", label: "Стеллажи", icon: Server },
+];
+
+const EMPTY_FORMS: Record<TSection, Record<string, string>> = {
+  miners: { name: "", rarity: "common", number: "", powerWatts: "", ovkPerMinute: "", price: "", sprite: "" },
+  generators: { name: "", powerWatts: "", price: "", sprite: "" },
+  decor: { name: "", kind: "poster", price: "", bonus: "", sprite: "" },
+  racks: { name: "", capacity: "6", price: "", sprite: "" },
+};
+
+function PxField({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <label className="flex flex-col gap-1.5">
+      <span className="px-label">{label}</span>
+      {children}
+    </label>
+  );
+}
+
+const inputClass = "adm-input";
+
+function SpriteField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const [fileError, setFileError] = useState("");
+
+  const handleFile = (file: File | undefined) => {
+    setFileError("");
+    if (!file) return;
+    if (!/^image\/(png|gif|webp|jpeg)$/.test(file.type)) {
+      setFileError("Только PNG, GIF, WEBP или JPEG");
+      return;
+    }
+    if (file.size > MAX_SPRITE_BYTES) {
+      setFileError(`Файл больше ${Math.round(MAX_SPRITE_BYTES / 1024)} КБ`);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => onChange(String(reader.result ?? ""));
+    reader.onerror = () => setFileError("Не удалось прочитать файл");
+    reader.readAsDataURL(file);
+  };
+
+  return (
+    <div className="adm-sprite">
+      <div className="adm-sprite-preview">
+        {value ? (
+          <img src={value} alt="" className="px-sprite-img" draggable={false} />
+        ) : (
+          <ImagePlus className="w-5 h-5 text-[var(--px-muted)]" />
+        )}
+      </div>
+      <div className="flex-1 min-w-0 flex flex-col gap-1.5">
+        <span className="px-label">Спрайт / иконка</span>
+        <input
+          className={inputClass}
+          placeholder="https://... или /miners/x.png"
+          value={value.startsWith("data:") ? "" : value}
+          onChange={(e) => onChange(e.target.value)}
+        />
+        <div className="flex items-center gap-2 flex-wrap">
+          <label className="px-btn px-btn-sm px-btn-secondary cursor-pointer">
+            Файл
+            <input
+              type="file"
+              accept="image/png,image/gif,image/webp,image/jpeg"
+              className="hidden"
+              onChange={(e) => handleFile(e.target.files?.[0])}
+            />
+          </label>
+          {value && (
+            <button type="button" className="px-btn px-btn-sm px-btn-ghost" onClick={() => onChange("")}>
+              Убрать
+            </button>
+          )}
+          {value.startsWith("data:") && <span className="px-label">файл загружен</span>}
+        </div>
+        {fileError && <span className="text-[11px] text-[var(--px-red)]">{fileError}</span>}
+      </div>
+    </div>
+  );
+}
+
+function CatalogList({ rows, empty }: { rows: IAdminCatalogRow[]; empty: string }) {
+  if (rows.length === 0) {
+    return <p className="px-label p-3">{empty}</p>;
+  }
+  return (
+    <ul className="adm-list">
+      {rows.map((row) => (
+        <li key={row.id} className="adm-list-row">
+          <div className="adm-list-icon">
+            {row.image_url ? (
+              <img src={row.image_url} alt="" className="px-sprite-img" draggable={false} />
+            ) : (
+              <PackagePlus className="w-4 h-4 text-[var(--px-muted)]" />
+            )}
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="text-xs font-bold truncate text-[var(--px-text)]">{row.name}</div>
+            <div className="text-[10px] text-[var(--px-muted)] truncate">{row.detail}</div>
+          </div>
+          <span className="adm-price">{formatOVK(row.price)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function AdminContentCreator() {
+  const [section, setSection] = useState<TSection>("miners");
+  const [forms, setForms] = useState(EMPTY_FORMS);
+  const [catalog, setCatalog] = useState<IAdminCatalog | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const loadCatalog = useCallback(async () => {
+    try {
+      setCatalog(await getAdminCatalog());
+    } catch {
+      setResult({ ok: false, text: "Не удалось загрузить каталог" });
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadCatalog();
+  }, [loadCatalog]);
+
+  const form = forms[section];
+  const set = (field: string, value: string) => {
+    setResult(null);
+    setForms((prev) => ({ ...prev, [section]: { ...prev[section], [field]: value } }));
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (saving) return;
+    setSaving(true);
+    setResult(null);
+    try {
+      let res: IAdminCreateResult;
+      if (section === "miners") {
+        res = await createMinerItem({
+          name: form.name,
+          rarity: form.rarity,
+          number: form.number,
+          powerWatts: form.powerWatts,
+          ovkPerMinute: form.ovkPerMinute,
+          price: form.price,
+          sprite: form.sprite,
+        });
+      } else if (section === "generators") {
+        res = await createGeneratorItem({
+          name: form.name,
+          powerWatts: form.powerWatts,
+          price: form.price,
+          sprite: form.sprite,
+        });
+      } else if (section === "decor") {
+        res = await createDecorItem({
+          name: form.name,
+          kind: form.kind,
+          price: form.price,
+          bonus: form.bonus,
+          sprite: form.sprite,
+        });
+      } else {
+        res = await createRackItem({
+          name: form.name,
+          capacity: form.capacity,
+          price: form.price,
+          sprite: form.sprite,
+        });
+      }
+      if (res.success) {
+        setResult({ ok: true, text: res.message ?? "Сохранено" });
+        setForms((prev) => ({ ...prev, [section]: EMPTY_FORMS[section] }));
+        await loadCatalog();
+      } else {
+        setResult({ ok: false, text: res.error ?? "Ошибка сохранения" });
+      }
+    } catch {
+      setResult({ ok: false, text: "Ошибка сети или сервера" });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const rows = catalog ? catalog[section] : [];
+  const active = SECTIONS.find((s) => s.key === section)!;
+
+  return (
+    <section className="px-panel mb-8">
+      <div className="px-panel-head">
+        <div className="flex items-center gap-2">
+          <span className="px-icon" style={{ "--px-icon": "var(--px-purple-dk)" } as React.CSSProperties}>
+            <PackagePlus className="w-4 h-4" />
+          </span>
+          <span className="px-title text-[10px]">Контент игры</span>
+        </div>
+        <span className="px-label hidden sm:inline">Сохраняется в Supabase и сразу появляется в магазине</span>
+      </div>
+
+      <div className="flex flex-wrap gap-1 p-2 border-b-[3px] border-[var(--px-outline)] bg-[var(--px-bg)]">
+        {SECTIONS.map(({ key, label, icon: Icon }) => (
+          <button
+            key={key}
+            type="button"
+            className={cn("px-tab", section === key && "px-tab-active")}
+            onClick={() => {
+              setSection(key);
+              setResult(null);
+            }}
+          >
+            <Icon className="w-3.5 h-3.5" />
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)]">
+        <form onSubmit={handleSubmit} className="p-4 flex flex-col gap-4 lg:border-r-[3px] border-[var(--px-outline)]">
+          <div className="px-title text-[9px] flex items-center gap-2">
+            <active.icon className="w-4 h-4" />
+            Новый: {active.label.toLowerCase()}
+          </div>
+
+          <div className="grid sm:grid-cols-2 gap-3">
+            <PxField label="Название">
+              <input className={inputClass} value={form.name} onChange={(e) => set("name", e.target.value)} maxLength={48} required />
+            </PxField>
+
+            {section === "miners" && (
+              <>
+                <PxField label="Редкость">
+                  <select className={inputClass} value={form.rarity} onChange={(e) => set("rarity", e.target.value)}>
+                    {MINER_RARITIES.map((r) => (
+                      <option key={r} value={r}>
+                        {getRarityLabel(r as RarityClass)}
+                      </option>
+                    ))}
+                  </select>
+                </PxField>
+                <PxField label={`Номер (пусто = #${catalog?.nextMinerId ?? "авто"})`}>
+                  <input
+                    className={inputClass}
+                    type="number"
+                    min={101}
+                    step={1}
+                    value={form.number}
+                    onChange={(e) => set("number", e.target.value)}
+                    placeholder={String(catalog?.nextMinerId ?? 101)}
+                  />
+                </PxField>
+                <PxField label="Мощность, W">
+                  <input className={inputClass} type="number" min={1} step={1} value={form.powerWatts} onChange={(e) => set("powerWatts", e.target.value)} required />
+                </PxField>
+                <PxField label="Доход, OVK/мин">
+                  <input className={inputClass} type="number" min={0} step="any" value={form.ovkPerMinute} onChange={(e) => set("ovkPerMinute", e.target.value)} required />
+                </PxField>
+              </>
+            )}
+
+            {section === "generators" && (
+              <PxField label="Мощность, W">
+                <input className={inputClass} type="number" min={1} step={1} value={form.powerWatts} onChange={(e) => set("powerWatts", e.target.value)} required />
+              </PxField>
+            )}
+
+            {section === "decor" && (
+              <>
+                <PxField label="Слот / тип размещения">
+                  <select className={inputClass} value={form.kind} onChange={(e) => set("kind", e.target.value)}>
+                    {DECOR_KINDS.map((k) => (
+                      <option key={k} value={k}>
+                        {DECOR_KIND_LABELS[k]}
+                      </option>
+                    ))}
+                  </select>
+                </PxField>
+                <PxField label="Бонус дохода, % (0-10)">
+                  <input className={inputClass} type="number" min={0} max={10} step="0.1" value={form.bonus} onChange={(e) => set("bonus", e.target.value)} placeholder="0" />
+                </PxField>
+              </>
+            )}
+
+            {section === "racks" && (
+              <PxField label={`Вместимость (${MIN_RACK_CAPACITY}-${MAX_RACK_CAPACITY} майнеров)`}>
+                <input
+                  className={inputClass}
+                  type="number"
+                  min={MIN_RACK_CAPACITY}
+                  max={MAX_RACK_CAPACITY}
+                  step={1}
+                  value={form.capacity}
+                  onChange={(e) => set("capacity", e.target.value)}
+                  required
+                />
+              </PxField>
+            )}
+
+            <PxField label="Цена, OVK">
+              <input className={inputClass} type="number" min={0} step="any" value={form.price} onChange={(e) => set("price", e.target.value)} required />
+            </PxField>
+          </div>
+
+          <SpriteField value={form.sprite} onChange={(v) => set("sprite", v)} />
+
+          {result && (
+            <div className={cn("px-panel p-3 text-xs", result.ok ? "text-[var(--px-green)]" : "text-[var(--px-red)]")} role={result.ok ? "status" : "alert"}>
+              {result.text}
+            </div>
+          )}
+
+          <div className="flex justify-end">
+            <Button type="submit" variant="gold" disabled={saving}>
+              {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <PackagePlus className="w-4 h-4" />}
+              Создать
+            </Button>
+          </div>
+        </form>
+
+        <div className="flex flex-col min-w-0">
+          <div className="px-3 py-2 px-label border-b-[3px] border-[var(--px-outline)] bg-[var(--px-panel-2)]">
+            {section === "miners" ? "Добавленные майнеры (#101+)" : `Каталог: ${active.label.toLowerCase()}`}
+          </div>
+          {catalog?.error && <p className="p-3 text-[11px] text-[var(--px-yellow)]">{catalog.error}</p>}
+          <CatalogList rows={rows} empty="Пока пусто" />
+        </div>
+      </div>
+    </section>
+  );
+}

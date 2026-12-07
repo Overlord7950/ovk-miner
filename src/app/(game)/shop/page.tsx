@@ -6,16 +6,15 @@ import { useGame } from "@/context/GameContext";
 import { ShopGrid } from "@/components/shop/ShopGrid";
 import { GeneratorShopSection } from "@/components/shop/GeneratorShopSection";
 import { DecorShopSection } from "@/components/shop/DecorShopSection";
-import { RackShopSection } from "@/components/shop/RackShopSection";
 import { Card, CardContent } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { formatOVK } from "@/lib/utils";
-import { Coins, Loader2, Store, AlertTriangle, RefreshCw, Activity, Cpu, Zap, Sparkles, Server } from "lucide-react";
+import { Coins, Loader2, Store, AlertTriangle, RefreshCw, Activity, Cpu, Zap, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-type TabType = "miners" | "racks" | "generators" | "decor";
+type TabType = "miners" | "generators" | "decor";
 
-const TABS: TabType[] = ["miners", "racks", "generators", "decor"];
+const TABS: TabType[] = ["miners", "generators", "decor"];
 
 export default function ShopPage() {
   const { user, profile, stats, isLoading, error } = useGame();
@@ -115,16 +114,6 @@ export default function ShopPage() {
             <span>Майнеры</span>
           </button>
           <button
-            onClick={() => setActiveTab("racks")}
-            className={cn(
-              "pxl-tab",
-              activeTab === "racks" && "pxl-tab-active"
-            )}
-          >
-            <Server className="w-4 h-4" />
-            <span>Стеллажи</span>
-          </button>
-          <button
             onClick={() => setActiveTab("generators")}
             className={cn(
               "pxl-tab",
@@ -148,7 +137,6 @@ export default function ShopPage() {
 
         <div className="pxl-shop-content">
           {activeTab === "miners" && <ShopGrid />}
-          {activeTab === "racks" && <RackShopSection />}
           {activeTab === "generators" && <GeneratorShopSection />}
           {activeTab === "decor" && <DecorShopSection />}
         </div>

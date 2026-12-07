@@ -99,6 +99,8 @@ export function MinerCard({ miner, canAfford }: MinerCardProps) {
           <MinerVisual
             minerId={miner.id}
             tier={miner.tier}
+            imageUrl={miner.image_url}
+            rarity={miner.rarity}
             isActive={isHovered}
             size="lg"
           />

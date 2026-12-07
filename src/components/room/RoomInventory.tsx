@@ -171,12 +171,12 @@ export function RoomInventory({
             {mergeOptions.map(({ miner, target, count }) => (
               <div key={miner.id} className="merge-row">
                 <div className="merge-side">
-                  <MinerVisual minerId={miner.id} tier={miner.tier} size="sm" />
+                  <MinerVisual minerId={miner.id} tier={miner.tier} imageUrl={miner.image_url} rarity={miner.rarity} size="sm" />
                   <span className="merge-count">×{MERGE_COUNT}</span>
                 </div>
                 <ArrowRight className="w-4 h-4 text-dark-muted flex-shrink-0" />
                 <div className="merge-side">
-                  <MinerVisual minerId={target.id} tier={target.tier} size="sm" />
+                  <MinerVisual minerId={target.id} tier={target.tier} imageUrl={target.image_url} rarity={target.rarity} size="sm" />
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="text-xs font-bold truncate">{target.name}</div>
@@ -260,6 +260,8 @@ export function RoomInventory({
                   <MinerVisual
                     minerId={miner.id}
                     tier={miner.tier}
+                    imageUrl={miner.image_url}
+                    rarity={miner.rarity}
                     isActive={false}
                     size="sm"
                   />

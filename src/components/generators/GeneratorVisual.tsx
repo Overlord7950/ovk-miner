@@ -11,6 +11,7 @@ interface GeneratorVisualProps {
   isActive?: boolean;
   size?: "sm" | "md" | "lg";
   className?: string;
+  imageUrl?: string | null;
 }
 
 function getColorScheme(tier: number): {
@@ -36,7 +37,7 @@ function getColorScheme(tier: number): {
   return schemes[Math.min(tier - 1, 9)];
 }
 
-export function GeneratorVisual({ generatorId, tier, iconKey, isActive = false, size = "md", className }: GeneratorVisualProps) {
+export function GeneratorVisual({ generatorId, tier, iconKey, isActive = false, size = "md", className, imageUrl }: GeneratorVisualProps) {
   const { settings } = useSettings();
   const colors = useMemo(() => getColorScheme(tier), [tier]);
   const animate = isActive && settings.animations;
@@ -51,6 +52,14 @@ export function GeneratorVisual({ generatorId, tier, iconKey, isActive = false, 
   const hasDoubleCore = tier >= 5;
   const hasOrbital = tier >= 7;
   const isUltimate = tier === 10;
+
+  if (imageUrl) {
+    return (
+      <div className={cn("pgv-wrapper pgv-sprite", sizeClasses[size], className)}>
+        <img src={imageUrl} alt="" className={cn("px-sprite-img", animate && "px-sprite-bob")} draggable={false} />
+      </div>
+    );
+  }
 
   return (
     <div

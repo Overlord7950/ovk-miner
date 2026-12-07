@@ -133,6 +133,7 @@ export function GeneratorShopSection() {
                       generatorId={gen.id}
                       tier={gen.tier}
                       iconKey={gen.icon_key}
+                      imageUrl={gen.image_url}
                       isActive={true}
                       size="sm"
                     />
@@ -207,6 +208,7 @@ export function GeneratorShopSection() {
                     generatorId={generator.id}
                     tier={generator.tier}
                     iconKey={generator.icon_key}
+                    imageUrl={generator.image_url}
                     isActive={false}
                     size="md"
                   />

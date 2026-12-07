@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useGame } from "@/context/GameContext";
 import { useSettings } from "@/context/SettingsContext";
 import { RoomInventory } from "./RoomInventory";
-import { RackGrid } from "./RackGrid";
+import { RoomRacks } from "./RoomRacks";
 import { RoomDecor } from "./RoomDecor";
 import { SceneSlot, type ISlotScene } from "./SceneSlot";
 import { MinerInfoCard, type IMinerUpgradeInfo } from "./MinerInfoCard";
@@ -19,13 +19,9 @@ import { mergeMiners } from "@/actions/inventory";
 import { MAX_MINER_ID, MERGE_COUNT, MERGE_STEP } from "@/lib/game/merge";
 import { getEquippedDecor } from "@/lib/game/decor";
 import {
-  SHELF_SLOTS,
-  SHELF_TIERS,
-  SLOTS_PER_TIER,
   getFreeSlots,
   getMinerStatus,
   getMinerCapacity,
-  getRackCount,
 } from "@/lib/game/placement";
 import { useBlockTimer, BLOCK_SECONDS } from "@/hooks/useBlockTimer";
 import { useSfx } from "@/hooks/useSfx";
@@ -219,7 +215,6 @@ export function PixelRoom() {
   }
 
   const usableSlots = getMinerCapacity(profile);
-  const unlockedSlots = Math.min(usableSlots, SHELF_SLOTS);
   const slotMiners = new Map<number, UserMiner>(
     stats.placedMiners
       .filter((um) => um.slot_index !== null)
@@ -436,16 +431,6 @@ export function PixelRoom() {
     ? Math.min((stats.totalPowerWatts / stats.availablePowerWatts) * 100, 100)
     : 0;
 
-  const tiers = Array.from({ length: SHELF_TIERS }, (_, tierIndex) => {
-    const startSlot = tierIndex * SLOTS_PER_TIER;
-    const slots = Array.from({ length: SLOTS_PER_TIER }, (_, i) => {
-      const slotIndex = startSlot + i;
-      const isUnlocked = slotIndex < unlockedSlots;
-      return { slotIndex, isUnlocked };
-    });
-    return { tierIndex, slots };
-  });
-
   const genSlots = Array.from({ length: GEN_SLOTS }, (_, i) => {
     const slotIndex = i + 1;
     const isUnlocked = slotIndex <= unlockedGenSlots;
@@ -464,7 +449,14 @@ export function PixelRoom() {
           data-wall={equippedDecor.wall?.key}
           data-floor={equippedDecor.floor?.key}
         >
-          <div className="rc-wall">
+          <div
+            className="rc-wall"
+            style={
+              equippedDecor.wall?.image_url
+                ? { backgroundImage: `url("${equippedDecor.wall.image_url}")`, backgroundSize: "auto 100%" }
+                : undefined
+            }
+          >
             <div className="rc-wall-grid" />
             <div className="rc-baseboard" />
           </div>
@@ -489,7 +481,9 @@ export function PixelRoom() {
             <div
               className="rc-floor-planks"
               style={
-                !equippedDecor.floor && pxScale > 0
+                equippedDecor.floor?.image_url
+                  ? { backgroundImage: `url("${equippedDecor.floor.image_url}")`, backgroundSize: "auto 50%" }
+                  : !equippedDecor.floor && pxScale > 0
                   ? {
                       backgroundImage: FLOOR_TILE_URI,
                       backgroundSize: `${FLOOR_TILE_W * pxScale}px ${FLOOR_TILE_H * pxScale}px`,
@@ -512,40 +506,11 @@ export function PixelRoom() {
 
           {pxScale > 0 && <PixelSprite className="pxo-plant" frame={PLANT_FRAME} scale={pxScale} />}
 
-          <div className="rc-shelf">
-            <div className="rc-shelf-frame">
-              <div className="rc-shelf-post rc-post-l" />
-              <div className="rc-shelf-post rc-post-r" />
-
-              <div className="rc-shelf-top">
-                <span className="rc-shelf-label">MINERS</span>
-                <div className={cn("rc-shelf-led", stats.usedSlots > 0 && "rc-led-on")} />
-              </div>
-
-              <div className="rc-shelf-tiers">
-                {tiers.map(({ tierIndex, slots }) => (
-                  <div key={tierIndex} className="rc-tier">
-                    <div className="rc-tier-board" />
-                    <div className="rc-tier-slots">
-                      {slots.map(({ slotIndex, isUnlocked }) => (
-                        <div key={slotIndex} className="rc-tier-slot">
-                          <SceneSlot scene={scene} slotIndex={slotIndex} isLocked={!isUnlocked} />
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <div className="rc-shelf-base" />
-            </div>
-            <div className="rc-shelf-count">{stats.usedSlots}/{usableSlots}</div>
-            {blockFloat && settings.animations && (
-              <span key={blockFloat.key} className="ovk-float ovk-float-block">
-                {blockFloat.text}
-              </span>
-            )}
-          </div>
+          <RoomRacks
+            scene={scene}
+            blockFloat={blockFloat && settings.animations ? blockFloat : null}
+            onNotify={placement.notify}
+          />
 
           <div className="rc-floor-gens-area">
             <div className="rc-gens-info">
@@ -712,8 +677,6 @@ export function PixelRoom() {
           }}
         />
       )}
-
-      <RackGrid rackCount={getRackCount(profile)} scene={scene} />
 
       <RoomInventory
         selectedSlot={selectedMinerSlot}

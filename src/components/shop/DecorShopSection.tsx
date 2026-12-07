@@ -125,7 +125,13 @@ export function DecorShopSection() {
                 const isBusy = busyKey === item.key;
                 return (
                   <div key={item.key} className={cn("px-panel decor-card", own?.equipped && "decor-card-on")}>
-                    <div className={`decor-preview decor-preview-${item.kind} dcp-${item.key}`} />
+                    {item.image_url ? (
+                      <div className="decor-preview decor-preview-sprite">
+                        <img src={item.image_url} alt={item.name} className="px-sprite-img" draggable={false} />
+                      </div>
+                    ) : (
+                      <div className={`decor-preview decor-preview-${item.kind} dcp-${item.key}`} />
+                    )}
                     <div className="p-3 flex-1 flex flex-col gap-2">
                       <div className="flex items-start justify-between gap-2">
                         <div className="font-bold text-sm">{item.name}</div>

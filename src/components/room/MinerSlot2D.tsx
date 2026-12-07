@@ -8,7 +8,7 @@ import { useGame } from "@/context/GameContext";
 import { useSettings } from "@/context/SettingsContext";
 import { useSfx } from "@/hooks/useSfx";
 import { X, Loader2, Lock } from "lucide-react";
-import { MinerVisual, getRarityClass, type RarityClass } from "@/components/miners/MinerVisual";
+import { MinerVisual, resolveRarity, type RarityClass } from "@/components/miners/MinerVisual";
 
 /** MIME-тип для drag&drop майнеров по сцене (значение — id user_miner) */
 export const MINER_DRAG_TYPE = "application/x-ovk-miner";
@@ -84,7 +84,7 @@ export function MinerSlot2D({
   const miner = userMiner?.miner as Miner | undefined;
   const isEmpty = !userMiner || !miner;
 
-  const rarity = useMemo(() => miner ? getRarityClass(miner.id) : "common", [miner]);
+  const rarity = useMemo(() => miner ? resolveRarity(miner.id, miner.rarity) : "common", [miner]);
 
   const handleRemove = async (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -221,6 +221,8 @@ export function MinerSlot2D({
       <MinerVisual
         minerId={miner.id}
         tier={miner.tier}
+        imageUrl={miner.image_url}
+        rarity={miner.rarity}
         isActive={animate && !isPowerDeficit}
         isPowerDeficit={isPowerDeficit}
         size="sm"

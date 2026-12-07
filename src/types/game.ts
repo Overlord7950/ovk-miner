@@ -11,6 +11,7 @@ export interface Miner {
   image_url?: string | null;
   description?: string | null;
   is_active?: boolean | null;
+  rarity?: string | null;
 }
 
 export interface UserMiner {
@@ -31,6 +32,7 @@ export interface Generator {
   is_starter: boolean;
   icon_key: string;
   description?: string | null;
+  image_url?: string | null;
 }
 
 export interface UserGenerator {
@@ -49,6 +51,7 @@ export interface Profile {
   last_sync_at: string;
   office_slots: number;
   rack_count?: number | null;
+  rack_layout?: unknown;
   unlocked_gen_slots: number;
   free_name_change_used: boolean;
   player_level: number;
@@ -119,6 +122,16 @@ export interface DecorItem {
   bonus_percent: number;
   description: string | null;
   sort_order: number;
+  image_url?: string | null;
+}
+
+export interface RackItem {
+  id: number;
+  name: string;
+  capacity: number;
+  price_ovk: number;
+  image_url?: string | null;
+  sort_order: number;
 }
 
 export interface UserDecor {
@@ -174,6 +187,7 @@ export interface UpgradeResult {
   newBalance?: number;
   newSlots?: number;
   newRacks?: number;
+  newLayout?: Array<{ id: number | null; cap: number }>;
   newGenSlots?: number;
 }
 

@@ -10,6 +10,8 @@ import {
   SLOTS_PER_RACK,
   getMinerCapacity,
   getRackCount,
+  getRackLayout,
+  type IRackLayoutEntry,
   PG_UNIQUE_VIOLATION,
   PLACEMENT_ERROR_MESSAGES,
   validatePlacement,
@@ -340,7 +342,7 @@ export async function sellMiner(
   return { success: true, message: `Продано за ${sellPrice.toFixed(2)} OVK` };
 }
 
-export async function buyRack(): Promise<UpgradeResult> {
+export async function buyRack(rackItemId: number | null = null): Promise<UpgradeResult> {
   const supabase = await createClient();
 
   const {
@@ -373,9 +375,41 @@ export async function buyRack(): Promise<UpgradeResult> {
   }
 
   const owned = getRackCount(profile);
-  const cost = getRackCost(owned);
+  if (owned >= MAX_RACKS) {
+    return { success: false, message: `Достигнут максимум стеллажей (${MAX_RACKS})` };
+  }
 
-  if (owned >= MAX_RACKS || cost === null) {
+  let cost: number | null;
+  let entry: IRackLayoutEntry;
+  let rackName = "Стеллаж";
+
+  if (rackItemId === null) {
+    cost = getRackCost(owned);
+    entry = { id: null, cap: SLOTS_PER_RACK };
+  } else {
+    if (!Number.isInteger(rackItemId) || rackItemId <= 0) {
+      return { success: false, message: "Некорректный стеллаж" };
+    }
+    if (!("rack_layout" in profile)) {
+      return {
+        success: false,
+        message: "Каталог стеллажей не включён. Выполните supabase/admin-catalog-migration.sql",
+      };
+    }
+    const { data: item, error: itemError } = await supabase
+      .from("rack_items")
+      .select("id, name, capacity, price_ovk")
+      .eq("id", rackItemId)
+      .maybeSingle();
+    if (itemError || !item) {
+      return { success: false, message: "Стеллаж не найден в каталоге" };
+    }
+    cost = Number(item.price_ovk);
+    entry = { id: item.id, cap: Number(item.capacity) };
+    rackName = item.name;
+  }
+
+  if (cost === null || !Number.isFinite(cost)) {
     return { success: false, message: `Достигнут максимум стеллажей (${MAX_RACKS})` };
   }
 
@@ -386,15 +420,22 @@ export async function buyRack(): Promise<UpgradeResult> {
 
   const newBalance = balance - cost;
   const newRacks = owned + 1;
+  const newLayout = [...getRackLayout(profile), entry];
+  const newSlots = getMinerCapacity({ rack_count: newRacks, rack_layout: newLayout });
+
+  const update: Record<string, unknown> = {
+    balance_ovk: newBalance,
+    rack_count: newRacks,
+    office_slots: newSlots,
+    updated_at: new Date().toISOString(),
+  };
+  if ("rack_layout" in profile) {
+    update.rack_layout = newLayout;
+  }
 
   const { data: updated, error: updateError } = await supabase
     .from("profiles")
-    .update({
-      balance_ovk: newBalance,
-      rack_count: newRacks,
-      office_slots: newRacks * SLOTS_PER_RACK,
-      updated_at: new Date().toISOString(),
-    })
+    .update(update)
     .eq("id", user.id)
     .eq("rack_count", profile.rack_count)
     .select("id");
@@ -412,10 +453,11 @@ export async function buyRack(): Promise<UpgradeResult> {
 
   return {
     success: true,
-    message: `Стеллаж #${newRacks} установлен!`,
+    message: `${rackName} #${newRacks} установлен!`,
     newBalance,
     newRacks,
-    newSlots: newRacks * SLOTS_PER_RACK,
+    newSlots,
+    newLayout,
   };
 }
 

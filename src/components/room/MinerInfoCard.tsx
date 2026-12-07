@@ -4,8 +4,9 @@ import { useEffect, useState } from "react";
 import type { Miner, UserMiner } from "@/types/game";
 import { calculateROI, cn, formatDuration, formatOVK, formatOVKRate, formatPower, getTierColor } from "@/lib/utils";
 import { MinerVisual } from "@/components/miners/MinerVisual";
-import { getSlotZone, type TMinerStatus } from "@/lib/game/placement";
+import { getRackIndex, type TMinerStatus } from "@/lib/game/placement";
 import { Button } from "@/components/ui/Button";
+import { useGame } from "@/context/GameContext";
 import { ArrowUpCircle, Coins, Info, Move, PackageOpen, Repeat, X, Zap, ZapOff } from "lucide-react";
 
 export interface IMinerUpgradeInfo {
@@ -66,6 +67,7 @@ export function MinerInfoCard({
   onSwap,
   onClose,
 }: MinerInfoCardProps) {
+  const { profile } = useGame();
   const [view, setView] = useState<TCardView>("main");
 
   useEffect(() => {
@@ -76,7 +78,7 @@ export function MinerInfoCard({
   if (!miner || userMiner.slot_index === null) return null;
 
   const slot = userMiner.slot_index;
-  const zone = getSlotZone(slot) === "shelf" ? "Полка" : "Стойка";
+  const zone = `Стеллаж #${getRackIndex(slot, profile) + 1}`;
   const statusView = STATUS_VIEW[status];
   const income = status === "working" ? miner.ovk_per_minute * incomeMultiplier : 0;
   const share = totalOvkPerMinute > 0 ? income / totalOvkPerMinute : 0;
@@ -105,6 +107,8 @@ export function MinerInfoCard({
           <MinerVisual
             minerId={miner.id}
             tier={miner.tier}
+            imageUrl={miner.image_url}
+            rarity={miner.rarity}
             isActive={status === "working"}
             isPowerDeficit={status === "no_power"}
             size="md"

@@ -11,7 +11,7 @@ import { PX, RGB_CYCLE } from "./palette";
 export const ANIM_FRAMES = 4;
 
 /** Размер «логической» комнаты в арт-пикселях: от него считается единый масштаб */
-export const ROOM_ART_W = 356;
+export const ROOM_ART_W = 500;
 export const ROOM_ART_H = 200;
 
 export const WORKSTATION_W = 140;

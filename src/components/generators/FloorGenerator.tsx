@@ -47,6 +47,14 @@ export function FloorGenerator({ slotIndex, generator, isUnlocked, animFrame, an
     );
   }
 
+  if (generator.image_url) {
+    return (
+      <div className={cn("fgen fgen-active fgen-sprite", animate && "fgen-animate")} title={generator.name}>
+        <img src={generator.image_url} alt={generator.name} className="px-sprite-img" draggable={false} />
+      </div>
+    );
+  }
+
   const colors = TIER_COLORS[generator.tier] || TIER_COLORS[1];
   const hasTurbines = generator.tier >= 3;
   const hasDoubleCore = generator.tier >= 6;

@@ -7,16 +7,21 @@ interface RoomDecorProps {
   animate: boolean;
 }
 
-/**
- * Купленный декор, нарисованный CSS-пикселями поверх комнаты.
- * Стены и пол меняются через data-атрибуты на .rc-room (см. night-cycle.css).
- */
+function DecorSprite({ item, className }: { item: DecorItem; className: string }) {
+  return (
+    <div className={`dc-sprite ${className}`} title={item.name}>
+      <img src={item.image_url ?? ""} alt={item.name} className="px-sprite-img" draggable={false} />
+    </div>
+  );
+}
+
 export function RoomDecor({ equipped, animate }: RoomDecorProps) {
   const { poster, neon, rug } = equipped;
 
   return (
     <>
-      {poster && (
+      {poster?.image_url && <DecorSprite item={poster} className="dc-sprite-poster" />}
+      {poster && !poster.image_url && (
         <div className={`dc-poster dc-${poster.key}`} title={poster.name}>
           <div className="dc-poster-inner">
             {poster.key === "poster_hodl" && <span className="dc-poster-text">HODL</span>}
@@ -37,7 +42,8 @@ export function RoomDecor({ equipped, animate }: RoomDecorProps) {
         </div>
       )}
 
-      {neon && (
+      {neon?.image_url && <DecorSprite item={neon} className="dc-sprite-neon" />}
+      {neon && !neon.image_url && (
         <div
           className={`dc-neon dc-${neon.key} ${animate ? "dc-neon-on" : ""}`}
           title={neon.name}
@@ -48,7 +54,8 @@ export function RoomDecor({ equipped, animate }: RoomDecorProps) {
         </div>
       )}
 
-      {rug && <div className={`dc-rug dc-${rug.key}`} title={rug.name} />}
+      {rug?.image_url && <DecorSprite item={rug} className="dc-sprite-rug" />}
+      {rug && !rug.image_url && <div className={`dc-rug dc-${rug.key}`} title={rug.name} />}
     </>
   );
 }
