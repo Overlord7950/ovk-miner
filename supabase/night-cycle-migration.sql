@@ -12,6 +12,9 @@
 -- auth.uid() — клиент не может напрямую писать в новые таблицы.
 -- ==========================================================================
 
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS is_banned BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS unlocked_gen_slots INTEGER NOT NULL DEFAULT 1;
+
 -- --------------------------------------------------------------------------
 -- 1. АРКАДА И БУСТЫ
 -- --------------------------------------------------------------------------
