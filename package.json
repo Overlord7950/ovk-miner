@@ -8,7 +8,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --import ./tests/setup/register.mjs --test tests/economy.test.ts tests/features.test.ts tests/sql-contract.test.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.5.0",
