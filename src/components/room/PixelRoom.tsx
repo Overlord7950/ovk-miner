@@ -24,7 +24,8 @@ import {
   SLOTS_PER_TIER,
   getFreeSlots,
   getMinerStatus,
-  getUsableSlotCount,
+  getMinerCapacity,
+  getRackCount,
 } from "@/lib/game/placement";
 import { useBlockTimer, BLOCK_SECONDS } from "@/hooks/useBlockTimer";
 import { useSfx } from "@/hooks/useSfx";
@@ -39,9 +40,6 @@ import {
   FLOOR_TILE_W,
   FLOOR_TILE_H,
   PLANT_FRAME,
-  POSTER_OVK_FRAME,
-  POSTER_SMALL_FRAME,
-  getClockFrame,
   getFloorLampFrame,
   getWorkstationFrame,
 } from "@/lib/pixel/office-sprites";
@@ -220,7 +218,7 @@ export function PixelRoom() {
     return null;
   }
 
-  const usableSlots = getUsableSlotCount(profile.office_slots);
+  const usableSlots = getMinerCapacity(profile);
   const unlockedSlots = Math.min(usableSlots, SHELF_SLOTS);
   const slotMiners = new Map<number, UserMiner>(
     stats.placedMiners
@@ -243,7 +241,7 @@ export function PixelRoom() {
   const offMiners = stats.usedSlots - stats.poweredMinerIds.size;
 
   // --- Размещение майнеров -------------------------------------------------
-  const freeSlots = getFreeSlots(userMiners, profile.office_slots);
+  const freeSlots = getFreeSlots(userMiners, usableSlots);
   const activeId = draggingId ?? armedId;
   const armedMiner = activeId ? userMiners.find((um) => um.id === activeId) : undefined;
   // Подсветка свободных зон, пока игрок выбирает, куда поставить майнер
@@ -471,13 +469,6 @@ export function PixelRoom() {
             <div className="rc-baseboard" />
           </div>
 
-          {/* Атмосфера дата-центра: кабель-канал под потолком */}
-          <div className="rc-dc-tray" />
-          <div className="rc-dc-drop rc-dc-drop-1" />
-          <div className="rc-dc-drop rc-dc-drop-2" />
-          <div className="rc-dc-drop rc-dc-drop-3" />
-          <div className="rc-dc-drop rc-dc-drop-4" />
-
           {/* Табло мощности майнинга (OVK/мин) */}
           <div className="rc-dc-board">
             <span className="rc-dc-board-label">OVK/MIN</span>
@@ -486,42 +477,12 @@ export function PixelRoom() {
             </span>
           </div>
 
-          {/* Охлаждение: настенный кондиционер */}
-          <div className={cn("rc-dc-ac", settings.animations && "rc-dc-spin")}>
-            <div className="rc-dc-ac-fan">
-              <div className="rc-dc-ac-blade" />
-            </div>
-            <div className="rc-dc-ac-grill">
-              <span />
-              <span />
-              <span />
-            </div>
-            <div className="rc-dc-ac-led" />
-          </div>
-          <div className={cn("rc-dc-airflow", settings.animations && "rc-dc-airflow-on")} />
-
-          <div className="rc-window">
-            <div className="rc-window-frame-outer" />
-            <div className="rc-window-glass">
-              <div className="rc-sky" />
-              <div className="rc-cloud rc-cloud-1" />
-              <div className="rc-cloud rc-cloud-2" />
-            </div>
-            <div className="rc-window-sill" />
-          </div>
-
-          {/* Pixel-art декор стены и рабочая зона: единая пиксельная сетка (pxScale) */}
           {pxScale > 0 && (
-            <>
-              <PixelSprite className="pxo-poster-ovk" frame={POSTER_OVK_FRAME} scale={pxScale} />
-              <PixelSprite className="pxo-clock" frame={getClockFrame(animFrame)} scale={pxScale} />
-              <PixelSprite className="pxo-poster-sm" frame={POSTER_SMALL_FRAME} scale={pxScale} />
-              <PixelSprite
-                className="pxo-lamp"
-                frame={getFloorLampFrame(settings.animations)}
-                scale={pxScale}
-              />
-            </>
+            <PixelSprite
+              className="pxo-lamp"
+              frame={getFloorLampFrame(settings.animations)}
+              scale={pxScale}
+            />
           )}
 
           <div className="rc-floor">
@@ -752,7 +713,7 @@ export function PixelRoom() {
         />
       )}
 
-      <RackGrid firstSlot={SHELF_SLOTS} totalSlots={usableSlots} scene={scene} />
+      <RackGrid rackCount={getRackCount(profile)} scene={scene} />
 
       <RoomInventory
         selectedSlot={selectedMinerSlot}

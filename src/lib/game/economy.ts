@@ -210,3 +210,10 @@ export function getGeneratorSlotUpgradeCost(currentGenSlots: number): number {
 export function getOvkPerHour(ovkPerMinute: number): number {
   return ovkPerMinute * 60;
 }
+
+export const RACK_PRICES: readonly number[] = [0, 200, 2500, 30000];
+
+export function getRackCost(ownedRacks: number): number | null {
+  const owned = Math.max(1, Math.floor(ownedRacks));
+  return owned < RACK_PRICES.length ? RACK_PRICES[owned] : null;
+}

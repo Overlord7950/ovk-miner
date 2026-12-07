@@ -11,8 +11,34 @@ import { distributePower } from "./economy";
 export const SHELF_TIERS = 3;
 export const SLOTS_PER_TIER = 2;
 export const SHELF_SLOTS = SHELF_TIERS * SLOTS_PER_TIER;
-/** Максимум слотов офиса (совпадает с лимитом upgradeOfficeSlots) */
-export const MAX_OFFICE_SLOTS = 24;
+export const SLOTS_PER_RACK = SHELF_SLOTS;
+export const STARTER_RACKS = 1;
+export const MAX_RACKS = 4;
+export const MAX_OFFICE_SLOTS = MAX_RACKS * SLOTS_PER_RACK;
+
+export interface IRackOwner {
+  rack_count?: number | null;
+  office_slots?: number | null;
+}
+
+export function getRackCount(owner: IRackOwner | null | undefined): number {
+  if (!owner) return STARTER_RACKS;
+  const raw = Number(owner.rack_count);
+  if (Number.isFinite(raw) && raw >= 1) return Math.min(Math.floor(raw), MAX_RACKS);
+  const legacy = Number(owner.office_slots);
+  if (Number.isFinite(legacy) && legacy > 0) {
+    return Math.min(Math.max(STARTER_RACKS, Math.ceil(legacy / SLOTS_PER_RACK)), MAX_RACKS);
+  }
+  return STARTER_RACKS;
+}
+
+export function getMinerCapacity(owner: IRackOwner | null | undefined): number {
+  return getRackCount(owner) * SLOTS_PER_RACK;
+}
+
+export function getRackIndex(slotIndex: number): number {
+  return Math.floor(slotIndex / SLOTS_PER_RACK);
+}
 
 /** Зона слота: полка в 2D-комнате или серверная стойка-расширение под ней */
 export type TSlotZone = "shelf" | "rack";
@@ -49,7 +75,7 @@ export type TPlacementError =
 
 export const PLACEMENT_ERROR_MESSAGES: Record<TPlacementError, string> = {
   invalid_slot: "Некорректный слот",
-  out_of_bounds: "Слот недоступен — расширьте офис",
+  out_of_bounds: "Слот недоступен — купите стеллаж в магазине",
   not_found: "Майнер не найден",
   already_placed: "Майнер уже размещён",
   not_placed: "Майнер не установлен в офисе",

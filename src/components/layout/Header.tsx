@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import { formatOVK, formatOVKRate } from "@/lib/utils";
 import { useGame } from "@/context/GameContext";
 import { useSettings } from "@/context/SettingsContext";
-import { Building2, Store, User, LogOut, Settings, Cpu, Gamepad2 } from "lucide-react";
+import { Building2, Store, User, LogOut, Settings, Cpu } from "lucide-react";
 import { signOut } from "@/actions/auth";
 
 const authRoutes = ["/login", "/register"];
@@ -26,7 +26,6 @@ export function Header() {
   const navItems = [
     { href: "/office", label: "Офис", icon: Building2 },
     { href: "/shop", label: "Магазин", icon: Store },
-    { href: "/arcade", label: "Аркада", icon: Gamepad2 },
   ];
 
   return (
@@ -76,15 +75,6 @@ export function Header() {
                       {formatOVKRate(stats.effectiveOvkPerMinute)}/м
                     </span>
                   </div>
-                )}
-
-                {stats && stats.boostPercent > 0 && (
-                  <Link href="/arcade" className="px-chip hidden sm:inline-flex" title="Активный буст аркады">
-                    <Gamepad2 className="w-4 h-4 text-px-yellow" />
-                    <span className="font-pixel text-[9px] text-px-yellow">
-                      +{stats.boostPercent.toFixed(1)}%
-                    </span>
-                  </Link>
                 )}
 
                 <div className="px-chip" title="Баланс OVK">

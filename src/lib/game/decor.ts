@@ -11,6 +11,38 @@ export const DECOR_KIND_LABELS: Record<DecorKind, string> = {
 
 export const DECOR_KINDS: DecorKind[] = ["poster", "neon", "rug", "wall", "floor"];
 
+type TDecorSeed = [key: string, name: string, kind: DecorKind, price: number, bonus: number, description: string, sort: number];
+
+const DECOR_SEED: TDecorSeed[] = [
+  ["poster_hodl", "Постер «HODL»", "poster", 5, 0.5, "Классика для стены майнера", 10],
+  ["poster_moon", "Постер «To the Moon»", "poster", 60, 1.0, "Ракета летит к луне", 11],
+  ["poster_matrix", "Постер «Matrix»", "poster", 900, 2.0, "Зелёный код бежит по стене", 12],
+  ["rug_basic", "Серый коврик", "rug", 8, 0.5, "Чтобы стул не царапал пол", 20],
+  ["rug_coin", "Ковёр «OVK-монета»", "rug", 120, 1.0, "Круглый ковёр с золотой монетой", 21],
+  ["rug_circuit", "Ковёр «Плата»", "rug", 1500, 2.0, "Узор печатной платы", 22],
+  ["neon_ovk", "Неон «OVK»", "neon", 40, 1.0, "Зелёная неоновая вывеска", 30],
+  ["neon_bolt", "Неон «Молния»", "neon", 400, 1.5, "Жёлтая молния над стойкой", 31],
+  ["neon_rainbow", "Неон «Rainbow»", "neon", 6000, 2.0, "Переливается всеми цветами", 32],
+  ["wall_brick", "Кирпичные стены", "wall", 30, 0.5, "Лофт-стиль для гаражного майнинга", 40],
+  ["wall_server", "Стены серверной", "wall", 700, 1.5, "Тёмные панели дата-центра", 41],
+  ["wall_synth", "Стены «Synthwave»", "wall", 9000, 2.0, "Закат 80-х в пикселях", 42],
+  ["floor_tiles", "Плитка", "floor", 25, 0.5, "Чёрно-белая шахматка", 50],
+  ["floor_metal", "Металлический пол", "floor", 650, 1.5, "Рифлёный пол технозоны", 51],
+  ["floor_grid", "Неоновая сетка", "floor", 8000, 2.0, "Светящаяся сетка киберпространства", 52],
+];
+
+export const DEFAULT_DECOR_CATALOG: DecorItem[] = DECOR_SEED.map(
+  ([key, name, kind, price_ovk, bonus_percent, description, sort_order]) => ({
+    key,
+    name,
+    kind,
+    price_ovk,
+    bonus_percent,
+    description,
+    sort_order,
+  })
+);
+
 /** Надетые предметы по типам (по одному на тип) */
 export function getEquippedDecor(
   userDecor: UserDecor[],

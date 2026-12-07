@@ -9,33 +9,21 @@ import { DECOR_KINDS, DECOR_KIND_LABELS } from "@/lib/game/decor";
 import { MAX_DECOR_PERCENT } from "@/lib/game/economy";
 import { formatOVK, cn } from "@/lib/utils";
 import { useSfx } from "@/hooks/useSfx";
-import { Sparkles, Check, ShoppingCart, AlertTriangle } from "lucide-react";
+import { Sparkles, Check, ShoppingCart } from "lucide-react";
 import type { DecorItem } from "@/types/game";
 
 export function DecorShopSection() {
-  const { profile, stats, decorCatalog, userDecor, setUserDecor, updateBalance } = useGame();
+  const { profile, stats, decorCatalog, userDecor, setUserDecor, updateBalance, refreshDecor } = useGame();
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const sfx = useSfx();
 
   if (!profile) return null;
 
-  if (decorCatalog.length === 0) {
-    return (
-      <div className="px-panel p-6 text-center">
-        <AlertTriangle className="w-8 h-8 mx-auto mb-3 text-px-yellow" />
-        <p className="px-title text-[10px] mb-2">Декор пока недоступен</p>
-        <p className="text-xs text-dark-muted">
-          Выполните <code>supabase/night-cycle-migration.sql</code> в Supabase SQL Editor.
-        </p>
-      </div>
-    );
-  }
-
   const owned = new Map(userDecor.map((ud) => [ud.decor_key, ud]));
 
   const handleBuy = async (item: DecorItem) => {
-    if (busyKey) return;
+    if (busyKey || owned.has(item.key)) return;
     setBusyKey(item.key);
     setMessage(null);
     try {
@@ -60,10 +48,15 @@ export function DecorShopSection() {
           ];
         });
         setMessage({ ok: true, text: `${item.name}: куплено и установлено в комнате` });
+        void refreshDecor();
       } else {
         sfx("error");
         setMessage({ ok: false, text: result.message });
+        void refreshDecor();
       }
+    } catch {
+      sfx("error");
+      setMessage({ ok: false, text: "Ошибка соединения" });
     } finally {
       setBusyKey(null);
     }

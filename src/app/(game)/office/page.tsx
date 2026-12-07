@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useGame } from "@/context/GameContext";
+import { getMinerCapacity } from "@/lib/game/placement";
 import { StatsPanel2D } from "@/components/office/StatsPanel2D";
 import { PixelRoom } from "@/components/room/PixelRoom";
 import { OfflineEarningsModal } from "@/components/office/OfflineEarningsModal";
@@ -99,7 +100,7 @@ export default function OfficePage() {
                   {stats ? (
                     <span className="flex items-center gap-2">
                       <span className="w-2 h-2 bg-px-green animate-blink" />
-                      {stats.usedSlots} из {profile?.office_slots || 0} майнеров работают
+                      {stats.usedSlots} из {getMinerCapacity(profile)} майнеров работают
                     </span>
                   ) : (
                     "Управляйте своими майнерами"

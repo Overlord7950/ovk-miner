@@ -10,6 +10,7 @@ export interface Miner {
   power_watts: number;
   image_url?: string | null;
   description?: string | null;
+  is_active?: boolean | null;
 }
 
 export interface UserMiner {
@@ -47,6 +48,7 @@ export interface Profile {
   balance_ovk: number;
   last_sync_at: string;
   office_slots: number;
+  rack_count?: number | null;
   unlocked_gen_slots: number;
   free_name_change_used: boolean;
   player_level: number;
@@ -171,6 +173,7 @@ export interface UpgradeResult {
   message: string;
   newBalance?: number;
   newSlots?: number;
+  newRacks?: number;
   newGenSlots?: number;
 }
 

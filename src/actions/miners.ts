@@ -3,9 +3,13 @@
 import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import type { PurchaseResult, SlotActionResult, UpgradeResult, Miner, UserMiner } from "@/types/game";
-import { getSlotUpgradeCost } from "@/lib/game/economy";
+import { getRackCost } from "@/lib/game/economy";
+import { isShowcaseMiner } from "@/lib/game/showcase";
 import {
-  MAX_OFFICE_SLOTS,
+  MAX_RACKS,
+  SLOTS_PER_RACK,
+  getMinerCapacity,
+  getRackCount,
   PG_UNIQUE_VIOLATION,
   PLACEMENT_ERROR_MESSAGES,
   validatePlacement,
@@ -40,6 +44,10 @@ export async function purchaseMiner(minerId: number): Promise<PurchaseResult> {
 
   if (minerError || !miner) {
     return { success: false, message: "Майнер не найден" };
+  }
+
+  if (miner.is_active === false || !isShowcaseMiner(miner)) {
+    return { success: false, message: "Этот майнер сейчас недоступен в магазине" };
   }
 
   const { data: profile, error: profileError } = await supabase
@@ -133,7 +141,7 @@ async function applyPlacement(
 
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
-    .select("office_slots, is_banned")
+    .select("*")
     .eq("id", user.id)
     .single();
 
@@ -159,7 +167,7 @@ async function applyPlacement(
     userMiners,
     userMinerId,
     targetSlot,
-    profile.office_slots,
+    getMinerCapacity(profile),
     mode
   );
 
@@ -332,7 +340,7 @@ export async function sellMiner(
   return { success: true, message: `Продано за ${sellPrice.toFixed(2)} OVK` };
 }
 
-export async function upgradeOfficeSlots(): Promise<UpgradeResult> {
+export async function buyRack(): Promise<UpgradeResult> {
   const supabase = await createClient();
 
   const {
@@ -345,7 +353,7 @@ export async function upgradeOfficeSlots(): Promise<UpgradeResult> {
 
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
-    .select("balance_ovk, office_slots, is_banned")
+    .select("*")
     .eq("id", user.id)
     .single();
 
@@ -357,42 +365,57 @@ export async function upgradeOfficeSlots(): Promise<UpgradeResult> {
     return { success: false, message: "Аккаунт заблокирован" };
   }
 
-  const upgradeCost = getSlotUpgradeCost(profile.office_slots);
-
-  if (profile.balance_ovk < upgradeCost) {
+  if (!("rack_count" in profile)) {
     return {
       success: false,
-      message: `Недостаточно OVK. Нужно: ${upgradeCost.toFixed(2)}`,
+      message: "Стеллажи ещё не включены на сервере. Выполните supabase/racks-decor-migration.sql",
     };
   }
 
-  if (profile.office_slots >= MAX_OFFICE_SLOTS) {
-    return { success: false, message: `Достигнут максимум слотов (${MAX_OFFICE_SLOTS})` };
+  const owned = getRackCount(profile);
+  const cost = getRackCost(owned);
+
+  if (owned >= MAX_RACKS || cost === null) {
+    return { success: false, message: `Достигнут максимум стеллажей (${MAX_RACKS})` };
   }
 
-  const newBalance = profile.balance_ovk - upgradeCost;
-  const newSlots = profile.office_slots + 1;
+  const balance = Number(profile.balance_ovk);
+  if (balance < cost) {
+    return { success: false, message: `Недостаточно OVK. Нужно: ${cost.toFixed(2)}` };
+  }
 
-  const { error: updateError } = await supabase
+  const newBalance = balance - cost;
+  const newRacks = owned + 1;
+
+  const { data: updated, error: updateError } = await supabase
     .from("profiles")
     .update({
       balance_ovk: newBalance,
-      office_slots: newSlots,
+      rack_count: newRacks,
+      office_slots: newRacks * SLOTS_PER_RACK,
       updated_at: new Date().toISOString(),
     })
-    .eq("id", user.id);
+    .eq("id", user.id)
+    .eq("rack_count", profile.rack_count)
+    .select("id");
 
   if (updateError) {
-    return { success: false, message: "Ошибка обновления профиля" };
+    return { success: false, message: "Ошибка покупки стеллажа" };
+  }
+
+  if (!updated || updated.length === 0) {
+    return { success: false, message: "Данные устарели — обновите страницу" };
   }
 
   revalidatePath("/office");
+  revalidatePath("/shop");
 
   return {
     success: true,
-    message: `Добавлен слот ${newSlots}!`,
+    message: `Стеллаж #${newRacks} установлен!`,
     newBalance,
-    newSlots,
+    newRacks,
+    newSlots: newRacks * SLOTS_PER_RACK,
   };
 }
 

@@ -1,23 +1,15 @@
 "use client";
 
-import { useState } from "react";
-import Link from "next/link";
-import { Button } from "@/components/ui/Button";
 import { useGame } from "@/context/GameContext";
 import { formatOVK, formatOVKRate, formatPower } from "@/lib/utils";
-import { getSlotUpgradeCost, getOvkPerHour, MAX_BOOST_PERCENT } from "@/lib/game/economy";
-import { getNextBoostExpiry, formatCountdown } from "@/lib/game/arcade";
-import { upgradeOfficeSlots } from "@/actions/miners";
+import { getOvkPerHour } from "@/lib/game/economy";
 import { useBlockTimer, BLOCK_SECONDS } from "@/hooks/useBlockTimer";
-import { useSfx } from "@/hooks/useSfx";
-import { Zap, Server, TrendingUp, Clock, Plus, Activity, AlertTriangle, Cpu, Gamepad2, Sparkles, Box, Save } from "lucide-react";
+import { Zap, TrendingUp, Clock, Activity, AlertTriangle, Cpu, Sparkles, Box, Save } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export function StatsPanel2D() {
-  const { profile, stats, isLoading, error, updateProfile, boosts, lastSavedAt } = useGame();
-  const [isUpgradingSlots, setIsUpgradingSlots] = useState(false);
+  const { profile, stats, isLoading, error, lastSavedAt } = useGame();
   const { progress: blockProgress, secondsLeft } = useBlockTimer();
-  const sfx = useSfx();
 
   if (isLoading) {
     return (
@@ -36,14 +28,8 @@ export function StatsPanel2D() {
   }
 
   const ovkPerHour = getOvkPerHour(stats.effectiveOvkPerMinute);
-  const slotCost = getSlotUpgradeCost(profile.office_slots);
-  const canAffordSlot = profile.balance_ovk >= slotCost;
-  const maxSlots = profile.office_slots >= 24;
   const powerPercent = stats.availablePowerWatts > 0
     ? (stats.totalPowerWatts / stats.availablePowerWatts) * 100
-    : 0;
-  const slotsPercent = profile.office_slots > 0
-    ? (stats.usedSlots / profile.office_slots) * 100
     : 0;
 
   // Цвет шкалы энергии: зелёный → жёлтый (>80%) → красный (дефицит)
@@ -54,30 +40,7 @@ export function StatsPanel2D() {
     : "var(--px-green)";
 
   const offMiners = stats.usedSlots - stats.poweredMinerIds.size;
-  const nextBoostExpiry = getNextBoostExpiry(boosts);
   const blockReward = stats.effectiveOvkPerMinute * (BLOCK_SECONDS / 60);
-
-  const handleUpgradeSlots = async () => {
-    if (isUpgradingSlots || !canAffordSlot || maxSlots) return;
-    setIsUpgradingSlots(true);
-    try {
-      const result = await upgradeOfficeSlots();
-      if (result.success) {
-        sfx("buy");
-        updateProfile({
-          balance_ovk: result.newBalance,
-          office_slots: result.newSlots,
-        });
-      } else {
-        sfx("error");
-        alert(result.message);
-      }
-    } catch (err) {
-      console.error("Error upgrading slots:", err);
-    } finally {
-      setIsUpgradingSlots(false);
-    }
-  };
 
   return (
     <div className="px-panel lg:sticky lg:top-20">
@@ -149,48 +112,12 @@ export function StatsPanel2D() {
           </div>
         </div>
 
-        {/* Буст аркады */}
-        <div className="px-stat">
-          <div className="flex items-center justify-between mb-2">
-            <div className="flex items-center gap-2">
-              <span className="px-icon" style={{ "--px-icon": "var(--px-yellow-dk)" } as React.CSSProperties}>
-                <Gamepad2 className="w-4 h-4" />
-              </span>
-              <span className="px-label">Буст аркады</span>
-            </div>
-            <span
-              className="px-value"
-              style={{ "--px-value": stats.boostPercent > 0 ? "var(--px-yellow)" : "var(--px-muted)" } as React.CSSProperties}
-            >
-              +{stats.boostPercent.toFixed(2)}%
-            </span>
+        {stats.decorPercent > 0 && (
+          <div className="px-stat flex items-center justify-center gap-1 font-pixel text-[8px] text-px-purple">
+            <Sparkles className="w-3 h-3" />
+            Декор: +{stats.decorPercent.toFixed(1)}%
           </div>
-          <div className="px-bar mb-2">
-            <div
-              className="px-bar-fill"
-              style={{ width: `${(stats.boostPercent / MAX_BOOST_PERCENT) * 100}%`, "--bar-color": "var(--px-yellow)" } as React.CSSProperties}
-            />
-          </div>
-          {nextBoostExpiry !== null ? (
-            <div className="text-center font-pixel text-[8px] text-dark-muted mb-2">
-              Истекает через <span className="text-px-yellow">{formatCountdown(nextBoostExpiry)}</span>
-            </div>
-          ) : (
-            <div className="text-center text-[10px] text-dark-muted mb-2">
-              Играйте в мини-игры, чтобы поднять мощность на 24 ч
-            </div>
-          )}
-          <Link href="/arcade" className="px-btn px-btn-gold px-btn-sm w-full" onClick={() => sfx("click")}>
-            <Gamepad2 className="w-3 h-3" />
-            В аркаду
-          </Link>
-          {stats.decorPercent > 0 && (
-            <div className="flex items-center justify-center gap-1 mt-2 font-pixel text-[8px] text-px-purple">
-              <Sparkles className="w-3 h-3" />
-              Декор: +{stats.decorPercent.toFixed(1)}%
-            </div>
-          )}
-        </div>
+        )}
 
         {/* Мощность игрока (аналог Player Power / hashrate) */}
         <div className="px-stat">
@@ -218,46 +145,6 @@ export function StatsPanel2D() {
               </div>
             </div>
           </div>
-        </div>
-
-        {/* Слоты */}
-        <div className="px-stat">
-          <div className="flex items-center justify-between mb-2">
-            <div className="flex items-center gap-2">
-              <span className="px-icon" style={{ "--px-icon": "var(--px-purple)" } as React.CSSProperties}>
-                <Server className="w-4 h-4" />
-              </span>
-              <span className="px-label">Слоты</span>
-            </div>
-            <span className="px-value" style={{ "--px-value": "var(--px-purple)" } as React.CSSProperties}>
-              {stats.usedSlots}/{profile.office_slots}
-            </span>
-          </div>
-
-          <div className="px-bar mb-3">
-            <div
-              className="px-bar-fill"
-              style={{ width: `${slotsPercent}%`, "--bar-color": "var(--px-purple)" } as React.CSSProperties}
-            />
-          </div>
-
-          {!maxSlots ? (
-            <Button
-              size="sm"
-              variant={canAffordSlot ? "purple" : "secondary"}
-              className="w-full"
-              onClick={handleUpgradeSlots}
-              isLoading={isUpgradingSlots}
-              disabled={!canAffordSlot || isUpgradingSlots}
-            >
-              <Plus className="w-3 h-3" />
-              +1 слот • {formatOVK(slotCost)}
-            </Button>
-          ) : (
-            <div className="text-center py-1 px-label" style={{ color: "var(--px-purple)" }}>
-              ✓ Максимум слотов
-            </div>
-          )}
         </div>
 
         {/* Энергия */}

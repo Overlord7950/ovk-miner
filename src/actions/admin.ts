@@ -1,5 +1,6 @@
 "use server";
 
+import { SLOTS_PER_RACK, getRackCount } from "@/lib/game/placement";
 import { createClient } from "@/lib/supabase/server";
 import { createClient as createServiceClient } from "@supabase/supabase-js";
 import { createAdminSession, clearAdminSession, getAdminSession } from "@/lib/admin/session";
@@ -404,10 +405,21 @@ export async function updatePlayerSlots(
 
   const serviceSupabase = getServiceSupabase();
 
-  const { error } = await serviceSupabase
+  const racks = getRackCount({ office_slots: newSlots });
+  const withRacks = await serviceSupabase
     .from("profiles")
-    .update({ office_slots: newSlots, updated_at: new Date().toISOString() })
+    .update({
+      office_slots: racks * SLOTS_PER_RACK,
+      rack_count: racks,
+      updated_at: new Date().toISOString(),
+    })
     .eq("id", playerId);
+  const { error } = withRacks.error
+    ? await serviceSupabase
+        .from("profiles")
+        .update({ office_slots: newSlots, updated_at: new Date().toISOString() })
+        .eq("id", playerId)
+    : withRacks;
 
   if (error) {
     return { success: false, error: "Failed to update slots" };

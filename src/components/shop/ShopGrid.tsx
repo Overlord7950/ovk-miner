@@ -5,12 +5,17 @@ import { MinerCard } from "./MinerCard";
 import { Card, CardContent } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { useGame } from "@/context/GameContext";
+import { isShowcaseMiner } from "@/lib/game/showcase";
 import { cn, getTierColor, getTierBgColor } from "@/lib/utils";
 import type { MinerTier } from "@/types/game";
 import { Filter, ChevronDown, ChevronUp } from "lucide-react";
 
 export function ShopGrid() {
-  const { miners, profile, isLoading } = useGame();
+  const { miners: allMiners, profile, isLoading } = useGame();
+  const miners = useMemo(
+    () => allMiners.filter((m) => m.is_active !== false && isShowcaseMiner(m)),
+    [allMiners]
+  );
   const [selectedTier, setSelectedTier] = useState<MinerTier | "all">("all");
   const [showAffordableOnly, setShowAffordableOnly] = useState(false);
   const [sortBy, setSortBy] = useState<"id" | "price" | "income" | "roi">("id");

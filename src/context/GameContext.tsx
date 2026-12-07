@@ -23,8 +23,8 @@ import type {
   OfflineReport,
 } from "@/types/game";
 import { getOfficeStats, getOvkPerSecond } from "@/lib/game/economy";
-import { getTotalBoostPercent } from "@/lib/game/arcade";
-import { getDecorBonusPercent } from "@/lib/game/decor";
+import { DEFAULT_DECOR_CATALOG, getDecorBonusPercent } from "@/lib/game/decor";
+import { getMinerCapacity } from "@/lib/game/placement";
 import { saveSnapshot } from "@/lib/game/local-save";
 import { hasSignificantEarnings } from "@/lib/game/offline";
 import type { User } from "@supabase/supabase-js";
@@ -116,29 +116,9 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   }, [supabase]);
 
   // Бусты аркады. Если миграция ещё не выполнена — тихо работаем без них.
-  const fetchBoosts = useCallback(async (userId: string): Promise<void> => {
-    try {
-      const { data, error: fetchError } = await supabase
-        .from("arcade_sessions")
-        .select("id, game_key, score, boost_percent, finished_at, boost_expires_at")
-        .eq("user_id", userId)
-        .gt("boost_expires_at", new Date().toISOString())
-        .order("boost_expires_at");
-
-      if (fetchError) {
-        setBoosts([]);
-        return;
-      }
-      setBoosts(
-        ((data || []) as ActiveBoost[]).map((b) => ({
-          ...b,
-          boost_percent: Number(b.boost_percent),
-        }))
-      );
-    } catch {
-      setBoosts([]);
-    }
-  }, [supabase]);
+  const fetchBoosts = useCallback(async (_userId: string): Promise<void> => {
+    setBoosts([]);
+  }, []);
 
   const fetchDecor = useCallback(async (userId: string): Promise<void> => {
     try {
@@ -146,20 +126,21 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         supabase.from("decor_items").select("*").order("sort_order"),
         supabase.from("user_decor").select("*").eq("user_id", userId),
       ]);
-      if (!catalogRes.error) {
-        setDecorCatalog(
-          ((catalogRes.data || []) as DecorItem[]).map((d) => ({
-            ...d,
-            price_ovk: Number(d.price_ovk),
-            bonus_percent: Number(d.bonus_percent),
-          }))
-        );
-      }
+      const remote = catalogRes.error ? [] : ((catalogRes.data || []) as DecorItem[]);
+      setDecorCatalog(
+        remote.length > 0
+          ? remote.map((d) => ({
+              ...d,
+              price_ovk: Number(d.price_ovk),
+              bonus_percent: Number(d.bonus_percent),
+            }))
+          : DEFAULT_DECOR_CATALOG
+      );
       if (!ownedRes.error) {
         setUserDecor((ownedRes.data || []) as UserDecor[]);
       }
     } catch {
-      // Миграция декора не выполнена — комната без декора
+      setDecorCatalog(DEFAULT_DECOR_CATALOG);
     }
   }, [supabase]);
 
@@ -439,12 +420,12 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       const stats = getOfficeStats(
         userMiners,
         miners,
-        profile.office_slots,
+        getMinerCapacity(profile),
         userGenerators,
         generators,
         profile.unlocked_gen_slots,
         {
-          boostPercent: getTotalBoostPercent(boostsRef.current, now),
+          boostPercent: 0,
           decorPercent,
         }
       );
@@ -464,7 +445,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     return () => clearInterval(interval);
     // Зависимости ограничены для избежания пересоздания интервала при каждом обновлении профиля
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profile?.id, userMiners, miners, userGenerators, generators, profile?.office_slots, profile?.unlocked_gen_slots, decorPercent]);
+  }, [profile?.id, userMiners, miners, userGenerators, generators, profile?.office_slots, profile?.rack_count, profile?.unlocked_gen_slots, decorPercent]);
 
   // Автосохранение: сервер + LocalStorage каждые 30 секунд,
   // а также при скрытии вкладки и закрытии страницы
@@ -606,11 +587,11 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     ? getOfficeStats(
         userMiners,
         miners,
-        profile.office_slots,
+        getMinerCapacity(profile),
         userGenerators,
         generators,
         profile.unlocked_gen_slots,
-        { boostPercent: getTotalBoostPercent(boosts), decorPercent }
+        { boostPercent: 0, decorPercent }
       )
     : null;
 

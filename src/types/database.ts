@@ -16,6 +16,7 @@ export interface Database {
           balance_ovk: number;
           last_sync_at: string;
           office_slots: number;
+          rack_count: number;
           unlocked_gen_slots: number;
           role: string;
           free_name_change_used: boolean;
@@ -32,6 +33,7 @@ export interface Database {
           balance_ovk?: number;
           last_sync_at?: string;
           office_slots?: number;
+          rack_count?: number;
           unlocked_gen_slots?: number;
           role?: string;
           free_name_change_used?: boolean;
@@ -48,6 +50,7 @@ export interface Database {
           balance_ovk?: number;
           last_sync_at?: string;
           office_slots?: number;
+          rack_count?: number;
           unlocked_gen_slots?: number;
           role?: string;
           free_name_change_used?: boolean;

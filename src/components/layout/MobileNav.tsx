@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { useGame } from "@/context/GameContext";
-import { Building2, Store, Package, Gamepad2 } from "lucide-react";
+import { Building2, Store, Package } from "lucide-react";
 
 const authRoutes = ["/login", "/register"];
 
@@ -30,12 +30,6 @@ export function MobileNav() {
       badge: null,
     },
     {
-      href: "/arcade",
-      label: "Аркада",
-      icon: Gamepad2,
-      badge: stats && stats.boostPercent > 0 ? `+${Math.round(stats.boostPercent)}%` : null,
-    },
-    {
       href: "/office#inventory",
       label: "Инвентарь",
       icon: Package,
@@ -50,7 +44,6 @@ export function MobileNav() {
           const Icon = item.icon;
           const isActive =
             pathname === item.href ||
-            (item.href === "/arcade" && pathname.startsWith("/arcade/")) ||
             (item.href.includes("#") && pathname === "/office");
 
           return (

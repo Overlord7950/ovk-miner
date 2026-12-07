@@ -10,7 +10,7 @@ import { MinerVisual } from "@/components/miners/MinerVisual";
 import { Package, Loader2, ArrowRight, X, Combine, ZapOff, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { getMergeOptions, MERGE_COUNT } from "@/lib/game/merge";
-import { getFreeSlots, previewPlacementPower } from "@/lib/game/placement";
+import { getFreeSlots, getMinerCapacity, previewPlacementPower } from "@/lib/game/placement";
 import { useSfx } from "@/hooks/useSfx";
 import { useMinerPlacement, type TMinerPlacement } from "@/hooks/useMinerPlacement";
 import { MINER_DRAG_TYPE } from "./MinerSlot2D";
@@ -49,7 +49,7 @@ export function RoomInventory({
 
   const inventoryMiners = stats.inventoryMiners || [];
   const mergeOptions = getMergeOptions(inventoryMiners, miners);
-  const freeSlots = getFreeSlots(userMiners, profile.office_slots);
+  const freeSlots = getFreeSlots(userMiners, getMinerCapacity(profile));
   // Превью питания: для выбранного слота, иначе — для первого свободного
   const previewSlot = selectedSlot ?? freeSlots[0] ?? null;
   const placingId = placement.pendingId;
