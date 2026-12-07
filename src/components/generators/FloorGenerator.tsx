@@ -4,6 +4,26 @@ import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { Lock } from "lucide-react";
 import type { Generator } from "@/types/game";
+import { UpgradeBadge } from "@/components/miners/UpgradeBadge";
+
+function selectableProps(name: string, onSelect?: () => void) {
+  if (!onSelect) return {};
+  return {
+    role: "button" as const,
+    tabIndex: 0,
+    "aria-label": `${name}: управление генератором`,
+    onClick: (e: React.MouseEvent) => {
+      e.stopPropagation();
+      onSelect();
+    },
+    onKeyDown: (e: React.KeyboardEvent) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        onSelect();
+      }
+    },
+  };
+}
 
 interface FloorGeneratorProps {
   slotIndex: number;
@@ -11,6 +31,9 @@ interface FloorGeneratorProps {
   isUnlocked: boolean;
   animFrame: number;
   animate: boolean;
+  upgradeLevel?: number | null;
+  isFocused?: boolean;
+  onSelect?: () => void;
 }
 
 const TIER_COLORS: Record<number, { frame: string; body: string; core: string; glow: string }> = {
@@ -26,7 +49,7 @@ const TIER_COLORS: Record<number, { frame: string; body: string; core: string; g
   10: { frame: "#eab308", body: "#a16207", core: "#fef08a", glow: "rgba(254,240,138,0.7)" },
 };
 
-export function FloorGenerator({ slotIndex, generator, isUnlocked, animFrame, animate }: FloorGeneratorProps) {
+export function FloorGenerator({ slotIndex, generator, isUnlocked, animFrame, animate, upgradeLevel, isFocused, onSelect }: FloorGeneratorProps) {
   if (!isUnlocked) {
     return (
       <div className="fgen fgen-locked">
@@ -49,8 +72,13 @@ export function FloorGenerator({ slotIndex, generator, isUnlocked, animFrame, an
 
   if (generator.image_url) {
     return (
-      <div className={cn("fgen fgen-active fgen-sprite", animate && "fgen-animate")} title={generator.name}>
+      <div
+        className={cn("fgen fgen-active fgen-sprite", animate && "fgen-animate", onSelect && "fgen-selectable", isFocused && "fgen-focused")}
+        title={generator.name}
+        {...selectableProps(generator.name, onSelect)}
+      >
         <img src={generator.image_url} alt={generator.name} className="px-sprite-img" draggable={false} />
+        <UpgradeBadge level={upgradeLevel} className="fgen-upgrade-badge" />
       </div>
     );
   }
@@ -62,7 +90,9 @@ export function FloorGenerator({ slotIndex, generator, isUnlocked, animFrame, an
 
   return (
     <div
-      className={cn("fgen fgen-active", animate && "fgen-animate")}
+      className={cn("fgen fgen-active", animate && "fgen-animate", onSelect && "fgen-selectable", isFocused && "fgen-focused")}
+      title={generator.name}
+      {...selectableProps(generator.name, onSelect)}
       style={{
         "--fgen-frame": colors.frame,
         "--fgen-body": colors.body,
@@ -104,6 +134,7 @@ export function FloorGenerator({ slotIndex, generator, isUnlocked, animFrame, an
         </div>
       </div>
       {animate && <div className="fgen-glow-fx" />}
+      <UpgradeBadge level={upgradeLevel} className="fgen-upgrade-badge" />
     </div>
   );
 }

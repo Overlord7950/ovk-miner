@@ -8,24 +8,16 @@ export interface ArcadeGameConfig {
   title: string;
   tagline: string;
   controls: string;
-  /** Абсолютный потолок очков за забег */
   maxScore: number;
-  /** Максимум очков в секунду (сервер обрезает счёт сверх этого) */
   maxRate: number;
-  /** Минимальная длительность забега, сек */
   minSeconds: number;
-  /** Очки для максимального буста за забег */
   targetScore: number;
-  /** Фиксированная длительность (для игр на время), сек */
   durationSeconds?: number;
 }
 
-/** Максимальный буст за один забег, % */
 export const MAX_BOOST_PER_RUN = 5;
-/** Длительность буста, мс */
 export const BOOST_DURATION_MS = 24 * 60 * 60 * 1000;
 
-// Параметры ДОЛЖНЫ совпадать с SQL-функцией arcade_config
 export const ARCADE_GAMES: Record<ArcadeGameKey, ArcadeGameConfig> = {
   stacker: {
     key: "stacker",
@@ -51,12 +43,9 @@ export const ARCADE_GAMES: Record<ArcadeGameKey, ArcadeGameConfig> = {
 };
 
 export function isArcadeGameKey(value: string): value is ArcadeGameKey {
-  // hasOwnProperty, а не `in`: иначе "toString", "constructor" и т.п.
-  // из прототипа Object считались бы играми (/arcade/constructor ломал страницу)
   return Object.prototype.hasOwnProperty.call(ARCADE_GAMES, value);
 }
 
-/** Ожидаемый буст за счёт (сервер считает так же, но может обрезать) */
 export function previewBoostPercent(gameKey: ArcadeGameKey, score: number): number {
   const cfg = ARCADE_GAMES[gameKey];
   const ratio = Math.min(Math.max(score, 0) / cfg.targetScore, 1);
@@ -72,7 +61,6 @@ export function getTotalBoostPercent(boosts: ActiveBoost[], now = Date.now()): n
   return Math.min(total, MAX_BOOST_PERCENT);
 }
 
-/** Время до истечения ближайшего буста, мс (null — бустов нет) */
 export function getNextBoostExpiry(boosts: ActiveBoost[], now = Date.now()): number | null {
   const active = getActiveBoosts(boosts, now);
   if (active.length === 0) return null;

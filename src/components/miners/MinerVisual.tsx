@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import { cn } from "@/lib/utils";
 import { useSettings } from "@/context/SettingsContext";
+import { isRgbLevel } from "@/lib/game/upgrades";
 
 interface MinerVisualProps {
   minerId: number;
@@ -13,6 +14,7 @@ interface MinerVisualProps {
   className?: string;
   imageUrl?: string | null;
   rarity?: string | null;
+  upgradeLevel?: number | null;
 }
 
 export type RarityClass =
@@ -123,7 +125,8 @@ const RARITY_COLORS: Record<RarityClass, {
   },
 };
 
-export function MinerVisual({ minerId, tier, isActive = false, isPowerDeficit = false, size = "md", className, imageUrl, rarity: rarityOverride }: MinerVisualProps) {
+export function MinerVisual({ minerId, tier, isActive = false, isPowerDeficit = false, size = "md", className, imageUrl, rarity: rarityOverride, upgradeLevel }: MinerVisualProps) {
+  const rgb = isRgbLevel(upgradeLevel);
   const { settings } = useSettings();
   const rarity = useMemo(() => resolveRarity(minerId, rarityOverride), [minerId, rarityOverride]);
   const colors = useMemo(() => RARITY_COLORS[rarity], [rarity]);
@@ -148,7 +151,7 @@ export function MinerVisual({ minerId, tier, isActive = false, isPowerDeficit = 
   if (imageUrl) {
     return (
       <div
-        className={cn("pmv-wrapper pmv-sprite", sizeClass, deficit && "pmv-deficit", className)}
+        className={cn("pmv-wrapper pmv-sprite", sizeClass, deficit && "pmv-deficit", rgb && "pmv-rgb", rgb && settings.animations && "pmv-rgb-anim", className)}
         style={{ "--pmv-frame": colors.frame, "--pmv-glow": deficit ? "rgba(239,68,68,0.5)" : colors.glow } as React.CSSProperties}
       >
         <img src={imageUrl} alt="" className={cn("px-sprite-img", animate && "px-sprite-bob")} draggable={false} />
@@ -158,7 +161,7 @@ export function MinerVisual({ minerId, tier, isActive = false, isPowerDeficit = 
 
   return (
     <div
-      className={cn("pmv-wrapper", sizeClass, deficit && "pmv-deficit", className)}
+      className={cn("pmv-wrapper", sizeClass, deficit && "pmv-deficit", rgb && "pmv-rgb", rgb && settings.animations && "pmv-rgb-anim", className)}
       style={{
         "--pmv-frame": colors.frame,
         "--pmv-body": colors.body,

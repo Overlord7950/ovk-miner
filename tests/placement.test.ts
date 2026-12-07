@@ -95,7 +95,6 @@ describe("previewPlacementPower", () => {
     assert.deepEqual(res.unpoweredIds, []);
   });
 
-  // Питание раздаётся по порядку слотов: ранний слот вытесняет поздний майнер
   it("reports miners that lose power when placed into an earlier slot", () => {
     const res = previewPlacementPower([owned(1, 3, "a"), owned(2, null, "b")], cat, 100, "b", 0);
     assert.equal(res.willBePowered, true);

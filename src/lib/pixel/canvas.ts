@@ -1,15 +1,5 @@
-/**
- * Minimal pixel-art engine.
- *
- * Sprites are drawn into a fixed-size grid of colors (one cell = one "art pixel")
- * and then converted into SVG paths: one <path> per color, each row of equal
- * pixels merged into a single rectangle. Rendered with shape-rendering="crispEdges"
- * and an integer device-pixel scale, the result stays perfectly sharp.
- */
-
 export type TPixelColor = string;
 
-/** Legend for ASCII sprites: one character → color (null = transparent) */
 export type TLegend = Record<string, TPixelColor | null>;
 
 export interface IPixelPath {
@@ -21,7 +11,6 @@ export interface IPixelLayer {
   paths: IPixelPath[];
 }
 
-/** Ready-to-render sprite frame: size in art pixels + layers drawn in order */
 export interface IPixelFrame {
   w: number;
   h: number;
@@ -44,7 +33,6 @@ export class PixelCanvas {
     return this.cells[y * this.w + x];
   }
 
-  /** Paints one pixel; out-of-bounds writes are silently clipped */
   px(x: number, y: number, color: TPixelColor | null): this {
     if (x < 0 || y < 0 || x >= this.w || y >= this.h) return this;
     this.cells[y * this.w + x] = color;
@@ -66,7 +54,6 @@ export class PixelCanvas {
     return this.rect(x, y, 1, len, color);
   }
 
-  /** 1px frame around a rectangle (corners optional — rounded pixel look) */
   frame(x: number, y: number, w: number, h: number, color: TPixelColor, roundCorners = false): this {
     const o = roundCorners ? 1 : 0;
     this.hline(x + o, y, w - o * 2, color);
@@ -76,7 +63,6 @@ export class PixelCanvas {
     return this;
   }
 
-  /** Checkerboard fill — classic pixel-art dithering for textures and shadows */
   dither(x: number, y: number, w: number, h: number, color: TPixelColor, parity = 0): this {
     for (let j = y; j < y + h; j++) {
       for (let i = x; i < x + w; i++) {
@@ -86,10 +72,6 @@ export class PixelCanvas {
     return this;
   }
 
-  /**
-   * Draws an ASCII sprite. Each character is looked up in the legend;
-   * characters missing from the legend (and null entries) are transparent.
-   */
   blit(x: number, y: number, rows: readonly string[], legend: TLegend, flipX = false): this {
     rows.forEach((row, j) => {
       for (let i = 0; i < row.length; i++) {
@@ -101,7 +83,6 @@ export class PixelCanvas {
     return this;
   }
 
-  /** Converts the grid into per-color SVG paths (row runs merged into rects) */
   toLayer(): IPixelLayer {
     const byColor = new Map<TPixelColor, string[]>();
     for (let y = 0; y < this.h; y++) {
@@ -126,7 +107,6 @@ export class PixelCanvas {
   }
 }
 
-/** Packs several canvases (drawn bottom → top) into a renderable frame */
 export function toFrame(...layers: PixelCanvas[]): IPixelFrame {
   const [first] = layers;
   return {
@@ -136,10 +116,6 @@ export function toFrame(...layers: PixelCanvas[]): IPixelFrame {
   };
 }
 
-/**
- * Largest CSS scale ≤ `fit` that maps one art pixel onto a whole number
- * of physical screen pixels — so no art pixel is ever blurred or uneven.
- */
 export function snapPixelScale(fit: number, dpr: number): number {
   const ratio = dpr > 0 ? dpr : 1;
   const devicePixels = Math.max(1, Math.floor(fit * ratio + 1e-6));

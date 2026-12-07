@@ -434,7 +434,6 @@ export async function checkAdminAccess(): Promise<boolean> {
   return !!session;
 }
 
-// Человекочитаемая подсказка по коду ошибки PostgREST/Postgres для game_settings
 function describeGameSettingsError(code: string | undefined): string {
   if (code === "42P01" || code === "PGRST205") {
     return "Table 'game_settings' missing. Run supabase/game-settings-migration.sql.";
@@ -469,7 +468,6 @@ export async function getMusicConfig(): Promise<(IMusicConfig & { error?: string
     return { ...DEFAULT_MUSIC_CONFIG, error: describeGameSettingsError(error.code) };
   }
 
-  // Строки ещё нет — показываем значения по умолчанию, upsert создаст её при сохранении
   return parseMusicConfig(data?.value);
 }
 
@@ -515,7 +513,6 @@ export async function updateMusicConfig(
     }
 
     revalidatePath("/admin");
-    // Возвращаем то, что реально записано в БД, чтобы форма показала актуальное состояние
     return { success: true, config: parseMusicConfig(data?.value) };
   } catch (err) {
     console.error("MUSIC_CONFIG_UPDATE_ERROR:", {

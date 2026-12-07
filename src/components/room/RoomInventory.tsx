@@ -10,6 +10,8 @@ import { MinerVisual } from "@/components/miners/MinerVisual";
 import { Package, Loader2, ArrowRight, X, Combine, ZapOff, AlertTriangle, BadgeDollarSign } from "lucide-react";
 import { getMinerSellPrice } from "@/lib/game/economy";
 import { MinerSellConfirm } from "./MinerSellConfirm";
+import { UpgradeBadge } from "@/components/miners/UpgradeBadge";
+import { getUserMinerIncome } from "@/lib/game/upgrades";
 import { Button } from "@/components/ui/Button";
 import { getMergeOptions, MERGE_COUNT } from "@/lib/game/merge";
 import { getFreeSlots, getMinerCapacity, previewPlacementPower } from "@/lib/game/placement";
@@ -21,9 +23,7 @@ interface RoomInventoryProps {
   selectedSlot: number | null;
   onPlaced: () => void;
   onCancel: () => void;
-  /** Общий контроллер размещения сцены (иначе создаётся свой) */
   placement?: TMinerPlacement;
-  /** Майнер, выбранный в инвентаре для установки («сначала майнер, потом слот») */
   armedId?: string | null;
   onArm?: (userMinerId: string | null) => void;
   onDragStartMiner?: (userMinerId: string) => void;
@@ -59,7 +59,6 @@ export function RoomInventory({
   const inventoryMiners = stats.inventoryMiners || [];
   const mergeOptions = getMergeOptions(inventoryMiners, miners);
   const freeSlots = getFreeSlots(userMiners, getMinerCapacity(profile));
-  // Превью питания: для выбранного слота, иначе — для первого свободного
   const previewSlot = selectedSlot ?? freeSlots[0] ?? null;
   const placingId = placement.pendingId;
 
@@ -326,15 +325,19 @@ export function RoomInventory({
                     tier={miner.tier}
                     imageUrl={miner.image_url}
                     rarity={miner.rarity}
+                    upgradeLevel={userMiner.upgrade_level}
                     isActive={false}
                     size="sm"
                   />
                 </div>
 
-                <div className="inventory-item-name">{miner.name}</div>
+                <div className="inventory-item-name">
+                  {miner.name}
+                  <UpgradeBadge level={userMiner.upgrade_level} className="ml-1" />
+                </div>
 
                 <div className="inventory-item-stats">
-                  <span className="text-ovk-400">{formatOVKRate(miner.ovk_per_minute)}</span>
+                  <span className="text-ovk-400">{formatOVKRate(getUserMinerIncome(userMiner, miner))}</span>
                   <span className="text-yellow-400">{formatPower(miner.power_watts)}</span>
                 </div>
 

@@ -5,8 +5,9 @@ import { revalidatePath } from "next/cache";
 import type { SlotActionResult } from "@/types/game";
 import { MAX_MINER_ID, MERGE_STEP } from "@/lib/game/merge";
 import { rpcErrorMessage } from "./rpc-errors";
+import { trackPlayerEvent } from "@/lib/progress/track";
+import { EXP_REWARDS } from "@/lib/game/progression";
 
-/** Слияние 3 одинаковых майнеров из инвентаря в майнер следующего тира */
 export async function mergeMiners(
   minerId: number
 ): Promise<SlotActionResult & { newUserMinerId?: string }> {
@@ -27,6 +28,7 @@ export async function mergeMiners(
     return { success: false, message: rpcErrorMessage(error, "Ошибка слияния майнеров") };
   }
 
+  await trackPlayerEvent(user.id, "merge", 1, EXP_REWARDS.merge);
   revalidatePath("/office");
   return { success: true, message: "Майнеры объединены!", newUserMinerId: data as string };
 }

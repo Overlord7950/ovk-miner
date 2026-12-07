@@ -6,7 +6,6 @@ import "./night-cycle.css";
 
 const inter = Inter({ subsets: ["latin", "cyrillic"] });
 
-// Pixel font for HUD, headings and buttons (RollerCoin-style UI)
 const pixelFont = Press_Start_2P({
   weight: "400",
   subsets: ["latin", "cyrillic"],

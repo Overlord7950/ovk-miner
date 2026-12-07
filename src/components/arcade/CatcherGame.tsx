@@ -3,14 +3,6 @@
 import { useEffect, useRef } from "react";
 import type { SfxName } from "@/lib/audio/sfx";
 
-/**
- * Coin Catcher: игрок двигает тележку и ловит падающие монеты OVK (+1)
- * и кристаллы (+3). Вирусы отнимают 3 очка и оглушают тележку на секунду.
- * Игра длится фиксированное время — так сервер может проверить длительность.
- *
- * Логическое разрешение 160×240, масштабируется CSS без сглаживания.
- */
-
 const W = 160;
 const H = 240;
 const CART_W = 26;
@@ -95,7 +87,6 @@ export function CatcherGame({ durationSeconds, onScore, onTime, onGameOver, sfx 
 
     const spawn = () => {
       const r = Math.random();
-      // Чем дальше, тем больше вирусов и выше скорость
       const virusChance = 0.15 + Math.min(elapsed / durationSeconds, 1) * 0.15;
       const kind: ItemKind = r < virusChance ? "virus" : r < virusChance + 0.1 ? "gem" : "coin";
       items.push({
@@ -136,13 +127,11 @@ export function CatcherGame({ durationSeconds, onScore, onTime, onGameOver, sfx 
       ctx.fillRect(x - 5, y - 4, 10, 8);
       ctx.fillStyle = "#ff4d5e";
       ctx.fillRect(x - 4, y - 3, 8, 6);
-      // ножки
       ctx.fillStyle = "#b8232f";
       ctx.fillRect(x - 6, y - 2 + wiggle, 2, 1);
       ctx.fillRect(x + 4, y - 2 + wiggle, 2, 1);
       ctx.fillRect(x - 6, y + 1 - wiggle, 2, 1);
       ctx.fillRect(x + 4, y + 1 - wiggle, 2, 1);
-      // глаза
       ctx.fillStyle = "#fff";
       ctx.fillRect(x - 3, y - 2, 2, 2);
       ctx.fillRect(x + 1, y - 2, 2, 2);
@@ -160,7 +149,6 @@ export function CatcherGame({ durationSeconds, onScore, onTime, onGameOver, sfx 
       ctx.fillRect(cx, CART_Y + CART_H - 3, CART_W, 3);
       ctx.fillStyle = "rgba(255,255,255,0.35)";
       ctx.fillRect(cx, CART_Y, CART_W, 2);
-      // колёса
       ctx.fillStyle = "#0d0e17";
       ctx.fillRect(cx + 3, CART_Y + CART_H, 5, 4);
       ctx.fillRect(cx + CART_W - 8, CART_Y + CART_H, 5, 4);
@@ -169,14 +157,12 @@ export function CatcherGame({ durationSeconds, onScore, onTime, onGameOver, sfx 
     const render = () => {
       ctx.fillStyle = "#161827";
       ctx.fillRect(0, 0, W, H);
-      // "Дождь данных" на фоне
       ctx.fillStyle = "#1d2033";
       for (let i = 0; i < 10; i++) {
         const col = (i * 17 + 5) % W;
         const yy = (elapsed * (20 + i * 3) * 4 + i * 37) % (H + 20) - 20;
         ctx.fillRect(col, Math.round(yy), 1, 12);
       }
-      // пол
       ctx.fillStyle = "#252842";
       ctx.fillRect(0, H - 4, W, 4);
 
@@ -213,7 +199,6 @@ export function CatcherGame({ durationSeconds, onScore, onTime, onGameOver, sfx 
         cbRef.current.onTime(whole);
       }
 
-      // Движение тележки
       stun = Math.max(0, stun - dt);
       if (stun <= 0) {
         if (pointerX !== null) {
@@ -228,7 +213,6 @@ export function CatcherGame({ durationSeconds, onScore, onTime, onGameOver, sfx 
       }
       cartX = Math.max(0, Math.min(W - CART_W, cartX));
 
-      // Спавн: от 0.55 c до 0.3 c между предметами
       spawnTimer -= dt;
       if (spawnTimer <= 0) {
         spawn();

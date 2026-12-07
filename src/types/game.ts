@@ -20,6 +20,7 @@ export interface UserMiner {
   miner_id: number;
   slot_index: number | null;
   purchased_at: string;
+  upgrade_level?: number | null;
   miner?: Miner;
 }
 
@@ -41,6 +42,7 @@ export interface UserGenerator {
   generator_id: number;
   slot_index: number;
   purchased_at: string;
+  upgrade_level?: number | null;
   generator?: Generator;
 }
 
@@ -55,6 +57,7 @@ export interface Profile {
   unlocked_gen_slots: number;
   free_name_change_used: boolean;
   player_level: number;
+  exp?: number | null;
   current_room: number;
   room_2_unlocked: boolean;
   room_3_unlocked: boolean;
@@ -76,33 +79,23 @@ export interface GameState {
 }
 
 export interface OfficeStats {
-  /** Номинальный доход всех размещённых майнеров (без учёта энергии и бонусов) */
   totalOvkPerMinute: number;
-  /** Реальный доход: только запитанные майнеры × (1 + бусты + декор) */
   effectiveOvkPerMinute: number;
-  /** Суммарное потребление всех размещённых майнеров */
   totalPowerWatts: number;
-  /** Потребление только запитанных майнеров */
   poweredPowerWatts: number;
   availablePowerWatts: number;
   usedSlots: number;
   availableSlots: number;
   placedMiners: UserMiner[];
   inventoryMiners: UserMiner[];
-  /** id майнеров, получивших питание (остальные отключены) */
   poweredMinerIds: Set<string>;
-  /** Доля номинального дохода, приходящаяся на запитанные майнеры (0..1) */
   powerEfficiency: number;
   isPowerDeficit: boolean;
-  /** Активный буст аркады, % */
   boostPercent: number;
-  /** Бонус декора, % */
   decorPercent: number;
-  /** Итоговый множитель дохода (1 + (boost + decor) / 100) */
   incomeMultiplier: number;
 }
 
-/** Активный временный буст мощности, полученный в аркаде */
 export interface ActiveBoost {
   id: string;
   game_key: string;
@@ -141,7 +134,6 @@ export interface UserDecor {
   purchased_at: string;
 }
 
-/** Результат синхронизации при входе (офлайн-доход) */
 export interface OfflineReport {
   earnings: number;
   minutes: number;

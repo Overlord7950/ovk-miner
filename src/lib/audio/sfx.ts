@@ -1,10 +1,3 @@
-/**
- * Audio Manager: синтезированные 8-bit звуки через Web Audio API.
- * Никаких аудиофайлов — каждый эффект собирается из осцилляторов и шума.
- * AudioContext создаётся лениво при первом звуке (после жеста пользователя),
- * чтобы не нарушать autoplay-политику браузеров.
- */
-
 export type SfxName =
   | "click"
   | "buy"
@@ -23,12 +16,10 @@ type Wave = OscillatorType;
 
 interface ToneStep {
   freq: number;
-  /** Конечная частота (для свипа) */
   to?: number;
   dur: number;
   wave?: Wave;
   vol?: number;
-  /** Задержка от начала эффекта, сек */
   at?: number;
 }
 
@@ -104,7 +95,6 @@ class AudioManager {
     }
     if (this.ctx.state === "suspended") {
       void this.ctx.resume().catch(() => undefined);
-      // Браузер разрешит звук только после жеста пользователя
       const ctx = this.ctx;
       window.addEventListener("pointerdown", () => void ctx.resume().catch(() => undefined), {
         once: true,
@@ -116,7 +106,6 @@ class AudioManager {
   play(name: SfxName): void {
     if (!this.enabled) return;
 
-    // Защита от "пулемёта" одинаковых звуков
     const now = performance.now();
     if (now - (this.lastPlayed.get(name) ?? 0) < 35) return;
     this.lastPlayed.set(name, now);
@@ -150,10 +139,6 @@ class AudioManager {
     }
   }
 
-  /**
-   * Тихий гул кулеров: фильтрованный шум. Громкость растёт с числом
-   * работающих майнеров, но остаётся фоновой.
-   */
   setHum(activeMiners: number): void {
     if (!this.enabled || activeMiners <= 0) {
       this.stopHum();
@@ -173,7 +158,6 @@ class AudioManager {
     const data = buffer.getChannelData(0);
     let last = 0;
     for (let i = 0; i < data.length; i++) {
-      // Коричневый шум — мягкий "вентиляторный" звук
       last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02;
       data[i] = last * 3.5;
     }
@@ -207,7 +191,6 @@ class AudioManager {
       try {
         src.stop();
       } catch {
-        // уже остановлен
       }
     }, 500);
   }

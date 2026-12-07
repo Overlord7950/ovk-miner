@@ -20,7 +20,7 @@ describe("getMergeOptions", () => {
   it("offers a merge only for 3+ identical miners in inventory", () => {
     const inv = [
       owned(5, null), owned(5, null), owned(5, null),
-      owned(7, null), owned(7, null), owned(7, 0), // один размещён — не считается
+      owned(7, null), owned(7, null), owned(7, 0),
     ];
     const opts = getMergeOptions(inv, cat);
     assert.equal(opts.length, 1);
@@ -39,7 +39,6 @@ describe("getMergeOptions", () => {
     assert.deepEqual(getMergeOptions(inv, cat).map((o) => o.miner.id), [3, 12]);
   });
 
-  // Слияние выгодно, но не ломает экономику (см. комментарий в merge.ts)
   it("merged miner is worth more than its inputs but costs more than 3 bought", () => {
     for (let id = 1; id <= 100 - MERGE_STEP; id++) {
       const src = cat[id - 1];
@@ -94,7 +93,6 @@ describe("arcade", () => {
     assert.equal(previewBoostPercent("stacker", targetScore), MAX_BOOST_PER_RUN);
     assert.equal(previewBoostPercent("stacker", targetScore * 10), MAX_BOOST_PER_RUN);
     assert.equal(previewBoostPercent("catcher", 40), 2.5);
-    // Округление до сотых, как ROUND(..., 2) в SQL
     assert.equal(previewBoostPercent("stacker", 1), 0.2);
     assert.equal(previewBoostPercent("catcher", 1), 0.06);
   });
@@ -122,8 +120,6 @@ describe("arcade", () => {
     assert.equal(formatCountdown(24 * 3600 * 1000), "24:00:00");
   });
 
-  // Игру на время нельзя пройти быстрее минимальной длительности,
-  // а целевой счёт должен быть достижим в рамках серверного лимита скорости
   it("game configs are internally consistent", () => {
     for (const cfg of Object.values(ARCADE_GAMES)) {
       assert.ok(cfg.targetScore <= cfg.maxScore, `${cfg.key}: target <= max`);

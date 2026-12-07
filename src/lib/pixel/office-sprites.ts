@@ -1,16 +1,8 @@
-/**
- * Pixel-art спрайты рабочей зоны офиса (/office).
- *
- * Все объекты рабочей зоны нарисованы на ОДНОЙ пиксельной сетке, поэтому
- * масштаб «пикселя» у стола, персонажа, монитора и декора всегда одинаковый.
- * Кадры анимации (0-3) переключаются игровым тиком PixelRoom (250 мс).
- */
 import { PixelCanvas, toFrame, type IPixelFrame, type TLegend } from "./canvas";
 import { PX, RGB_CYCLE } from "./palette";
 
 export const ANIM_FRAMES = 4;
 
-/** Размер «логической» комнаты в арт-пикселях: от него считается единый масштаб */
 export const ROOM_ART_W = 500;
 export const ROOM_ART_H = 200;
 
@@ -19,13 +11,11 @@ export const WORKSTATION_H = 88;
 
 const K = PX.outline;
 
-/** Детерминированный псевдослучайный шум — одинаковая «текстура» на сервере и клиенте */
 function noise(x: number, y: number, seed = 0): number {
   const n = Math.sin(x * 127.1 + y * 311.7 + seed * 74.7) * 43758.5453;
   return n - Math.floor(n);
 }
 
-/** "#rrggbb" → "rgba(r,g,b,a)" для полупрозрачных отсветов */
 function withAlpha(hex: string, alpha: number): string {
   const r = parseInt(hex.slice(1, 3), 16);
   const g = parseInt(hex.slice(3, 5), 16);
@@ -45,11 +35,6 @@ function memo<T>(build: (key: string) => T): (key: string) => T {
   };
 }
 
-// ---------------------------------------------------------------------------
-// ASCII-спрайты (точные пиксели персонажа и мелких предметов)
-// ---------------------------------------------------------------------------
-
-/** Голова со спины: волосы, уши, шея */
 const HEAD = [
   "...KKKKKK...",
   "..KbbccbbK..",
@@ -73,7 +58,6 @@ const HEAD_LEGEND: TLegend = {
   e: PX.skin0,
 };
 
-/** Худи со спины: капюшон, плечи, центральный шов */
 const TORSO = [
   "......KKKKKKKK......",
   "....KK21111112KK....",
@@ -98,7 +82,6 @@ const TORSO_LEGEND: TLegend = {
   "4": PX.hoodie3,
 };
 
-/** Левая рука: рукав от плеча к клавиатуре, кисть на клавишах (правая — зеркально) */
 const ARM = [
   ".....KK",
   "....K43",
@@ -173,11 +156,6 @@ const MOUSE_LEGEND: TLegend = { K, w: PX.white2, u: PX.white1, v: PX.white0 };
 const WHEEL = [".KK.", "KmmK", "KmnK", ".KK."];
 const WHEEL_LEGEND: TLegend = { K, m: PX.metal3, n: PX.metal1 };
 
-// ---------------------------------------------------------------------------
-// Процедурные части
-// ---------------------------------------------------------------------------
-
-/** Вентилятор 16×16: RGB-кольцо, лопасти поворачиваются по кадрам */
 function drawFan(c: PixelCanvas, ox: number, oy: number, frame: number, ring: string) {
   const blades = 5;
   const period = (Math.PI * 2) / blades;
@@ -204,7 +182,6 @@ function drawFan(c: PixelCanvas, ox: number, oy: number, frame: number, ring: st
   }
 }
 
-/** Экран монитора: график хешрейта, «код», прогресс блока */
 function drawScreen(c: PixelCanvas, frame: number, alert: boolean) {
   const x0 = 52;
   const y0 = 12;
@@ -215,14 +192,12 @@ function drawScreen(c: PixelCanvas, frame: number, alert: boolean) {
 
   c.rect(x0, y0, w, h, PX.screen0);
 
-  // Заголовок окна
   c.rect(x0, y0, w, 3, PX.screen1);
   c.px(x0 + 2, y0 + 1, PX.red);
   c.px(x0 + 4, y0 + 1, PX.amber);
   c.px(x0 + 6, y0 + 1, PX.green2);
   c.hline(x0 + 26, y0 + 1, 12, alert && frame % 2 === 0 ? PX.red : PX.screen2);
 
-  // Код-панель слева (частично перекрыта головой персонажа)
   const codeLens = [
     [9, 6, 11, 7],
     [11, 8, 6, 9],
@@ -236,7 +211,6 @@ function drawScreen(c: PixelCanvas, frame: number, alert: boolean) {
   const lastLen = codeLens[codeLens.length - 1];
   if (frame % 2 === 0) c.rect(x0 + 3 + lastLen, y0 + 10, 1, 2, PX.green3);
 
-  // График справа: сетка + линия, сдвигается по кадрам
   const gx = x0 + 15;
   const gy = y0 + 4;
   const gw = 24;
@@ -258,7 +232,6 @@ function drawScreen(c: PixelCanvas, frame: number, alert: boolean) {
     c.px(gx + i, top, line);
   }
 
-  // Прогресс поиска блока
   const by = y0 + h - 3;
   c.rect(x0 + 15, by, 24, 2, PX.screen1);
   c.rect(x0 + 15, by, 3 + frame * 7, 2, alert ? PX.red : PX.amber);
@@ -271,7 +244,6 @@ function drawDesk(c: PixelCanvas) {
   const x1 = 107;
   const w = x1 - x0 + 1;
 
-  // Столешница (вид чуть сверху): задний край в тени, передний — с бликом
   c.hline(x0 + 1, 41, w - 2, K);
   c.vline(x0, 42, 9, K);
   c.vline(x1, 42, 9, K);
@@ -285,26 +257,22 @@ function drawDesk(c: PixelCanvas) {
       else if (n < 0.1) c.px(x, y, PX.wood4);
     }
   }
-  // Торец столешницы
   c.hline(x0 + 1, 48, w - 2, PX.wood3);
   c.hline(x0 + 1, 49, w - 2, PX.wood2);
   c.hline(x0 + 1, 50, w - 2, PX.wood1);
   c.hline(x0, 51, w, K);
 
-  // Левая боковина
   c.rect(4, 52, 8, 33, K);
   c.rect(5, 52, 6, 32, PX.wood2);
   c.vline(5, 52, 32, PX.wood3);
   c.vline(10, 52, 32, PX.wood1);
   c.hline(5, 52, 6, PX.wood1);
 
-  // Задняя панель (в глубине, тёмная)
   c.rect(12, 52, 65, 11, PX.wood1);
   c.hline(12, 52, 65, PX.wood0);
   c.hline(12, 62, 65, PX.wood0);
   c.dither(12, 53, 65, 9, PX.wood0, 1);
 
-  // Тумба с тремя ящиками и золотыми ручками
   const px0 = 77;
   const pw = 29;
   c.rect(px0, 52, pw, 33, K);
@@ -333,7 +301,6 @@ function drawMonitor(c: PixelCanvas, frame: number, alert: boolean) {
   const w = 49;
   const h = 30;
 
-  // Корпус с толстой рамкой
   c.rect(x0 + 1, y0, w - 2, h, K);
   c.rect(x0, y0 + 1, w, h - 2, K);
   c.rect(x0 + 1, y0 + 1, w - 2, h - 2, PX.metal3);
@@ -343,21 +310,17 @@ function drawMonitor(c: PixelCanvas, frame: number, alert: boolean) {
   c.rect(x0 + 2, y0 + h - 5, w - 4, 3, PX.metal2);
   c.hline(x0 + 2, y0 + h - 2, w - 4, PX.metal1);
 
-  // Рамка экрана и сам экран
   c.frame(51, 11, 43, 22, K);
   drawScreen(c, frame, alert);
 
-  // Нижняя панель: логотип и кнопка питания
   c.hline(x0 + 22, y0 + h - 4, 5, PX.metal4);
   c.px(x0 + w - 7, y0 + h - 4, K);
   c.px(x0 + w - 6, y0 + h - 4, alert ? PX.red : PX.green2);
   c.px(x0 + w - 5, y0 + h - 4, K);
 
-  // Стикер на рамке
   c.rect(x0 + 2, y0 + 1, 3, 3, PX.gold2);
   c.px(x0 + 4, y0 + 3, PX.gold1);
 
-  // Стойка и подставка
   c.rect(69, 38, 6, 4, K);
   c.rect(70, 38, 4, 4, PX.metal2);
   c.vline(70, 38, 4, PX.metal3);
@@ -383,7 +346,6 @@ function drawKeyboard(c: PixelCanvas, frame: number) {
   }
   c.hline(x0 + 10, 46, 13, PX.metal4);
   c.hline(x0 + 1, 47, w - 2, PX.metal1);
-  // Подсветка нажатых клавиш — под «опущенной» рукой
   const pressed = [
     [x0 + 4, 44],
     [x0 + 27, 45],
@@ -394,7 +356,6 @@ function drawKeyboard(c: PixelCanvas, frame: number) {
 }
 
 function drawChair(c: PixelCanvas) {
-  // Сиденье (видно по бокам спинки)
   c.hline(36, 66, 29, K);
   c.vline(35, 67, 4, K);
   c.vline(65, 67, 4, K);
@@ -404,7 +365,6 @@ function drawChair(c: PixelCanvas) {
   c.hline(36, 70, 29, PX.chair1);
   c.hline(36, 71, 29, K);
 
-  // Подлокотники
   for (const ax of [32, 63]) {
     c.rect(ax + 2, 58, 2, 9, PX.metal2);
     c.vline(ax + 1, 58, 9, K);
@@ -413,7 +373,6 @@ function drawChair(c: PixelCanvas) {
     c.hline(ax + 1, 56, 4, PX.chair2);
   }
 
-  // Спинка игрового кресла
   const bx = 39;
   const bw = 23;
   const by = 50;
@@ -424,22 +383,18 @@ function drawChair(c: PixelCanvas) {
   c.hline(bx + 2, by + 1, bw - 4, PX.chair3);
   c.vline(bx + 1, by + 2, bh - 3, PX.chair3);
   c.vline(bx + bw - 2, by + 2, bh - 3, PX.chair1);
-  // Красные «гоночные» полосы
   for (const sx of [bx + 5, bx + 16]) {
     c.vline(sx, by + 1, bh - 2, PX.accent1);
     c.vline(sx + 1, by + 1, bh - 2, PX.accent0);
   }
-  // Прострочка
   c.hline(bx + 7, by + 9, 9, PX.chair1);
   c.hline(bx + 7, by + 13, 9, PX.chair1);
-  // Эмблема
   c.px(bx + 11, by + 3, PX.green2);
   c.px(bx + 10, by + 4, PX.green2);
   c.px(bx + 12, by + 4, PX.green2);
   c.px(bx + 11, by + 5, PX.green2);
   c.px(bx + 11, by + 4, PX.green1);
 
-  // Газлифт и крестовина
   c.rect(46, 72, 8, 2, K);
   c.hline(47, 72, 6, PX.chair2);
   c.rect(48, 74, 4, 5, K);
@@ -454,7 +409,6 @@ function drawChair(c: PixelCanvas) {
 function drawCharacter(c: PixelCanvas, frame: number) {
   const tx = 40;
   const ty = 36;
-  // Руки «печатают»: по очереди приподнимаются на пиксель
   const leftLift = frame % ANIM_FRAMES === 1 ? 1 : 0;
   const rightLift = frame % ANIM_FRAMES === 3 ? 1 : 0;
   c.blit(tx - 5, ty + 2 - leftLift, ARM, ARM_LEGEND);
@@ -474,7 +428,6 @@ function drawTower(c: PixelCanvas, frame: number, alert: boolean) {
   c.rect(x0 + 1, y0 + 1, w - 2, h - 2, PX.metal2);
   c.hline(x0 + 2, y0 + 1, w - 4, PX.metal4);
 
-  // Верхняя панель: USB, индикатор диска, кнопка питания
   c.rect(x0 + 1, y0 + 2, w - 2, 4, PX.metal3);
   c.hline(x0 + 3, y0 + 3, 3, K);
   c.hline(x0 + 7, y0 + 3, 3, K);
@@ -483,24 +436,20 @@ function drawTower(c: PixelCanvas, frame: number, alert: boolean) {
   c.rect(x0 + 17, y0 + 3, 2, 2, alert ? PX.red : PX.cyan);
   c.hline(x0 + 1, y0 + 6, w - 2, K);
 
-  // Перфорация по бокам
   for (let y = y0 + 8; y < y0 + h - 2; y += 2) {
     c.px(x0 + 3, y, PX.metal0);
     c.px(x0 + w - 4, y, PX.metal0);
   }
   c.vline(x0 + w - 2, y0 + 7, h - 9, PX.metal1);
 
-  // RGB-полоса: «бегущая волна» цвета
   for (let y = y0 + 7; y < y0 + h - 2; y++) {
     const idx = (Math.floor((y - y0) / 5) + frame) % RGB_CYCLE.length;
     c.px(x0 + 1, y, RGB_CYCLE[idx]);
   }
 
-  // Два вентилятора с RGB-кольцами
   drawFan(c, x0 + 4, y0 + 9, frame, RGB_CYCLE[frame % RGB_CYCLE.length]);
   drawFan(c, x0 + 4, y0 + 26, frame + 1, RGB_CYCLE[(frame + 2) % RGB_CYCLE.length]);
 
-  // Ножки
   c.rect(x0 + 2, y0 + h, 4, 1, K);
   c.rect(x0 + w - 6, y0 + h, 4, 1, K);
 }
@@ -510,17 +459,13 @@ function drawCardboardBox(c: PixelCanvas, x: number, y: number, w: number, h: nu
   c.rect(x + 1, y + 1, w - 2, h - 2, PX.card1);
   c.hline(x + 1, y + 1, w - 2, PX.card2);
   c.vline(x + w - 2, y + 2, h - 3, PX.card0);
-  // Скотч
   const mid = x + Math.floor(w / 2);
   c.vline(mid, y + 1, 4, PX.card2);
   c.hline(x + 1, y + 4, w - 2, PX.card0);
-  // Наклейка
   c.rect(x + 2, y + 6, 4, 2, PX.paper1);
 }
 
-/** Тени и свечение (рисуются под объектами, видны только на стене и полу) */
 function drawAmbient(c: PixelCanvas, frame: number, alert: boolean) {
-  // Свечение монитора на стене: ядро + дизеринговый спад к краям (лёгкое мерцание)
   const glow = alert ? "rgba(239,68,68,0.12)" : "rgba(63,224,124,0.1)";
   const glowEdge = alert ? "rgba(239,68,68,0.07)" : "rgba(63,224,124,0.06)";
   c.rect(45, 5, 55, 37, glow);
@@ -529,21 +474,17 @@ function drawAmbient(c: PixelCanvas, frame: number, alert: boolean) {
   c.dither(42, 4, 2, 38, glowEdge, frame % 2);
   c.dither(101, 4, 2, 38, glowEdge, frame % 2);
 
-  // Тень под столом и в нише
   c.rect(12, 63, 65, 22, PX.shadowSoft);
   c.rect(3, 85, 105, 2, PX.shadow);
   c.dither(3, 87, 105, 1, PX.shadow);
 
-  // Тень кресла
   c.rect(31, 85, 39, 2, PX.shadow);
 
-  // Тень корпуса и RGB-отсвет на полу
   c.rect(109, 85, 26, 2, PX.shadow);
   const rgb = withAlpha(RGB_CYCLE[frame % RGB_CYCLE.length], 0.35);
   c.dither(110, 87, 24, 1, rgb, frame % 2);
 }
 
-/** Эффекты поверх: сканлайны и блик экрана, пар над кружкой */
 function drawOverlay(c: PixelCanvas, base: PixelCanvas, frame: number) {
   const screenColors = new Set<string>([
     PX.screen0,
@@ -566,7 +507,6 @@ function drawOverlay(c: PixelCanvas, base: PixelCanvas, frame: number) {
     }
   }
 
-  // Пар над кофе
   const steam = "rgba(255,255,255,0.45)";
   const sx = 12;
   const offsets = [0, 1, 0, -1];
@@ -584,7 +524,6 @@ function buildWorkstation(frame: number, alert: boolean): IPixelFrame {
 
   drawAmbient(ambient, frame, alert);
 
-  // Порядок слоёв = глубина: стол → вещи на столе → персонаж → кресло
   drawDesk(base);
   drawCardboardBox(base, 14, 73, 15, 12);
   drawMonitor(base, frame, alert);
@@ -609,14 +548,9 @@ const workstationCache = memo((key) => {
   return buildWorkstation(Number(frame), alert === "1");
 });
 
-/** Рабочее место: стол, ПК, монитор, персонаж в кресле, мелочи на столе */
 export function getWorkstationFrame(frame: number, alert: boolean): IPixelFrame {
   return workstationCache(`${frame % ANIM_FRAMES}:${alert ? 1 : 0}`);
 }
-
-// ---------------------------------------------------------------------------
-// Отдельный декор (стоит в других местах комнаты, тот же масштаб пикселя)
-// ---------------------------------------------------------------------------
 
 const PLANT = [
   "......KK..KK....",
@@ -660,14 +594,12 @@ export const PLANT_FRAME: IPixelFrame = (() => {
   return toFrame(shadow, base);
 })();
 
-/** Торшер: абажур, стойка, основание; тёплый конус света, когда анимации включены */
 const floorLampCache = memo((key) => {
   const on = key === "1";
   const w = 22;
   const h = 58;
   const light = new PixelCanvas(w, h);
   if (on) {
-    // Конус света: плотное ядро, края и низ растворяются дизерингом
     const warm = "rgba(255,216,77,0.1)";
     for (let y = 9; y < h - 6; y++) {
       const spread = Math.floor((y - 9) / 6);
@@ -679,7 +611,6 @@ const floorLampCache = memo((key) => {
     }
   }
   const base = new PixelCanvas(w, h);
-  // Абажур (трапеция)
   for (let y = 0; y < 9; y++) {
     const inset = 3 - Math.floor(y / 3);
     base.hline(5 + inset - 1, y, 12 - inset * 2 + 2, K);
@@ -691,10 +622,8 @@ const floorLampCache = memo((key) => {
   }
   base.hline(3, 8, 16, K);
   if (on) base.hline(5, 9, 12, PX.gold2);
-  // Стойка
   base.rect(10, 9, 3, h - 13, K);
   base.vline(11, 10, h - 14, PX.metal4);
-  // Основание
   base.rect(6, h - 4, 11, 3, K);
   base.hline(7, h - 3, 9, PX.metal3);
   base.rect(5, h - 1, 13, 1, PX.shadow);
@@ -705,7 +634,6 @@ export function getFloorLampFrame(on: boolean): IPixelFrame {
   return floorLampCache(on ? "1" : "0");
 }
 
-/** Пиксельный шрифт 3×5 для надписей на постерах */
 const FONT: Record<string, string[]> = {
   O: ["###", "#.#", "#.#", "#.#", "###"],
   V: ["#.#", "#.#", "#.#", "#.#", ".#."],
@@ -731,7 +659,6 @@ function drawText(c: PixelCanvas, x: number, y: number, text: string, color: str
   }
 }
 
-/** Постер OVK с монетой */
 export const POSTER_OVK_FRAME: IPixelFrame = (() => {
   const w = 24;
   const h = 32;
@@ -741,7 +668,6 @@ export const POSTER_OVK_FRAME: IPixelFrame = (() => {
   c.rect(2, 2, w - 4, h - 4, PX.hoodie2);
   c.dither(2, 2, w - 4, 8, PX.hoodie1);
   c.hline(2, 2, w - 4, PX.hoodie3);
-  // Монета
   const cx = 11.5;
   const cy = 19.5;
   for (let y = 13; y < 27; y++) {
@@ -753,20 +679,17 @@ export const POSTER_OVK_FRAME: IPixelFrame = (() => {
       else c.px(x, y, x - cx < -1.5 && y - cy < -1.5 ? PX.gold2 : PX.gold1);
     }
   }
-  // Чеканка «V» на монете
   const vStroke = [8, 9, 9, 10, 11];
   vStroke.forEach((x, i) => {
     c.rect(x, 16 + i, 2, 1, PX.gold0);
     c.rect(22 - x, 16 + i, 2, 1, PX.gold0);
   });
   drawText(c, 6, 5, "OVK", PX.white2, PX.hoodie0);
-  // Скотч по углам
   c.rect(0, 0, 3, 2, PX.paper0);
   c.rect(w - 3, 0, 3, 2, PX.paper0);
   return toFrame(c);
 })();
 
-/** Маленький постер с горным пейзажем-«графиком» */
 export const POSTER_SMALL_FRAME: IPixelFrame = (() => {
   const w = 14;
   const h = 18;
@@ -775,7 +698,6 @@ export const POSTER_SMALL_FRAME: IPixelFrame = (() => {
   c.rect(1, 1, w - 2, h - 2, PX.wood3);
   c.rect(2, 2, w - 4, h - 4, PX.metal1);
   c.dither(2, 2, w - 4, 6, PX.metal2);
-  // Пики графика
   const peaks = [11, 9, 10, 7, 8, 5, 6, 4, 6, 3];
   peaks.forEach((top, i) => {
     for (let y = top + 2; y < h - 2; y++) {
@@ -786,7 +708,6 @@ export const POSTER_SMALL_FRAME: IPixelFrame = (() => {
   return toFrame(c);
 })();
 
-/** Настенные часы: стрелки двигаются по кадрам */
 const clockCache = memo((key) => {
   const frame = Number(key);
   const s = 13;
@@ -801,12 +722,10 @@ const clockCache = memo((key) => {
       else c.px(x, y, PX.white1);
     }
   }
-  // Деления
   c.px(mid, 2, PX.metal2);
   c.px(mid, 10, PX.metal2);
   c.px(2, mid, PX.metal2);
   c.px(10, mid, PX.metal2);
-  // Часовая стрелка (смотрит на «10») и минутная — оборот за 4 кадра
   c.px(mid - 1, mid - 1, K);
   c.px(mid - 2, mid - 1, K);
   const minute = [
@@ -824,14 +743,9 @@ export function getClockFrame(frame: number): IPixelFrame {
   return clockCache(String(frame % ANIM_FRAMES));
 }
 
-// ---------------------------------------------------------------------------
-// Текстура пола (тайл для CSS-фона)
-// ---------------------------------------------------------------------------
-
 export const FLOOR_TILE_W = 32;
 export const FLOOR_TILE_H = 12;
 
-/** SVG-тайл деревянных досок в той же палитре (data URI для background-image) */
 export const FLOOR_TILE_URI: string = (() => {
   const c = new PixelCanvas(FLOOR_TILE_W, FLOOR_TILE_H);
   const rowH = 6;
@@ -840,7 +754,6 @@ export const FLOOR_TILE_URI: string = (() => {
     c.rect(0, y0, FLOOR_TILE_W, rowH, PX.floor2);
     c.hline(0, y0, FLOOR_TILE_W, PX.floor3);
     c.hline(0, y0 + rowH - 1, FLOOR_TILE_W, PX.floor0);
-    // Стыки досок со сдвигом через ряд
     const seam = row === 0 ? 20 : 6;
     c.vline(seam, y0, rowH - 1, PX.floor0);
     c.vline(seam + 1, y0 + 1, rowH - 2, PX.floor3);

@@ -3,12 +3,10 @@
 import type { UserMiner } from "@/types/game";
 import { MinerSlot2D } from "./MinerSlot2D";
 
-/** Общее состояние сцены офиса, которое нужно каждому слоту (полка и стойка) */
 export interface ISlotScene {
   slotMiners: Map<number, UserMiner>;
   poweredIds: Set<string>;
   selectedSlot: number | null;
-  /** Подсвеченные свободные слоты (идёт установка / перемещение) */
   targetSlots: Set<number>;
   movingId: string | null;
   focusedId: string | null;
@@ -29,7 +27,6 @@ interface SceneSlotProps {
   isLocked?: boolean;
 }
 
-/** Слот сцены: майнер / пустая зона + всплывающий доход */
 export function SceneSlot({ scene, slotIndex, isLocked }: SceneSlotProps) {
   const userMiner = scene.slotMiners.get(slotIndex);
   const landedKey = scene.landedSlot?.slot === slotIndex ? scene.landedSlot.key : undefined;

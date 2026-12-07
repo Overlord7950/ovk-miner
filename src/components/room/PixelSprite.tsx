@@ -6,17 +6,11 @@ import { cn } from "@/lib/utils";
 
 interface PixelSpriteProps {
   frame: IPixelFrame;
-  /** CSS pixels per art pixel (shared across the room, see usePixelScale) */
   scale: number;
   className?: string;
   title?: string;
 }
 
-/**
- * Renders a pixel-art frame as crisp SVG rectangles.
- * Size is always a whole number of art pixels × the shared room scale,
- * so every sprite in the room sits on the same pixel grid.
- */
 export const PixelSprite = memo(function PixelSprite({ frame, scale, className, title }: PixelSpriteProps) {
   return (
     <svg

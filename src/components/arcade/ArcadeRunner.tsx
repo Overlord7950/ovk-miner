@@ -36,7 +36,6 @@ export function ArcadeRunner({ gameKey }: { gameKey: ArcadeGameKey }) {
     setBest(getBestScore(gameKey));
   }, [gameKey]);
 
-  // Обратный отсчёт перед стартом
   useEffect(() => {
     if (phase !== "countdown") return;
     if (countdown <= 0) {

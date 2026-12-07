@@ -295,8 +295,6 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
     }
   }, [isPlaying, play, pause]);
 
-  // Запуск/остановка музыки при изменении настройки enabled
-  // play/pause/isPlaying исключены намеренно - добавление создаст бесконечный цикл
   useEffect(() => {
     if (!isHydrated) return;
 
@@ -305,10 +303,8 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
     } else if (!settings.enabled && isPlaying) {
       pause();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settings.enabled, isHydrated]);
 
-  // Обновление громкости при изменении настроек
   useEffect(() => {
     if (!isPlaying) return;
 
@@ -320,12 +316,9 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
     }
   }, [settings.volume, isPlaying]);
 
-  // Перезапуск музыки при смене пресета
-  // play/isPlaying исключены - нужен только триггер на изменение preset/config
   useEffect(() => {
     if (!isPlaying || !isHydrated) return;
     play();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settings.preset, globalConfig]);
 
   const updateMusicSetting = useCallback(<K extends keyof MusicSettings>(key: K, value: MusicSettings[K]) => {

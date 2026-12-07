@@ -1,6 +1,3 @@
-// Глобальная конфигурация музыки (game_settings.key = 'music_config').
-// Хранится как JSON-строка в колонке value; пишет только админ через service_role.
-
 export const MUSIC_PRESETS = ["chiptune1", "chiptune2", "ambient", "arcade", "custom"] as const;
 
 export type TMusicPreset = (typeof MUSIC_PRESETS)[number];
@@ -18,7 +15,6 @@ export function isMusicPreset(value: unknown): value is TMusicPreset {
   return typeof value === "string" && (MUSIC_PRESETS as readonly string[]).includes(value);
 }
 
-/** Accepts only absolute http(s) URLs — the value ends up as <audio src> for every player. */
 export function isValidAudioUrl(value: string): boolean {
   if (value.length > MAX_CUSTOM_URL_LENGTH) return false;
   try {
@@ -33,7 +29,6 @@ export type TMusicConfigValidation =
   | { ok: true; config: IMusicConfig }
   | { ok: false; error: string };
 
-/** Validates untrusted input coming from the admin client (server actions accept any payload). */
 export function validateMusicConfigInput(preset: unknown, customUrl: unknown): TMusicConfigValidation {
   if (!isMusicPreset(preset)) {
     return { ok: false, error: "Invalid preset" };
@@ -54,11 +49,9 @@ export function validateMusicConfigInput(preset: unknown, customUrl: unknown): T
     return { ok: true, config: { preset, customUrl: url } };
   }
 
-  // Для встроенных пресетов URL не используется — сохраняем только корректный, иначе пусто
   return { ok: true, config: { preset, customUrl: url && isValidAudioUrl(url) ? url : "" } };
 }
 
-/** Parses the stored JSON value, falling back to defaults on any malformed field. */
 export function parseMusicConfig(raw: string | null | undefined): IMusicConfig {
   if (!raw) return { ...DEFAULT_MUSIC_CONFIG };
   try {

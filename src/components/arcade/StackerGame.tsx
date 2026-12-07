@@ -3,20 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import type { SfxName } from "@/lib/audio/sfx";
 
-/**
- * Hash Stacker: блок ездит влево-вправо, игрок роняет его на башню.
- * Свисающая часть отрезается, промах — конец игры. Идеальное попадание
- * (смещение ≤ 2px) сохраняет ширину блока.
- *
- * Логическое разрешение 160×240, масштабируется CSS без сглаживания.
- */
-
 const W = 160;
 const H = 240;
 const BLOCK_H = 10;
 const BASE_W = 64;
 const PERFECT_TOLERANCE = 2;
-/** Минимальная пауза между бросками, сек */
 const DROP_COOLDOWN = 0.25;
 
 const PALETTE = [
@@ -51,7 +42,6 @@ export function StackerGame({ onScore, onGameOver, sfx }: StackerGameProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [flash, setFlash] = useState<string | null>(null);
 
-  // Колбэки в ref, чтобы игровой цикл не перезапускался при ререндере родителя
   const cbRef = useRef({ onScore, onGameOver, sfx });
   useEffect(() => {
     cbRef.current = { onScore, onGameOver, sfx };
@@ -104,7 +94,6 @@ export function StackerGame({ onScore, onGameOver, sfx }: StackerGameProps) {
       const color = PALETTE[current.level % PALETTE.length][0];
 
       if (overlap <= 0) {
-        // Промах: блок падает целиком
         chips.push({ x: current.x, y: blockY(current.level), w: current.w, vy: 0, color });
         over = true;
         cbRef.current.sfx("gameover");
@@ -118,7 +107,6 @@ export function StackerGame({ onScore, onGameOver, sfx }: StackerGameProps) {
         cbRef.current.sfx("perfect");
         showFlash("PERFECT!");
       } else {
-        // Отрезанный кусок улетает вниз
         const cutX = current.x < top.x ? current.x : right;
         const cutW = current.w - overlap;
         chips.push({ x: cutX, y: blockY(current.level), w: cutW, vy: 0, color });
@@ -157,7 +145,6 @@ export function StackerGame({ onScore, onGameOver, sfx }: StackerGameProps) {
       ctx.fillRect(x, y + BLOCK_H - 3, w, 3);
       ctx.fillStyle = "rgba(255,255,255,0.35)";
       ctx.fillRect(x, y, w, 2);
-      // "Хеш-биты" на блоке
       ctx.fillStyle = "rgba(13,14,23,0.35)";
       for (let i = 3; i < w - 3; i += 6) {
         if (((b.level * 7 + i) >> 1) % 3 === 0) ctx.fillRect(x + i, y + 4, 2, 2);
@@ -165,7 +152,6 @@ export function StackerGame({ onScore, onGameOver, sfx }: StackerGameProps) {
     };
 
     const render = () => {
-      // Фон: тёмная серверная с сеткой
       ctx.fillStyle = "#161827";
       ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = "#1d2033";
@@ -199,7 +185,6 @@ export function StackerGame({ onScore, onGameOver, sfx }: StackerGameProps) {
         if (current.x < -20) current.dir = 1;
       }
 
-      // Камера поднимается вслед за башней
       const targetCam = Math.max(0, (tower.length - 14) * BLOCK_H);
       cameraY += (targetCam - cameraY) * Math.min(dt * 5, 1);
 

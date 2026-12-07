@@ -7,11 +7,13 @@ import { GeneratorVisual } from "@/components/generators/GeneratorVisual";
 import { purchaseGenerator, replaceGenerator, upgradeGeneratorSlots } from "@/actions/generators";
 import { formatOVK, formatPower, getTierColor, cn } from "@/lib/utils";
 import { getGeneratorSlotUpgradeCost } from "@/lib/game/economy";
+import { getGeneratorOutput } from "@/lib/game/upgrades";
+import { UpgradeBadge } from "@/components/miners/UpgradeBadge";
 import type { Generator } from "@/types/game";
 import { Zap, ShoppingCart, Lock, Plus, Check } from "lucide-react";
 
 export function GeneratorShopSection() {
-  const { profile, generators, userGenerators, updateProfile, refreshProfile } = useGame();
+  const { profile, generators, userGenerators, updateProfile, refreshProfile, refreshGenerators } = useGame();
   const [purchasingId, setPurchasingId] = useState<number | null>(null);
   const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
   const [isUnlockingSlot, setIsUnlockingSlot] = useState(false);
@@ -73,7 +75,7 @@ export function GeneratorShopSection() {
 
       if (result.success && result.newBalance !== undefined) {
         updateProfile({ balance_ovk: result.newBalance });
-        await refreshProfile();
+        await Promise.all([refreshProfile(), refreshGenerators()]);
         setSelectedSlot(null);
       } else {
         alert(result.message);
@@ -139,7 +141,10 @@ export function GeneratorShopSection() {
                     />
                     <div className="pxl-gen-slot-info">
                       <span className="pxl-gen-slot-name">{gen.name}</span>
-                      <span className="pxl-gen-slot-power">{formatPower(gen.power_output_watts)}</span>
+                      <span className="pxl-gen-slot-power">
+                        {formatPower(getGeneratorOutput(gen, userGen?.upgrade_level))}
+                        <UpgradeBadge level={userGen?.upgrade_level} className="ml-1" />
+                      </span>
                     </div>
                     {isSelected && (
                       <div className="pxl-gen-slot-check">

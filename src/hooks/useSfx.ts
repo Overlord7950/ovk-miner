@@ -4,7 +4,6 @@ import { useCallback, useEffect } from "react";
 import { useSettings } from "@/context/SettingsContext";
 import { audio, type SfxName } from "@/lib/audio/sfx";
 
-/** Возвращает функцию воспроизведения звука с учётом настройки "Звуки" */
 export function useSfx() {
   const { settings } = useSettings();
 

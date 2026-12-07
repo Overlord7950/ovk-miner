@@ -13,7 +13,7 @@ npm install
 ### 2. Настройка Supabase
 
 1. Создайте проект на [supabase.com](https://supabase.com)
-2. Перейдите в **SQL Editor** и выполните содержимое файла `supabase/schema.sql`, затем миграции из `supabase/` (в том числе `supabase/admin-catalog-migration.sql` — каталог стеллажей и спрайты для контента из /admin, и `supabase/sell-miner-migration.sql` — атомарная продажа майнеров)
+2. Перейдите в **SQL Editor** и выполните содержимое файла `supabase/schema.sql`, затем миграции из `supabase/` (в том числе `supabase/admin-catalog-migration.sql` — каталог стеллажей и спрайты для контента из /admin, и `supabase/sell-miner-migration.sql` — атомарная продажа майнеров, и `supabase/progression-migration.sql` — прокачка +3, миссии, достижения, уровни и рейтинг)
 3. Скопируйте `.env.local.example` в `.env.local`:
    ```bash
    cp .env.local.example .env.local

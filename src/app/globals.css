@@ -15,7 +15,6 @@
   body {
     @apply bg-dark-bg text-dark-text antialiased;
     font-feature-settings: "rlig" 1, "calt" 1;
-    /* Еле заметная пиксельная сетка фона в духе ретро-аркад */
     background-image:
       linear-gradient(rgba(255,255,255,0.018) 1px, transparent 1px),
       linear-gradient(90deg, rgba(255,255,255,0.018) 1px, transparent 1px);
@@ -3112,8 +3111,6 @@
   @apply flex flex-col text-red-100 text-[10px] md:text-xs font-bold leading-tight;
 }
 
-
-
 .pxl-shop-page {
   @apply min-h-screen;
   background: linear-gradient(180deg, #0a0a14 0%, #1a1a2e 100%);
@@ -4992,9 +4989,6 @@
   border-top: 2px solid #7a6a5a;
 }
 
-/* --- Pixel-art спрайты офиса (src/lib/pixel/office-sprites.ts) --------- */
-/* Размер задаётся атрибутами SVG (арт-пиксели × единый масштаб комнаты),  */
-/* здесь — только якоря на сцене и слои.                                  */
 .px-sprite {
   display: block;
   position: absolute;
@@ -5028,7 +5022,6 @@
   z-index: 5;
 }
 
-/* Стол + персонаж + кресло + ПК — один спрайт, слои внутри уже упорядочены */
 .pxo-workstation {
   left: 2%;
   bottom: 2%;

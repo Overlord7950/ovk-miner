@@ -13,7 +13,6 @@ import {
   getWorkstationFrame,
 } from "@/lib/pixel/office-sprites";
 
-/** Parses "M{x} {y}h{w}v1h-{w}z" runs back into pixel rectangles */
 function runs(frame: IPixelFrame) {
   const out: { x: number; y: number; w: number; color: string }[] = [];
   for (const layer of frame.layers) {

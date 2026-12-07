@@ -43,7 +43,6 @@ export const DEFAULT_DECOR_CATALOG: DecorItem[] = DECOR_SEED.map(
   })
 );
 
-/** Надетые предметы по типам (по одному на тип) */
 export function getEquippedDecor(
   userDecor: UserDecor[],
   catalog: DecorItem[]

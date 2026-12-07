@@ -25,6 +25,13 @@ import type {
   SellMinerResult,
 } from "@/types/game";
 import { sellMiner } from "@/actions/miners";
+import {
+  recordEarnings,
+  sellGenerator,
+  upgradeGeneratorLevel,
+  upgradeMinerLevel,
+  type IBalanceOpResult,
+} from "@/actions/progression";
 import { getOfficeStats, getOvkPerSecond } from "@/lib/game/economy";
 import { DEFAULT_DECOR_CATALOG, getDecorBonusPercent } from "@/lib/game/decor";
 import { getMinerCapacity } from "@/lib/game/placement";
@@ -32,7 +39,6 @@ import { saveSnapshot } from "@/lib/game/local-save";
 import { hasSignificantEarnings } from "@/lib/game/offline";
 import type { User } from "@supabase/supabase-js";
 
-/** Интервал автосохранения прогресса на сервер и в LocalStorage */
 const AUTOSAVE_INTERVAL_MS = 30_000;
 
 interface GameContextValue extends GameState {
@@ -47,6 +53,11 @@ interface GameContextValue extends GameState {
   savedBalance: number;
   claimEarnings: () => Promise<boolean>;
   sellUserMiner: (userMinerId: string) => Promise<SellMinerResult>;
+  upgradeUserMiner: (userMinerId: string) => Promise<IBalanceOpResult>;
+  upgradeUserGenerator: (userGeneratorId: string) => Promise<IBalanceOpResult>;
+  sellUserGenerator: (userGeneratorId: string) => Promise<IBalanceOpResult>;
+  claimReward: (op: () => Promise<IBalanceOpResult>) => Promise<IBalanceOpResult>;
+  refreshLevel: () => Promise<void>;
   dismissOfflineReport: () => void;
   refreshBoosts: () => Promise<void>;
   refreshDecor: () => Promise<void>;
@@ -83,6 +94,11 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const [offlineReport, setOfflineReport] = useState<OfflineReport | null>(null);
   const [lastSavedAt, setLastSavedAt] = useState<number | null>(null);
   const [savedBalance, setSavedBalance] = useState(0);
+  const savedBalanceRef = useRef(0);
+  const markSaved = useCallback((value: number) => {
+    savedBalanceRef.current = value;
+    setSavedBalance(value);
+  }, []);
   const userIdRef = useRef<string | null>(null);
   const savingRef = useRef(false);
 
@@ -97,11 +113,23 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     userIdRef.current = user?.id ?? null;
   }, [user?.id]);
 
-  const persistBalance = useCallback(async (): Promise<boolean> => {
+  const applyLevel = useCallback((exp?: number, level?: number) => {
+    if (exp === undefined && level === undefined) return;
+    setProfile((prev) => {
+      if (!prev) return prev;
+      const next = { ...prev };
+      if (exp !== undefined && Number.isFinite(exp)) next.exp = exp;
+      if (level !== undefined && Number.isFinite(level)) next.player_level = Math.max(level, 1);
+      return next;
+    });
+  }, []);
+
+  const persistBalance = useCallback(async (isClaim = false): Promise<boolean> => {
     const userId = userIdRef.current;
     if (!userId || savingRef.current) return false;
     savingRef.current = true;
     const snapshot = balanceRef.current;
+    const earned = Math.max(0, snapshot - savedBalanceRef.current);
     try {
       const { error: syncError } = await supabase
         .from("profiles")
@@ -112,7 +140,14 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         .eq("id", userId);
       if (syncError) return false;
       setLastSavedAt(Date.now());
-      setSavedBalance(snapshot);
+      markSaved(snapshot);
+      if (earned > 0 || isClaim) {
+        void recordEarnings(earned, isClaim)
+          .then((res) => {
+            if (res) applyLevel(res.exp, res.level);
+          })
+          .catch(() => undefined);
+      }
       return true;
     } catch (err) {
       console.error("Sync error:", err);
@@ -120,9 +155,8 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     } finally {
       savingRef.current = false;
     }
-  }, [supabase]);
+  }, [supabase, markSaved, applyLevel]);
 
-  // Бусты аркады. Если миграция ещё не выполнена — тихо работаем без них.
   const fetchBoosts = useCallback(async (_userId: string): Promise<void> => {
     setBoosts([]);
   }, []);
@@ -260,7 +294,6 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
             minutes_offline: number;
           }> | null;
           const earnings = Number(syncResult?.[0]?.offline_earnings ?? 0);
-          // Отчёт показываем только за заметное отсутствие (> 1 мин)
           const minutes = Number(syncResult?.[0]?.minutes_offline ?? 0);
           if (hasSignificantEarnings(earnings) && minutes >= 1) {
             setOfflineReport({ earnings, minutes });
@@ -299,7 +332,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
 
       setProfile(profileData);
       balanceRef.current = profileData.balance_ovk;
-      setSavedBalance(profileData.balance_ovk);
+      markSaved(profileData.balance_ovk);
       lastUpdateRef.current = Date.now();
       return true;
     } catch (err) {
@@ -307,7 +340,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       setError("Ошибка загрузки профиля");
       return false;
     }
-  }, [supabase]);
+  }, [supabase, markSaved]);
 
   const fetchUserMiners = useCallback(async (userId: string): Promise<boolean> => {
     try {
@@ -454,9 +487,6 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     return () => {
       subscription.unsubscribe();
     };
-    // miners.length и generators.length проверяются в callback для условной загрузки,
-    // добавление в deps вызовет лишние пересоздания subscription
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [supabase, fetchMiners, fetchGenerators, fetchRackCatalog, fetchProfile, fetchUserMiners, fetchUserGenerators, fetchBoosts, fetchDecor]);
 
   useEffect(() => {
@@ -479,9 +509,6 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
 
   const decorPercent = getDecorBonusPercent(userDecor, decorCatalog);
 
-  // Пересчёт баланса в реальном времени (тик раз в секунду).
-  // Буст пересчитывается на каждом тике, чтобы истёкший буст
-  // перестал действовать ровно в момент окончания.
   useEffect(() => {
     if (!profile || userMiners.length === 0) return;
 
@@ -513,12 +540,8 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     }, 1000);
 
     return () => clearInterval(interval);
-    // Зависимости ограничены для избежания пересоздания интервала при каждом обновлении профиля
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile?.id, userMiners, miners, userGenerators, generators, profile?.office_slots, profile?.rack_count, profile?.rack_layout, profile?.unlocked_gen_slots, decorPercent]);
 
-  // Автосохранение: сервер + LocalStorage каждые 30 секунд,
-  // а также при скрытии вкладки и закрытии страницы
   useEffect(() => {
     if (!user || !profile) return;
 
@@ -547,7 +570,6 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       navigator.sendBeacon?.(`/api/sync?userId=${user.id}`, data);
     };
 
-    // На мобильных beforeunload часто не срабатывает — страхуемся visibilitychange
     const handleVisibility = () => {
       if (document.visibilityState === "hidden") sendBeacon();
     };
@@ -561,18 +583,18 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       document.removeEventListener("visibilitychange", handleVisibility);
       syncToServer();
     };
-    // profile и user используются внутри для синхронизации, но мы хотим чтобы интервал
-    // создавался только при изменении id пользователя/профиля, а не при каждом обновлении баланса
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id, profile?.id, persistBalance]);
 
   const claimEarnings = useCallback(async (): Promise<boolean> => {
     if (balanceRef.current - savedBalance <= 0) return false;
-    return persistBalance();
+    return persistBalance(true);
   }, [persistBalance, savedBalance]);
 
-  const sellUserMiner = useCallback(
-    async (userMinerId: string): Promise<SellMinerResult> => {
+  const runBalanceOperation = useCallback(
+    async <T extends { success: boolean; message: string; newBalance?: number }>(
+      op: () => Promise<T>,
+      onSuccess?: (result: T) => void
+    ): Promise<T | { success: false; message: string }> => {
       if (!userIdRef.current) {
         return { success: false, message: "Необходимо войти в аккаунт" };
       }
@@ -583,19 +605,17 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       if (!persisted) {
         return { success: false, message: "Не удалось сохранить накопленный OVK — попробуйте ещё раз" };
       }
+      const persistedSnapshot = savedBalanceRef.current;
       savingRef.current = true;
       try {
-        const result = await sellMiner(userMinerId);
-        if (result.success && result.amount !== undefined && result.newBalance !== undefined) {
-          const amount = result.amount;
-          const serverBalance = result.newBalance;
-          balanceRef.current += amount;
-          setSavedBalance(serverBalance);
+        const result = await op();
+        if (result.success && result.newBalance !== undefined && Number.isFinite(result.newBalance)) {
+          const delta = result.newBalance - persistedSnapshot;
+          balanceRef.current += delta;
+          markSaved(result.newBalance);
           setLastSavedAt(Date.now());
           setProfile((prev) => (prev ? { ...prev, balance_ovk: balanceRef.current } : prev));
-          setUserMiners((prev) => prev.filter((um) => um.id !== userMinerId));
-        } else if (!result.success && userIdRef.current) {
-          await fetchUserMiners(userIdRef.current);
+          onSuccess?.(result);
         }
         return result;
       } catch {
@@ -604,8 +624,94 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         savingRef.current = false;
       }
     },
-    [persistBalance, fetchUserMiners]
+    [persistBalance, markSaved]
   );
+
+  const sellUserMiner = useCallback(
+    async (userMinerId: string): Promise<SellMinerResult> => {
+      const result = await runBalanceOperation(
+        () => sellMiner(userMinerId),
+        () => setUserMiners((prev) => prev.filter((um) => um.id !== userMinerId))
+      );
+      if (!result.success && userIdRef.current) {
+        await fetchUserMiners(userIdRef.current);
+      }
+      return result;
+    },
+    [runBalanceOperation, fetchUserMiners]
+  );
+
+  const upgradeUserMiner = useCallback(
+    (userMinerId: string): Promise<IBalanceOpResult> =>
+      runBalanceOperation(
+        () => upgradeMinerLevel(userMinerId),
+        (r) => {
+          setUserMiners((prev) =>
+            prev.map((um) => (um.id === userMinerId ? { ...um, upgrade_level: r.upgradeLevel ?? um.upgrade_level } : um))
+          );
+          applyLevel(r.exp, r.level);
+        }
+      ),
+    [runBalanceOperation, applyLevel]
+  );
+
+  const upgradeUserGenerator = useCallback(
+    (userGeneratorId: string): Promise<IBalanceOpResult> =>
+      runBalanceOperation(
+        () => upgradeGeneratorLevel(userGeneratorId),
+        (r) => {
+          setUserGenerators((prev) =>
+            prev.map((ug) => (ug.id === userGeneratorId ? { ...ug, upgrade_level: r.upgradeLevel ?? ug.upgrade_level } : ug))
+          );
+          applyLevel(r.exp, r.level);
+        }
+      ),
+    [runBalanceOperation, applyLevel]
+  );
+
+  const sellUserGenerator = useCallback(
+    async (userGeneratorId: string): Promise<IBalanceOpResult> => {
+      const result = await runBalanceOperation(
+        () => sellGenerator(userGeneratorId),
+        () => setUserGenerators((prev) => prev.filter((ug) => ug.id !== userGeneratorId))
+      );
+      if (!result.success && userIdRef.current) {
+        await fetchUserGenerators(userIdRef.current);
+      }
+      return result;
+    },
+    [runBalanceOperation, fetchUserGenerators]
+  );
+
+  const claimReward = useCallback(
+    (op: () => Promise<IBalanceOpResult>): Promise<IBalanceOpResult> =>
+      runBalanceOperation(op, (r) => applyLevel(r.exp, r.level)),
+    [runBalanceOperation, applyLevel]
+  );
+
+  const refreshLevel = useCallback(async () => {
+    const userId = userIdRef.current;
+    if (!userId) return;
+    const { data, error: levelError } = await supabase
+      .from("profiles")
+      .select("exp, player_level")
+      .eq("id", userId)
+      .maybeSingle();
+    if (!levelError && data) {
+      applyLevel(Number((data as { exp?: number }).exp ?? 0), Number((data as { player_level?: number }).player_level ?? 1));
+    }
+  }, [supabase, applyLevel]);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    const id = setInterval(() => void refreshLevel(), 60_000);
+    const onFocus = () => void refreshLevel();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [user?.id, refreshLevel]);
 
   const refreshProfile = useCallback(async () => {
     if (user) {
@@ -641,19 +747,19 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
 
   const updateBalance = useCallback((newBalance: number) => {
     balanceRef.current = newBalance;
-    setSavedBalance(newBalance);
+    markSaved(newBalance);
     lastUpdateRef.current = Date.now();
     setProfile((prev) => (prev ? { ...prev, balance_ovk: newBalance } : null));
-  }, []);
+  }, [markSaved]);
 
   const updateProfile = useCallback((updates: Partial<Profile>) => {
     setProfile((prev) => (prev ? { ...prev, ...updates } : null));
     if (updates.balance_ovk !== undefined) {
       balanceRef.current = updates.balance_ovk;
-      setSavedBalance(updates.balance_ovk);
+      markSaved(updates.balance_ovk);
       lastUpdateRef.current = Date.now();
     }
-  }, []);
+  }, [markSaved]);
 
   const addUserMiner = useCallback((userMiner: UserMiner) => {
     setUserMiners((prev) => [...prev, userMiner]);
@@ -720,6 +826,11 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     savedBalance,
     claimEarnings,
     sellUserMiner,
+    upgradeUserMiner,
+    upgradeUserGenerator,
+    sellUserGenerator,
+    claimReward,
+    refreshLevel,
     dismissOfflineReport,
     refreshBoosts,
     refreshDecor,

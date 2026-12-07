@@ -10,11 +10,6 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   children: React.ReactNode;
 }
 
-/**
- * Chunky pixel-art button (RollerCoin-style).
- * States: hover (lift + brighten), active (press down), disabled (greyed), focus-visible (yellow outline).
- * Styles live in src/app/pixel-ui.css (.px-btn*).
- */
 export function Button({
   variant = "primary",
   size = "md",

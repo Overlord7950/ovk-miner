@@ -9,35 +9,27 @@ import { useSettings } from "@/context/SettingsContext";
 import { useSfx } from "@/hooks/useSfx";
 import { X, Loader2, Lock } from "lucide-react";
 import { MinerVisual, resolveRarity, type RarityClass } from "@/components/miners/MinerVisual";
+import { UpgradeBadge } from "@/components/miners/UpgradeBadge";
+import { isRgbLevel } from "@/lib/game/upgrades";
 
-/** MIME-тип для drag&drop майнеров по сцене (значение — id user_miner) */
 export const MINER_DRAG_TYPE = "application/x-ovk-miner";
 
 interface MinerSlot2DProps {
   slotIndex: number;
   userMiner?: UserMiner;
-  /** Клик по пустому слоту */
   onPlaceClick?: (slotIndex: number) => void;
-  /** Клик по установленному майнеру (открыть карточку) */
   onMinerClick?: (userMiner: UserMiner) => void;
-  /** Снять в инвентарь; без обработчика слот снимает майнер сам */
   onRemove?: (userMiner: UserMiner) => void;
-  /** Майнер брошен на этот (пустой) слот */
   onDropMiner?: (userMinerId: string, slotIndex: number) => void;
   onDragStartMiner?: (userMinerId: string) => void;
   onDragEndMiner?: () => void;
   isSelected?: boolean;
   isLocked?: boolean;
   isPowerDeficit?: boolean;
-  /** Слот подсвечен как доступная зона установки */
   isTarget?: boolean;
-  /** Этот майнер сейчас перемещается */
   isMoving?: boolean;
-  /** Открыта карточка этого майнера */
   isFocused?: boolean;
-  /** Идёт синхронизация с сервером */
   isPending?: boolean;
-  /** Ключ анимации «майнер только что встал в слот» */
   landedKey?: number;
 }
 
@@ -192,7 +184,9 @@ export function MinerSlot2D({
         isMoving && "pxs-moving",
         isFocused && "pxs-focused",
         isPending && "pxs-pending",
-        landedKey !== undefined && animate && "pxs-landed"
+        landedKey !== undefined && animate && "pxs-landed",
+        isRgbLevel(userMiner.upgrade_level) && "pxs-rgb",
+        isRgbLevel(userMiner.upgrade_level) && animate && "pxs-rgb-anim"
       )}
       data-status={isPowerDeficit ? "no_power" : "working"}
       title={isPowerDeficit ? `${miner.name} — отключён: не хватает мощности` : miner.name}
@@ -217,12 +211,14 @@ export function MinerSlot2D({
       </button>
 
       <span className="pxs-status-led" aria-hidden />
+      <UpgradeBadge level={userMiner.upgrade_level} className="pxs-upgrade-badge" />
 
       <MinerVisual
         minerId={miner.id}
         tier={miner.tier}
         imageUrl={miner.image_url}
         rarity={miner.rarity}
+        upgradeLevel={userMiner.upgrade_level}
         isActive={animate && !isPowerDeficit}
         isPowerDeficit={isPowerDeficit}
         size="sm"

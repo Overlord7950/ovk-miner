@@ -9,6 +9,7 @@ import { RoomRacks } from "./RoomRacks";
 import { RoomDecor } from "./RoomDecor";
 import { SceneSlot, type ISlotScene } from "./SceneSlot";
 import { MinerInfoCard, type IMinerUpgradeInfo } from "./MinerInfoCard";
+import { GeneratorInfoCard } from "./GeneratorInfoCard";
 import { cn } from "@/lib/utils";
 import { formatPower, formatOVKRate } from "@/lib/utils";
 import type { UserMiner } from "@/types/game";
@@ -18,6 +19,7 @@ import { placeMiner, switchRoom, unlockRoom } from "@/actions/miners";
 import { mergeMiners } from "@/actions/inventory";
 import { MAX_MINER_ID, MERGE_COUNT, MERGE_STEP } from "@/lib/game/merge";
 import { getEquippedDecor } from "@/lib/game/decor";
+import { getUserMinerIncome } from "@/lib/game/upgrades";
 import {
   getFreeSlots,
   getMinerStatus,
@@ -42,7 +44,6 @@ import {
 
 const GEN_SLOTS = 4;
 const EMPTY_TARGETS = new Set<number>();
-/** Как часто над случайным работающим майнером всплывает доход, мс */
 const FLOAT_INTERVAL_MS = 5000;
 
 export function PixelRoom() {
@@ -63,29 +64,31 @@ export function PixelRoom() {
     refreshMiners,
     refreshProfile,
     sellUserMiner,
+    upgradeUserMiner,
+    upgradeUserGenerator,
+    sellUserGenerator,
   } = useGame();
   const { settings } = useSettings();
   const sfx = useSfx();
   const placement = useMinerPlacement();
-  /** Пустой слот, выбранный для установки («сначала слот, потом майнер») */
   const [selectedMinerSlot, setSelectedMinerSlot] = useState<number | null>(null);
-  /** Майнер, ожидающий выбора слота: из инвентаря (установка) или со сцены (перемещение) */
   const [armedId, setArmedId] = useState<string | null>(null);
-  /** Майнер, чья карточка открыта */
   const [focusedId, setFocusedId] = useState<string | null>(null);
-  /** Майнер, который сейчас перетаскивают мышью */
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [roomSwitching, setRoomSwitching] = useState(false);
   const [claiming, setClaiming] = useState(false);
   const [minerBusyId, setMinerBusyId] = useState<string | null>(null);
   const [sellingId, setSellingId] = useState<string | null>(null);
+  const [levelingId, setLevelingId] = useState<string | null>(null);
+  const [focusedGenId, setFocusedGenId] = useState<string | null>(null);
+  const [genBusy, setGenBusy] = useState(false);
+  const [genSellError, setGenSellError] = useState<string | null>(null);
   const [sellError, setSellError] = useState<string | null>(null);
   const [unlockingRoom, setUnlockingRoom] = useState<number | null>(null);
   const [animFrame, setAnimFrame] = useState(0);
   const [floatSlot, setFloatSlot] = useState<{ slotIndex: number; key: number; text: string } | null>(null);
   const [blockFloat, setBlockFloat] = useState<{ key: number; text: string } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  /** Элемент сцены — от его размера считается единый масштаб pixel-art */
   const [roomEl, setRoomEl] = useState<HTMLDivElement | null>(null);
   const pxScale = usePixelScale(roomEl, ROOM_ART_W, ROOM_ART_H);
   const statsRef = useRef(stats);
@@ -94,7 +97,6 @@ export function PixelRoom() {
     statsRef.current = stats;
   }, [stats]);
 
-  // Найден блок: крупное всплывающее число над стойкой + звук монетки
   const handleBlock = useCallback(
     (blockNumber: number) => {
       const s = statsRef.current;
@@ -107,7 +109,6 @@ export function PixelRoom() {
   );
   useBlockTimer(handleBlock);
 
-  // Периодически показываем доход отдельного майнера (Floating Text)
   useEffect(() => {
     if (!settings.animations) return;
     const id = setInterval(() => {
@@ -116,13 +117,12 @@ export function PixelRoom() {
       const powered = s.placedMiners.filter((um) => s.poweredMinerIds.has(um.id) && um.miner);
       if (powered.length === 0) return;
       const um = powered[Math.floor(Math.random() * powered.length)];
-      const amount = (um.miner!.ovk_per_minute * s.incomeMultiplier * FLOAT_INTERVAL_MS) / 60000;
+      const amount = (getUserMinerIncome(um, um.miner) * s.incomeMultiplier * FLOAT_INTERVAL_MS) / 60000;
       setFloatSlot({ slotIndex: um.slot_index as number, key: Date.now(), text: `+${formatOVKRate(amount)}` });
     }, FLOAT_INTERVAL_MS);
     return () => clearInterval(id);
   }, [settings.animations]);
 
-  // Гул кулеров зависит от числа работающих майнеров
   const poweredCount = stats?.poweredMinerIds.size ?? 0;
   useEffect(() => {
     if (settings.sounds) {
@@ -134,13 +134,13 @@ export function PixelRoom() {
 
   useEffect(() => () => audio.stopHum(), []);
 
-  // Esc отменяет выбор слота / установку / перемещение
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       setSelectedMinerSlot(null);
       setArmedId(null);
       setFocusedId(null);
+      setFocusedGenId(null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -238,11 +238,9 @@ export function PixelRoom() {
   const equippedDecor = getEquippedDecor(userDecor, decorCatalog);
   const offMiners = stats.usedSlots - stats.poweredMinerIds.size;
 
-  // --- Размещение майнеров -------------------------------------------------
   const freeSlots = getFreeSlots(userMiners, usableSlots);
   const activeId = draggingId ?? armedId;
   const armedMiner = activeId ? userMiners.find((um) => um.id === activeId) : undefined;
-  // Подсветка свободных зон, пока игрок выбирает, куда поставить майнер
   const targetSlots = armedMiner ? new Set(freeSlots) : EMPTY_TARGETS;
   const armedName =
     armedMiner &&
@@ -255,7 +253,6 @@ export function PixelRoom() {
     setArmedId(null);
   };
 
-  /** Установка из инвентаря или перемещение со сцены — по текущему положению майнера */
   const commitPlacement = async (userMinerId: string, slot: number) => {
     const um = userMiners.find((m) => m.id === userMinerId);
     if (!um) return;
@@ -274,7 +271,6 @@ export function PixelRoom() {
       void commitPlacement(armedId, slot);
       return;
     }
-    // Выбранный майнер мог исчезнуть (слияние, продажа) — сбрасываем режим
     setArmedId(null);
     sfx("click");
     setFocusedId(null);
@@ -283,6 +279,7 @@ export function PixelRoom() {
 
   const handleMinerClick = (um: UserMiner) => {
     sfx("click");
+    setFocusedGenId(null);
     if (armedId === um.id) {
       setArmedId(null);
       return;
@@ -413,6 +410,59 @@ export function PixelRoom() {
     }
   };
 
+  const handleLevelUp = async (um: UserMiner) => {
+    if (levelingId || sellingId || minerBusyId) return;
+    setLevelingId(um.id);
+    try {
+      const result = await upgradeUserMiner(um.id);
+      if (result.success) {
+        sfx("merge");
+        placement.notify(true, result.message);
+      } else {
+        sfx("error");
+        placement.notify(false, result.message);
+      }
+    } finally {
+      setLevelingId(null);
+    }
+  };
+
+  const focusedGenRaw = focusedGenId ? userGenerators.find((ug) => ug.id === focusedGenId) : undefined;
+  const focusedGen = focusedGenRaw
+    ? { ...focusedGenRaw, generator: generators.find((g) => g.id === focusedGenRaw.generator_id) }
+    : undefined;
+
+  const handleGenLevelUp = async (userGeneratorId: string) => {
+    if (genBusy) return;
+    setGenBusy(true);
+    try {
+      const result = await upgradeUserGenerator(userGeneratorId);
+      sfx(result.success ? "merge" : "error");
+      placement.notify(result.success, result.message);
+    } finally {
+      setGenBusy(false);
+    }
+  };
+
+  const handleGenSell = async (userGeneratorId: string) => {
+    if (genBusy) return;
+    setGenBusy(true);
+    setGenSellError(null);
+    try {
+      const result = await sellUserGenerator(userGeneratorId);
+      if (result.success) {
+        sfx("buy");
+        placement.notify(true, result.message);
+        setFocusedGenId(null);
+      } else {
+        sfx("error");
+        setGenSellError(result.message);
+      }
+    } finally {
+      setGenBusy(false);
+    }
+  };
+
   const handleArm = (userMinerId: string | null) => {
     setSelectedMinerSlot(null);
     setFocusedId(null);
@@ -460,7 +510,7 @@ export function PixelRoom() {
     const isUnlocked = slotIndex <= unlockedGenSlots;
     const userGen = generatorMap.get(slotIndex);
     const gen = userGen?.generator;
-    return { slotIndex, isUnlocked, gen };
+    return { slotIndex, isUnlocked, gen, userGen };
   });
 
   return (
@@ -485,7 +535,6 @@ export function PixelRoom() {
             <div className="rc-baseboard" />
           </div>
 
-          {/* Табло мощности майнинга (OVK/мин) */}
           <div className="rc-dc-board">
             <span className="rc-dc-board-label">OVK/MIN</span>
             <span className={cn("rc-dc-board-value", stats.isPowerDeficit && "rc-dc-board-bad")}>
@@ -550,12 +599,24 @@ export function PixelRoom() {
               </Link>
             </div>
             <div className="rc-gens-row">
-              {genSlots.map(({ slotIndex, isUnlocked, gen }) => (
+              {genSlots.map(({ slotIndex, isUnlocked, gen, userGen }) => (
                 <div key={slotIndex} className="rc-gen-unit">
                   <FloorGenerator
                     slotIndex={slotIndex}
                     generator={gen}
                     isUnlocked={isUnlocked}
+                    upgradeLevel={userGen?.upgrade_level}
+                    isFocused={!!userGen && focusedGenId === userGen.id}
+                    onSelect={
+                      userGen && gen
+                        ? () => {
+                            sfx("click");
+                            setFocusedId(null);
+                            setGenSellError(null);
+                            setFocusedGenId((prev) => (prev === userGen.id ? null : userGen.id));
+                          }
+                        : undefined
+                    }
                     animFrame={animFrame}
                     animate={settings.animations}
                   />
@@ -636,7 +697,6 @@ export function PixelRoom() {
 
           <div className="rc-room-label">Room {currentRoom}</div>
 
-          {/* Режим установки/перемещения: подсказка поверх сцены */}
           {armedMiner && (
             <div className="rc-place-banner" role="status">
               <span>
@@ -674,6 +734,28 @@ export function PixelRoom() {
         </div>
       </div>
 
+      {focusedGen && focusedGen.generator && (
+        <GeneratorInfoCard
+          userGenerator={focusedGen}
+          generator={focusedGen.generator}
+          isSlotActive={focusedGen.slot_index <= unlockedGenSlots}
+          availablePower={stats.availablePowerWatts}
+          demandPower={stats.totalPowerWatts}
+          poweredPower={stats.poweredPowerWatts}
+          offMiners={offMiners}
+          balance={profile.balance_ovk}
+          isBusy={genBusy}
+          sellError={genSellError}
+          onLevelUp={() => void handleGenLevelUp(focusedGen.id)}
+          onSell={() => void handleGenSell(focusedGen.id)}
+          onClose={() => {
+            if (genBusy) return;
+            setGenSellError(null);
+            setFocusedGenId(null);
+          }}
+        />
+      )}
+
       {focusedMiner && (
         <MinerInfoCard
           userMiner={focusedMiner}
@@ -690,6 +772,9 @@ export function PixelRoom() {
           onUpgrade={() => void handleUpgrade(focusedMiner)}
           onSwap={(id) => void handleSwap(focusedMiner, id)}
           onSell={() => void handleSell(focusedMiner)}
+          onLevelUp={() => void handleLevelUp(focusedMiner)}
+          isLevelingUp={levelingId === focusedMiner.id}
+          balance={profile.balance_ovk}
           isSelling={sellingId === focusedMiner.id}
           sellError={sellError}
           onMove={() => {

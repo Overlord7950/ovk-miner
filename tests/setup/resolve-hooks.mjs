@@ -1,5 +1,3 @@
-// Resolves the `@/` alias to src/ and extensionless relative imports to .ts files,
-// mirroring tsconfig "paths" + "moduleResolution": "bundler".
 import { existsSync } from "node:fs";
 
 const SRC_URL = new URL("../../src/", import.meta.url);

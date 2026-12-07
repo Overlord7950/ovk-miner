@@ -14,7 +14,6 @@ import {
 import { generator, miner, owned, ownedGen } from "./fixtures";
 
 describe("distributePower", () => {
-  // Энергия раздаётся по порядку слотов, как в SQL calculate_offline_earnings
   it("powers miners in slot order, regardless of array order", () => {
     const cat = [miner(1, 1, 50), miner(2, 2, 50)];
     const a = owned(1, 0, "a");
@@ -25,7 +24,6 @@ describe("distributePower", () => {
     assert.equal(res.poweredIncome, 1);
   });
 
-  // SQL-цикл не прерывается: следующий маленький майнер может получить питание
   it("skips a miner that does not fit but keeps powering smaller ones after it", () => {
     const cat = [miner(1, 1, 40), miner(2, 5, 100), miner(3, 0.5, 20)];
     const res = distributePower(

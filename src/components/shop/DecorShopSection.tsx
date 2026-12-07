@@ -27,7 +27,6 @@ export function DecorShopSection() {
     setBusyKey(item.key);
     setMessage(null);
     try {
-      // Сначала сохраняем накопленный баланс, чтобы сервер видел актуальную сумму
       await syncBalance(profile.balance_ovk);
       const result = await buyDecor(item.key);
       if (result.success && result.newBalance !== undefined) {

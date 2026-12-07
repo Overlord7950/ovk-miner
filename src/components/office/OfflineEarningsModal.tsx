@@ -7,7 +7,6 @@ import { formatOVK } from "@/lib/utils";
 import { formatOfflineTime } from "@/lib/game/offline";
 import { Moon } from "lucide-react";
 
-/** Отчёт о добыче за время отсутствия игрока (считается на сервере) */
 export function OfflineEarningsModal() {
   const { offlineReport, dismissOfflineReport } = useGame();
   const { settings } = useSettings();

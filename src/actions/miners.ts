@@ -5,6 +5,8 @@ import { revalidatePath } from "next/cache";
 import type { PurchaseResult, SellMinerResult, SlotActionResult, UpgradeResult, Miner, UserMiner } from "@/types/game";
 import { getRackCost } from "@/lib/game/economy";
 import { rpcErrorMessage } from "./rpc-errors";
+import { trackPlayerEvent } from "@/lib/progress/track";
+import { EXP_REWARDS } from "@/lib/game/progression";
 import { formatOVK } from "@/lib/utils";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -110,6 +112,12 @@ export async function purchaseMiner(minerId: number): Promise<PurchaseResult> {
     return { success: false, message: "Ошибка создания майнера" };
   }
 
+  await trackPlayerEvent(
+    user.id,
+    "buy_miner",
+    1,
+    EXP_REWARDS.buyMinerBase + EXP_REWARDS.buyMinerPerTier * Number(miner.tier ?? 1)
+  );
   revalidatePath("/office");
   revalidatePath("/shop");
 
@@ -121,11 +129,6 @@ export async function purchaseMiner(minerId: number): Promise<PurchaseResult> {
   };
 }
 
-/**
- * Общая серверная проверка установки/перемещения майнера:
- * границы офиса, владение майнером, занятость слота.
- * Финальную защиту от гонок даёт UNIQUE (user_id, slot_index) в БД.
- */
 async function applyPlacement(
   userMinerId: string,
   targetSlot: number,
@@ -183,8 +186,6 @@ async function applyPlacement(
 
   const current = userMiners.find((m) => m.id === userMinerId)!;
 
-  // Условие на текущий slot_index — оптимистическая блокировка:
-  // если майнер успели переместить в другой вкладке, обновится 0 строк
   let query = supabase
     .from("user_miners")
     .update({ slot_index: targetSlot })
@@ -225,7 +226,6 @@ export async function placeMiner(
   return applyPlacement(userMinerId, slotIndex, "place");
 }
 
-/** Перемещение установленного майнера в другой свободный слот офиса */
 export async function moveMiner(
   userMinerId: string,
   targetSlot: number
@@ -318,6 +318,7 @@ export async function sellMiner(userMinerId: string): Promise<SellMinerResult> {
 
   const amount = Number(row.sold_amount);
   const newBalance = Number(row.new_balance);
+  await trackPlayerEvent(user.id, "sell", 1, 0);
 
   revalidatePath("/office");
   revalidatePath("/shop");

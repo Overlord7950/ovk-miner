@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { useGame } from "@/context/GameContext";
-import { Building2, Store, Package } from "lucide-react";
+import { Building2, Store, Package, Target } from "lucide-react";
 
 const authRoutes = ["/login", "/register"];
 
@@ -22,6 +22,12 @@ export function MobileNav() {
       label: "Офис",
       icon: Building2,
       badge: stats ? `${stats.usedSlots}/${stats.usedSlots + stats.availableSlots}` : null,
+    },
+    {
+      href: "/missions",
+      label: "Миссии",
+      icon: Target,
+      badge: null,
     },
     {
       href: "/shop",

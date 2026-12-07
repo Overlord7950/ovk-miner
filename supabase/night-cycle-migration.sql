@@ -1,23 +1,5 @@
--- ==========================================================================
--- OVK Miner — миграция "ночного цикла":
---   1. Аркада: игровые сессии + временные бусты мощности (24 ч)
---   2. Слияние майнеров (3 одинаковых → майнер на 10 позиций выше)
---   3. Декор комнаты (постеры, ковры, неон, стены, пол) с пассивным бонусом
---   4. Энергоменеджмент: майнеры сверх лимита генераторов отключаются
---   5. Офлайн-доход с учётом энергии, бустов и декора
---
--- Запускать в Supabase SQL Editor ПОСЛЕ schema.sql и game-settings-migration.sql.
--- Скрипт идемпотентен: его можно выполнять повторно.
--- Все изменения данных идут через SECURITY DEFINER функции с проверкой
--- auth.uid() — клиент не может напрямую писать в новые таблицы.
--- ==========================================================================
-
 ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS is_banned BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS unlocked_gen_slots INTEGER NOT NULL DEFAULT 1;
-
--- --------------------------------------------------------------------------
--- 1. АРКАДА И БУСТЫ
--- --------------------------------------------------------------------------
 
 CREATE TABLE IF NOT EXISTS public.arcade_sessions (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
@@ -43,11 +25,6 @@ CREATE POLICY "Users can view own arcade sessions"
     ON public.arcade_sessions FOR SELECT
     USING (auth.uid() = user_id);
 
--- Параметры мини-игр. ДОЛЖНЫ совпадать с src/lib/game/arcade.ts
---   max_score    — абсолютный потолок очков за забег
---   max_rate     — максимум очков в секунду (защита от подделки счёта)
---   min_seconds  — минимальная длительность забега
---   target_score — очки для максимального буста за забег
 CREATE OR REPLACE FUNCTION public.arcade_config(
     p_game TEXT,
     OUT max_score INTEGER,
@@ -66,7 +43,6 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
 
--- Старт забега: сервер фиксирует время начала, чтобы проверить длительность
 CREATE OR REPLACE FUNCTION public.arcade_start(p_game_key TEXT)
 RETURNS UUID AS $$
 DECLARE
@@ -87,7 +63,6 @@ BEGIN
         RAISE EXCEPTION 'Неизвестная игра';
     END IF;
 
-    -- Простейший rate limit: не чаще одного старта в 3 секунды
     IF EXISTS (
         SELECT 1 FROM arcade_sessions
         WHERE user_id = v_uid AND started_at > NOW() - INTERVAL '3 seconds'
@@ -103,8 +78,6 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 
--- Финиш забега: сервер обрезает счёт по правилам и выдаёт буст на 24 часа.
--- Суммарный активный буст ограничен 50%.
 CREATE OR REPLACE FUNCTION public.arcade_finish(p_session_id UUID, p_score INTEGER)
 RETURNS TABLE (
     accepted_score INTEGER,
@@ -144,9 +117,9 @@ BEGIN
     v_elapsed := EXTRACT(EPOCH FROM (NOW() - v_session.started_at));
 
     IF v_elapsed > 1800 THEN
-        v_score := 0; -- сессия протухла (больше 30 минут)
+        v_score := 0;
     ELSIF v_elapsed < v_cfg.min_seconds THEN
-        v_score := 0; -- слишком быстро для честной игры
+        v_score := 0;
     ELSE
         v_score := GREATEST(0, LEAST(
             COALESCE(p_score, 0),
@@ -159,12 +132,10 @@ BEGIN
     FROM arcade_sessions s
     WHERE s.user_id = v_uid AND s.boost_expires_at > NOW();
 
-    -- До 5% мощности за забег, пропорционально очкам
     v_pct := ROUND(LEAST(v_score::NUMERIC / v_cfg.target_score, 1) * 5, 2);
     v_pct := LEAST(v_pct, GREATEST(0, 50 - v_active));
     v_expires := CASE WHEN v_pct > 0 THEN NOW() + INTERVAL '24 hours' ELSE NULL END;
 
-    -- Перед изменением бустов фиксируем доход по старой ставке
     PERFORM sync_player_state(v_uid);
 
     UPDATE arcade_sessions s
@@ -177,12 +148,6 @@ BEGIN
     RETURN QUERY SELECT v_score, v_pct, v_expires, v_active + v_pct;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
-
--- --------------------------------------------------------------------------
--- 2. СЛИЯНИЕ МАЙНЕРОВ
--- 3 одинаковых майнера из инвентаря → 1 майнер с id + 10 (следующий тир).
--- Константы ДОЛЖНЫ совпадать с src/lib/game/merge.ts
--- --------------------------------------------------------------------------
 
 CREATE OR REPLACE FUNCTION public.merge_miners(p_miner_id INTEGER)
 RETURNS UUID AS $$
@@ -229,10 +194,6 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 
--- --------------------------------------------------------------------------
--- 3. ДЕКОР КОМНАТЫ
--- --------------------------------------------------------------------------
-
 CREATE TABLE IF NOT EXISTS public.decor_items (
     key TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -254,7 +215,6 @@ CREATE POLICY "Anyone can view decor catalog"
     TO authenticated, anon
     USING (true);
 
--- Один предмет каждого типа может быть надет → суммарный бонус не выше 10%
 INSERT INTO public.decor_items (key, name, kind, price_ovk, bonus_percent, description, sort_order) VALUES
 ('poster_hodl',    'Постер «HODL»',         'poster', 5,     0.5, 'Классика для стены майнера',            10),
 ('poster_moon',    'Постер «To the Moon»',  'poster', 60,    1.0, 'Ракета летит к луне',                   11),
@@ -297,7 +257,6 @@ CREATE POLICY "Users can view own decor"
     ON public.user_decor FOR SELECT
     USING (auth.uid() = user_id);
 
--- Покупка декора: проверка баланса на сервере, предмет сразу надевается
 CREATE OR REPLACE FUNCTION public.buy_decor(p_key TEXT)
 RETURNS DECIMAL AS $$
 DECLARE
@@ -330,7 +289,6 @@ BEGIN
         RAISE EXCEPTION 'Недостаточно OVK. Нужно: %', ROUND(v_item.price_ovk, 2);
     END IF;
 
-    -- Фиксируем накопленный доход до смены бонуса декора
     PERFORM sync_player_state(v_uid);
 
     UPDATE profiles
@@ -350,7 +308,6 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 
--- Надеть / снять купленный предмет (один предмет на тип)
 CREATE OR REPLACE FUNCTION public.set_decor_equipped(p_key TEXT, p_equipped BOOLEAN)
 RETURNS VOID AS $$
 DECLARE
@@ -382,17 +339,6 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 
--- --------------------------------------------------------------------------
--- 4–5. ОФЛАЙН-ДОХОД С ЭНЕРГИЕЙ, БУСТАМИ И ДЕКОРОМ
--- Логика ДОЛЖНА совпадать с src/lib/game/economy.ts (getOfficeStats):
---   • майнеры получают питание по порядку слотов, пока хватает мощности
---     генераторов; не поместившиеся — отключены (0 дохода)
---   • бонус декора: сумма надетых предметов, максимум 10%
---   • бусты аркады: учитываются только минуты, когда буст был активен,
---     суммарно не более +50%
---   • офлайн-эффективность 50%, максимум 24 часа
--- --------------------------------------------------------------------------
-
 CREATE OR REPLACE FUNCTION public.calculate_offline_earnings(p_user_id UUID)
 RETURNS DECIMAL AS $$
 DECLARE
@@ -422,7 +368,6 @@ BEGIN
     END IF;
     v_window_start := NOW() - ((v_minutes * 60)::DOUBLE PRECISION * INTERVAL '1 second');
 
-    -- Доступная мощность генераторов (если таблиц генераторов нет — без лимита)
     BEGIN
         SELECT COALESCE(SUM(g.power_output_watts), 0) INTO v_power_avail
         FROM user_generators ug
@@ -433,7 +378,6 @@ BEGIN
         v_power_avail := NULL;
     END;
 
-    -- Питание майнеров по порядку слотов
     FOR rec IN
         SELECT m.ovk_per_minute, m.power_watts
         FROM user_miners um

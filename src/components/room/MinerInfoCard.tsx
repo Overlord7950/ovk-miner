@@ -7,9 +7,18 @@ import { MinerVisual } from "@/components/miners/MinerVisual";
 import { getRackIndex, type TMinerStatus } from "@/lib/game/placement";
 import { Button } from "@/components/ui/Button";
 import { useGame } from "@/context/GameContext";
-import { ArrowUpCircle, BadgeDollarSign, Coins, Info, Move, PackageOpen, Repeat, X, Zap, ZapOff } from "lucide-react";
+import { ArrowUpCircle, BadgeDollarSign, ChevronsUp, Coins, Info, Move, PackageOpen, Repeat, X, Zap, ZapOff } from "lucide-react";
 import { getMinerSellPrice } from "@/lib/game/economy";
 import { MinerSellConfirm } from "./MinerSellConfirm";
+import { UpgradeBadge } from "@/components/miners/UpgradeBadge";
+import {
+  MAX_UPGRADE_LEVEL,
+  MINER_UPGRADE_INCOME,
+  clampUpgradeLevel,
+  getMinerIncome,
+  getUpgradeBonusPercent,
+  getUpgradeCost,
+} from "@/lib/game/upgrades";
 
 export interface IMinerUpgradeInfo {
   target: Miner | null;
@@ -34,6 +43,9 @@ interface MinerInfoCardProps {
   onUpgrade: () => void;
   onSwap: (userMinerId: string) => void;
   onSell: () => void;
+  onLevelUp: () => void;
+  isLevelingUp: boolean;
+  balance: number;
   isSelling: boolean;
   sellError?: string | null;
   onClose: () => void;
@@ -71,6 +83,9 @@ export function MinerInfoCard({
   onUpgrade,
   onSwap,
   onSell,
+  onLevelUp,
+  isLevelingUp,
+  balance,
   isSelling,
   sellError,
   onClose,
@@ -88,13 +103,18 @@ export function MinerInfoCard({
   const slot = userMiner.slot_index;
   const zone = `Стеллаж #${getRackIndex(slot, profile) + 1}`;
   const statusView = STATUS_VIEW[status];
-  const income = status === "working" ? miner.ovk_per_minute * incomeMultiplier : 0;
+  const level = clampUpgradeLevel(userMiner.upgrade_level);
+  const levelIncome = getMinerIncome(miner, level);
+  const nextIncome = level < MAX_UPGRADE_LEVEL ? getMinerIncome(miner, level + 1) : null;
+  const levelCost = getUpgradeCost(miner.price_ovk, level);
+  const canLevelUp = levelCost !== null && balance >= levelCost && !isPending && !isSelling && !isLevelingUp;
+  const income = status === "working" ? levelIncome * incomeMultiplier : 0;
   const share = totalOvkPerMinute > 0 ? income / totalOvkPerMinute : 0;
   const minerBuffer = Math.max(0, unclaimed * share);
   const canClaim = unclaimed > 0 && !isClaiming;
   const canUpgrade = Boolean(upgrade.target) && upgrade.have >= upgrade.need && !isPending;
-  const roi = calculateROI(miner.price_ovk, miner.ovk_per_minute);
-  const efficiency = miner.power_watts > 0 ? miner.ovk_per_minute / miner.power_watts : 0;
+  const roi = calculateROI(miner.price_ovk, levelIncome);
+  const efficiency = miner.power_watts > 0 ? levelIncome / miner.power_watts : 0;
 
   const toggle = (next: TCardView) => {
     if (isSelling) return;
@@ -109,6 +129,7 @@ export function MinerInfoCard({
         <div className="flex items-center gap-2 min-w-0">
           <span className={cn("inventory-item-tier !static", getTierColor(miner.tier))}>T{miner.tier}</span>
           <span className="px-title text-[9px] truncate">{miner.name}</span>
+          <UpgradeBadge level={level} />
         </div>
         <button type="button" onClick={onClose} className="miner-info-close" aria-label="Закрыть">
           <X className="w-4 h-4" />
@@ -122,6 +143,7 @@ export function MinerInfoCard({
             tier={miner.tier}
             imageUrl={miner.image_url}
             rarity={miner.rarity}
+            upgradeLevel={level}
             isActive={status === "working"}
             isPowerDeficit={status === "no_power"}
             size="md"
@@ -179,6 +201,20 @@ export function MinerInfoCard({
           <dd>#{miner.id} · тир {miner.tier}</dd>
           <dt>Базовый доход</dt>
           <dd>{formatOVKRate(miner.ovk_per_minute)}/мин</dd>
+          <dt>Прокачка</dt>
+          <dd>
+            +{level} / +{MAX_UPGRADE_LEVEL} · доход +{getUpgradeBonusPercent(MINER_UPGRADE_INCOME, level)}%
+          </dd>
+          <dt>Следующий +</dt>
+          <dd>
+            {nextIncome !== null && levelCost !== null
+              ? `${formatOVKRate(nextIncome)}/мин за ${formatOVK(levelCost)} OVK`
+              : "Максимум · RGB"}
+          </dd>
+          <dt>Бонусы</dt>
+          <dd>
+            ×{incomeMultiplier.toFixed(2)} (декор/бусты)
+          </dd>
           <dt>В час</dt>
           <dd>{formatOVKRate(income * 60)} OVK</dd>
           <dt>Цена</dt>
@@ -217,7 +253,7 @@ export function MinerInfoCard({
                   T{um.miner?.tier ?? "?"}
                 </span>
                 <span className="truncate flex-1 text-left">{um.miner?.name ?? "Майнер"}</span>
-                <span className="text-ovk-400">{formatOVKRate(um.miner?.ovk_per_minute ?? 0)}/м</span>
+                <span className="text-ovk-400">{formatOVKRate(getMinerIncome(um.miner, um.upgrade_level))}/м</span>
                 <span className="text-yellow-400">{formatPower(um.miner?.power_watts ?? 0)}</span>
               </button>
             ))
@@ -285,6 +321,20 @@ export function MinerInfoCard({
         >
           <Repeat className="w-4 h-4" />
           Поменять
+        </Button>
+        <Button
+          size="sm"
+          variant={level >= MAX_UPGRADE_LEVEL ? "ghost" : "gold"}
+          onClick={onLevelUp}
+          disabled={!canLevelUp}
+          isLoading={isLevelingUp}
+          title={levelCost !== null ? `Прокачка до +${level + 1}: доход ${formatOVKRate(nextIncome ?? 0)}/мин` : "Максимальная прокачка"}
+          className="miner-action-full flex items-center justify-center gap-1"
+        >
+          <ChevronsUp className="w-4 h-4 shrink-0" />
+          <span className="truncate">
+            {levelCost !== null ? `Прокачать +${level + 1} · ${formatOVK(levelCost)}` : "Макс. +3 · RGB"}
+          </span>
         </Button>
         <Button
           size="sm"

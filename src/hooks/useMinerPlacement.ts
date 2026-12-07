@@ -17,21 +17,13 @@ export interface IPlacementNotice {
   key: number;
 }
 
-/** Сколько висит сообщение о результате размещения, мс */
 const NOTICE_MS = 3000;
 
-/**
- * Установка / перемещение / снятие майнеров:
- * 1) локальная валидация (те же правила, что на сервере);
- * 2) оптимистичное обновление сцены;
- * 3) Server Action; при ошибке — откат и сообщение игроку.
- */
 export function useMinerPlacement() {
   const { userMiners, profile, updateUserMiner, refreshProfile, refreshMiners } = useGame();
   const sfx = useSfx();
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [notice, setNotice] = useState<IPlacementNotice | null>(null);
-  /** Слот, куда только что встал майнер — для анимации установки */
   const [landedSlot, setLandedSlot] = useState<{ slot: number; key: number } | null>(null);
   const pendingRef = useRef(false);
 
@@ -80,7 +72,6 @@ export function useMinerPlacement() {
           updateUserMiner(userMinerId, { slot_index: prevSlot });
           sfx("error");
           notify(false, result.message);
-          // Локальное состояние могло устареть (другая вкладка/устройство)
           await refreshMiners();
           return false;
         }

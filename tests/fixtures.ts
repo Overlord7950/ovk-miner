@@ -10,7 +10,6 @@ import type {
   UserMiner,
 } from "@/types/game";
 
-/** Майнер каталога по формулам из CLAUDE.md */
 export function catalogMiner(id: number): Miner {
   const tier = Math.ceil(id / 10) as MinerTier;
   return {

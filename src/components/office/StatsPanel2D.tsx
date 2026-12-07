@@ -6,6 +6,7 @@ import { getOvkPerHour } from "@/lib/game/economy";
 import { useBlockTimer, BLOCK_SECONDS } from "@/hooks/useBlockTimer";
 import { Zap, TrendingUp, Clock, Activity, AlertTriangle, Cpu, Sparkles, Box, Save } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { LevelBar } from "@/components/progress/LevelBar";
 
 export function StatsPanel2D() {
   const { profile, stats, isLoading, error, lastSavedAt } = useGame();
@@ -32,7 +33,6 @@ export function StatsPanel2D() {
     ? (stats.totalPowerWatts / stats.availablePowerWatts) * 100
     : 0;
 
-  // Цвет шкалы энергии: зелёный → жёлтый (>80%) → красный (дефицит)
   const powerColor = powerPercent > 100
     ? "var(--px-red)"
     : powerPercent > 80
@@ -44,7 +44,6 @@ export function StatsPanel2D() {
 
   return (
     <div className="px-panel lg:sticky lg:top-20">
-      {/* Баланс */}
       <div className="px-balance">
         <div className="flex items-center gap-2 mb-2">
           <span className="px-coin" aria-hidden />
@@ -63,6 +62,7 @@ export function StatsPanel2D() {
             )}
           </div>
         )}
+        <LevelBar exp={profile.exp} level={profile.player_level} className="mt-3" />
         {lastSavedAt && (
           <div className="flex items-center gap-1 mt-1 px-label" title="Автосохранение каждые 30 секунд">
             <Save className="w-3 h-3" />
@@ -88,7 +88,6 @@ export function StatsPanel2D() {
           </div>
         )}
 
-        {/* Следующий блок сети */}
         <div className="px-stat">
           <div className="flex items-center justify-between mb-2">
             <div className="flex items-center gap-2">
@@ -119,7 +118,6 @@ export function StatsPanel2D() {
           </div>
         )}
 
-        {/* Мощность игрока (аналог Player Power / hashrate) */}
         <div className="px-stat">
           <div className="flex items-center gap-2 mb-2">
             <span className="px-icon" style={{ "--px-icon": "var(--px-cyan-dk)" } as React.CSSProperties}>
@@ -147,7 +145,6 @@ export function StatsPanel2D() {
           </div>
         </div>
 
-        {/* Энергия */}
         <div className="px-stat">
           <div className="flex items-center justify-between mb-2">
             <div className="flex items-center gap-2">

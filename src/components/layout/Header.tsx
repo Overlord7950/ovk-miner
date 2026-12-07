@@ -6,7 +6,8 @@ import { cn } from "@/lib/utils";
 import { formatOVK, formatOVKRate } from "@/lib/utils";
 import { useGame } from "@/context/GameContext";
 import { useSettings } from "@/context/SettingsContext";
-import { Building2, Store, User, LogOut, Settings, Cpu } from "lucide-react";
+import { Building2, Store, User, LogOut, Settings, Cpu, Target } from "lucide-react";
+import { LevelBar } from "@/components/progress/LevelBar";
 import { signOut } from "@/actions/auth";
 
 const authRoutes = ["/login", "/register"];
@@ -26,6 +27,7 @@ export function Header() {
   const navItems = [
     { href: "/office", label: "Офис", icon: Building2 },
     { href: "/shop", label: "Магазин", icon: Store },
+    { href: "/missions", label: "Миссии", icon: Target },
   ];
 
   return (
@@ -62,7 +64,6 @@ export function Header() {
           <div className="flex items-center gap-2 md:gap-3">
             {showGameUI && (
               <>
-                {/* Мощность игрока (аналог hashrate): эффективный доход OVK/мин */}
                 {stats && (
                   <div className="px-chip hidden lg:inline-flex" title="Мощность майнинга">
                     <Cpu className={cn("w-4 h-4", stats.isPowerDeficit ? "text-px-red" : "text-px-cyan")} />
@@ -76,6 +77,8 @@ export function Header() {
                     </span>
                   </div>
                 )}
+
+                {profile && <LevelBar exp={profile.exp} level={profile.player_level} compact className="hidden sm:inline-flex" />}
 
                 <div className="px-chip" title="Баланс OVK">
                   <span className="px-coin px-coin-sm" aria-hidden />

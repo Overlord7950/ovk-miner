@@ -2,12 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 
-/**
- * Визуальный "блок" сети: каждые BLOCK_SECONDS секунд находится блок,
- * и игрок получает награду, равную своей доле. Доход начисляется
- * непрерывно (тик раз в секунду), а блок — это наглядный ритм добычи
- * для HUD и всплывающих чисел.
- */
 export const BLOCK_SECONDS = 60;
 
 export function useBlockTimer(onBlock?: (blockNumber: number) => void) {

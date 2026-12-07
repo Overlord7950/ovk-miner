@@ -4,6 +4,8 @@ import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import type { GeneratorPurchaseResult, SlotActionResult, UpgradeResult, Generator, UserGenerator } from "@/types/game";
 import { getGeneratorSlotUpgradeCost } from "@/lib/game/economy";
+import { trackPlayerEvent } from "@/lib/progress/track";
+import { EXP_REWARDS } from "@/lib/game/progression";
 
 export async function purchaseGenerator(generatorId: number): Promise<GeneratorPurchaseResult> {
   const supabase = await createClient();
@@ -99,6 +101,7 @@ export async function purchaseGenerator(generatorId: number): Promise<GeneratorP
     return { success: false, message: "Ошибка установки генератора" };
   }
 
+  await trackPlayerEvent(user.id, "buy_generator", 1, EXP_REWARDS.buyGenerator);
   revalidatePath("/office");
 
   return {
@@ -216,6 +219,7 @@ export async function replaceGenerator(
     return { success: false, message: "Ошибка установки генератора" };
   }
 
+  await trackPlayerEvent(user.id, "buy_generator", 1, EXP_REWARDS.buyGenerator);
   revalidatePath("/office");
 
   return {

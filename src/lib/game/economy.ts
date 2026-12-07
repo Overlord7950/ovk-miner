@@ -1,4 +1,5 @@
 import type { UserMiner, Miner, UserGenerator, Generator, OfficeStats } from "@/types/game";
+import { getUserGeneratorOutput, getUserMinerIncome } from "./upgrades";
 
 export function calculateTotalIncome(
   userMiners: UserMiner[],
@@ -8,7 +9,7 @@ export function calculateTotalIncome(
     .filter((um) => um.slot_index !== null)
     .reduce((total, um) => {
       const miner = minersCatalog.find((m) => m.id === um.miner_id);
-      return total + (miner?.ovk_per_minute || 0);
+      return total + getUserMinerIncome(um, miner);
     }, 0);
 }
 
@@ -33,21 +34,13 @@ export function calculateAvailablePower(
     .filter((ug) => ug.slot_index >= 1 && ug.slot_index <= unlockedSlots)
     .reduce((total, ug) => {
       const generator = generatorsCatalog.find((g) => g.id === ug.generator_id);
-      return total + (generator?.power_output_watts || 0);
+      return total + getUserGeneratorOutput(ug, generator);
     }, 0);
 }
 
-/** Максимальный суммарный буст аркады, % (совпадает с SQL arcade_finish) */
 export const MAX_BOOST_PERCENT = 50;
-/** Максимальный бонус декора, % (совпадает с SQL calculate_offline_earnings) */
 export const MAX_DECOR_PERCENT = 10;
 
-/**
- * Энергоменеджмент: майнеры получают питание по порядку слотов,
- * пока хватает мощности генераторов. Майнер, которому не хватило
- * мощности, отключается полностью (0 дохода) до апгрейда генераторов.
- * Логика повторяет SQL-функцию calculate_offline_earnings.
- */
 export function distributePower(
   placedMiners: UserMiner[],
   minersCatalog: Miner[],
@@ -66,7 +59,7 @@ export function distributePower(
     if (!miner) continue;
     if (poweredWatts + miner.power_watts <= availablePower) {
       poweredWatts += miner.power_watts;
-      poweredIncome += miner.ovk_per_minute;
+      poweredIncome += getUserMinerIncome(um, miner);
       poweredIds.add(um.id);
     }
   }

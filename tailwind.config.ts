@@ -22,7 +22,6 @@ const config: Config = {
           900: "#14532d",
           950: "#052e16",
         },
-        // Палитра выровнена под pixel-art (RollerCoin-style): глубокий navy + контрастные акценты
         dark: {
           bg: "#161827",
           card: "#232640",

@@ -1,6 +1,3 @@
-// Контракт клиент ↔ сервер: константы в src/lib/game/* ДОЛЖНЫ совпадать
-// с SQL-функциями в supabase/night-cycle-migration.sql. Если правите одно —
-// правьте и другое, иначе клиент будет показывать не тот доход/буст.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -72,7 +69,6 @@ describe("night-cycle-migration.sql contract", () => {
   it("offline earnings keep 50% efficiency and a 24h cap", () => {
     match(/\/ 60, 1440\)\)/, "1440 minute cap");
     match(/RETURN v_base \* v_effective_minutes \* 0\.5;/, "50% offline efficiency");
-    // Офлайн-буст ограничен той же долей, что и онлайн (+50%)
     match(new RegExp(`v_minutes \\* ${MAX_BOOST_PERCENT / 100}\\)`), "offline boost cap");
   });
 });

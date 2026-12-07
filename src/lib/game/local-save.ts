@@ -1,11 +1,3 @@
-/**
- * Локальное сохранение (LocalStorage).
- *
- * Источник истины — сервер (Supabase). Локальный снимок нужен как
- * резервная копия состояния сессии и для данных, которые не стоит
- * хранить в БД (рекорды мини-игр на этом устройстве).
- */
-
 const SNAPSHOT_KEY = "ovk_miner_snapshot_v1";
 const BEST_SCORES_KEY = "ovk_miner_arcade_best_v1";
 
@@ -31,7 +23,6 @@ function safeSet(key: string, value: unknown): void {
   try {
     localStorage.setItem(key, JSON.stringify(value));
   } catch {
-    // Хранилище переполнено или недоступно (приватный режим) — не критично
   }
 }
 
@@ -49,7 +40,6 @@ export function getBestScore(gameKey: string): number {
   return scores[gameKey] ?? 0;
 }
 
-/** Сохраняет рекорд, возвращает true, если это новый рекорд */
 export function submitBestScore(gameKey: string, score: number): boolean {
   const scores = safeGet<Record<string, number>>(BEST_SCORES_KEY) ?? {};
   if (score <= (scores[gameKey] ?? 0)) return false;

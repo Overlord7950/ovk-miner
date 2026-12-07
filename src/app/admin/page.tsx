@@ -221,7 +221,6 @@ export default function AdminPage() {
         return;
       }
 
-      // Синхронизируем форму с тем, что реально сохранено в БД
       if (result.config) {
         setMusicPreset(result.config.preset);
         setMusicCustomUrl(result.config.customUrl);
