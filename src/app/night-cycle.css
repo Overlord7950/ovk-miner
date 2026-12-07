@@ -890,8 +890,8 @@
   .miner-action-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
-  .miner-action-grid > :last-child {
-    grid-column: span 4 / span 4;
+  .miner-action-grid > .miner-action-half {
+    grid-column: span 2 / span 2;
   }
 }
 
@@ -1325,6 +1325,71 @@
 @media (prefers-reduced-motion: reduce) {
   .px-sprite-bob,
   .rc-rack-shop {
+    animation: none;
+  }
+}
+
+.miner-sell-confirm {
+  margin: 0 12px 10px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: #2a1219;
+  border: 3px solid var(--px-outline);
+  box-shadow: inset 0 0 0 2px var(--px-red-dk), inset 0 3px 0 rgba(255,255,255,0.06);
+  animation: px-pop-in 0.15s steps(3);
+}
+
+.miner-sell-title {
+  font-family: var(--px-font);
+  font-size: 8px;
+  line-height: 1.5;
+  color: var(--px-text);
+  word-break: break-word;
+}
+
+.miner-sell-amount {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--px-font);
+  font-size: 11px;
+  color: var(--px-yellow);
+  text-shadow: 0 2px 0 var(--px-outline);
+}
+
+.miner-sell-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 11px;
+  color: #ffb3ba;
+}
+
+.miner-sell-error {
+  font-size: 11px;
+  color: var(--px-red);
+}
+
+.miner-sell-buttons {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.inventory-sell-bar {
+  padding: 8px 12px;
+  border-bottom: 3px solid var(--px-outline);
+  background: rgba(255,77,94,0.06);
+}
+
+.inventory-sell-bar .miner-sell-confirm {
+  margin: 8px 0 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .miner-sell-confirm {
     animation: none;
   }
 }

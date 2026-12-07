@@ -1,13 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
-import { formatOVKRate, formatPower, getTierColor } from "@/lib/utils";
+import { formatOVK, formatOVKRate, formatPower, getTierColor } from "@/lib/utils";
 import type { UserMiner, Miner } from "@/types/game";
 import { mergeMiners } from "@/actions/inventory";
 import { useGame } from "@/context/GameContext";
 import { MinerVisual } from "@/components/miners/MinerVisual";
-import { Package, Loader2, ArrowRight, X, Combine, ZapOff, AlertTriangle } from "lucide-react";
+import { Package, Loader2, ArrowRight, X, Combine, ZapOff, AlertTriangle, BadgeDollarSign } from "lucide-react";
+import { getMinerSellPrice } from "@/lib/game/economy";
+import { MinerSellConfirm } from "./MinerSellConfirm";
 import { Button } from "@/components/ui/Button";
 import { getMergeOptions, MERGE_COUNT } from "@/lib/game/merge";
 import { getFreeSlots, getMinerCapacity, previewPlacementPower } from "@/lib/game/placement";
@@ -38,7 +40,14 @@ export function RoomInventory({
   onDragStartMiner,
   onDragEndMiner,
 }: RoomInventoryProps) {
-  const { stats, miners, userMiners, profile, refreshMiners } = useGame();
+  const { stats, miners, userMiners, profile, refreshMiners, sellUserMiner } = useGame();
+  const [sellOpen, setSellOpen] = useState(false);
+  const [selling, setSelling] = useState(false);
+  const [sellMessage, setSellMessage] = useState<{ ok: boolean; text: string } | null>(null);
+
+  useEffect(() => {
+    setSellOpen(false);
+  }, [armedId]);
   const ownPlacement = useMinerPlacement();
   const placement = externalPlacement ?? ownPlacement;
   const [mergingId, setMergingId] = useState<number | null>(null);
@@ -95,6 +104,27 @@ export function RoomInventory({
   const isSelecting = selectedSlot !== null;
   const canPick = isSelecting || Boolean(onArm);
   const armedMiner = armedId ? inventoryMiners.find((um) => um.id === armedId) : undefined;
+  const armedSellPrice = armedMiner?.miner ? getMinerSellPrice(armedMiner.miner.price_ovk) : 0;
+
+  const handleSell = async () => {
+    if (!armedMiner || selling) return;
+    setSelling(true);
+    setSellMessage(null);
+    try {
+      const result = await sellUserMiner(armedMiner.id);
+      if (result.success) {
+        sfx("buy");
+        setSellOpen(false);
+        onArm?.(null);
+        setSellMessage({ ok: true, text: result.message });
+      } else {
+        sfx("error");
+        setSellMessage({ ok: false, text: result.message });
+      }
+    } finally {
+      setSelling(false);
+    }
+  };
 
   const subtitle = inventoryMiners.length === 0
     ? "Пусто — купите в магазине"
@@ -153,6 +183,40 @@ export function RoomInventory({
           </Button>
         )}
       </div>
+
+      {!isSelecting && (armedMiner || sellMessage) && (
+        <div className="inventory-sell-bar">
+          {sellMessage && !sellOpen && (
+            <div className={cn("text-xs mb-2", sellMessage.ok ? "text-px-green" : "text-px-red")} role="status">
+              {sellMessage.text}
+            </div>
+          )}
+          {armedMiner && !sellOpen && (
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                setSellMessage(null);
+                setSellOpen(true);
+              }}
+              className="flex items-center gap-1"
+            >
+              <BadgeDollarSign className="w-4 h-4" />
+              Продать «{armedMiner.miner?.name ?? "майнер"}» +{formatOVK(armedSellPrice)}
+            </Button>
+          )}
+          {armedMiner && sellOpen && (
+            <MinerSellConfirm
+              minerName={armedMiner.miner?.name ?? "Майнер"}
+              amount={armedSellPrice}
+              isSelling={selling}
+              error={sellMessage && !sellMessage.ok ? sellMessage.text : null}
+              onConfirm={() => void handleSell()}
+              onCancel={() => setSellOpen(false)}
+            />
+          )}
+        </div>
+      )}
 
       {!isSelecting && (mergeOptions.length > 0 || mergeMessage) && (
         <div className="merge-panel">

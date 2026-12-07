@@ -7,7 +7,9 @@ import { MinerVisual } from "@/components/miners/MinerVisual";
 import { getRackIndex, type TMinerStatus } from "@/lib/game/placement";
 import { Button } from "@/components/ui/Button";
 import { useGame } from "@/context/GameContext";
-import { ArrowUpCircle, Coins, Info, Move, PackageOpen, Repeat, X, Zap, ZapOff } from "lucide-react";
+import { ArrowUpCircle, BadgeDollarSign, Coins, Info, Move, PackageOpen, Repeat, X, Zap, ZapOff } from "lucide-react";
+import { getMinerSellPrice } from "@/lib/game/economy";
+import { MinerSellConfirm } from "./MinerSellConfirm";
 
 export interface IMinerUpgradeInfo {
   target: Miner | null;
@@ -31,10 +33,13 @@ interface MinerInfoCardProps {
   onRemove: () => void;
   onUpgrade: () => void;
   onSwap: (userMinerId: string) => void;
+  onSell: () => void;
+  isSelling: boolean;
+  sellError?: string | null;
   onClose: () => void;
 }
 
-type TCardView = "main" | "info" | "swap";
+type TCardView = "main" | "info" | "swap" | "sell";
 
 const STATUS_VIEW: Record<TMinerStatus, { label: string; hint: string; className: string }> = {
   working: {
@@ -65,6 +70,9 @@ export function MinerInfoCard({
   onRemove,
   onUpgrade,
   onSwap,
+  onSell,
+  isSelling,
+  sellError,
   onClose,
 }: MinerInfoCardProps) {
   const { profile } = useGame();
@@ -88,7 +96,12 @@ export function MinerInfoCard({
   const roi = calculateROI(miner.price_ovk, miner.ovk_per_minute);
   const efficiency = miner.power_watts > 0 ? miner.ovk_per_minute / miner.power_watts : 0;
 
-  const toggle = (next: TCardView) => setView((prev) => (prev === next ? "main" : next));
+  const toggle = (next: TCardView) => {
+    if (isSelling) return;
+    setView((prev) => (prev === next ? "main" : next));
+  };
+  const sellPrice = getMinerSellPrice(miner.price_ovk);
+  const busy = isPending || isSelling;
 
   return (
     <div className="px-panel mt-4 miner-info-card" role="dialog" aria-label={`Майнер ${miner.name}`}>
@@ -212,6 +225,19 @@ export function MinerInfoCard({
         </div>
       )}
 
+      {view === "sell" && (
+        <MinerSellConfirm
+          minerName={miner.name}
+          amount={sellPrice}
+          isSelling={isSelling}
+          error={sellError}
+          onConfirm={() => {
+            if (!isSelling) onSell();
+          }}
+          onCancel={() => setView("main")}
+        />
+      )}
+
       {view === "main" && upgrade.target && (
         <p className="miner-upgrade-hint">
           Улучшение → {upgrade.target.name}: нужно ещё {upgrade.need} таких же в инвентаре ({upgrade.have}/{upgrade.need})
@@ -233,7 +259,7 @@ export function MinerInfoCard({
           variant="secondary"
           onClick={onRemove}
           isLoading={isPending}
-          disabled={isPending}
+          disabled={busy}
           className="flex items-center justify-center gap-1"
         >
           <PackageOpen className="w-4 h-4" />
@@ -243,7 +269,7 @@ export function MinerInfoCard({
           size="sm"
           variant="purple"
           onClick={onUpgrade}
-          disabled={!canUpgrade}
+          disabled={!canUpgrade || isSelling}
           title={upgrade.target ? `→ ${upgrade.target.name}` : "Максимальный уровень"}
           className="flex items-center justify-center gap-1"
         >
@@ -254,7 +280,7 @@ export function MinerInfoCard({
           size="sm"
           variant={view === "swap" ? "primary" : "secondary"}
           onClick={() => toggle("swap")}
-          disabled={isPending}
+          disabled={busy}
           className="flex items-center justify-center gap-1"
         >
           <Repeat className="w-4 h-4" />
@@ -262,10 +288,21 @@ export function MinerInfoCard({
         </Button>
         <Button
           size="sm"
+          variant={view === "sell" ? "danger" : "secondary"}
+          onClick={() => toggle("sell")}
+          disabled={busy}
+          title={`Вернуть 50% цены: ${formatOVK(sellPrice)} OVK`}
+          className="miner-action-half flex items-center justify-center gap-1"
+        >
+          <BadgeDollarSign className="w-4 h-4 shrink-0" />
+          <span className="truncate">Продать +{formatOVK(sellPrice)}</span>
+        </Button>
+        <Button
+          size="sm"
           variant={isMoving ? "primary" : "ghost"}
           onClick={onMove}
-          disabled={isPending}
-          className="col-span-2 flex items-center justify-center gap-1"
+          disabled={busy}
+          className="miner-action-half flex items-center justify-center gap-1"
         >
           <Move className="w-4 h-4" />
           {isMoving ? "Выберите слот…" : "Переместить"}

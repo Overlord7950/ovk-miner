@@ -22,7 +22,9 @@ import type {
   UserDecor,
   OfflineReport,
   RackItem,
+  SellMinerResult,
 } from "@/types/game";
+import { sellMiner } from "@/actions/miners";
 import { getOfficeStats, getOvkPerSecond } from "@/lib/game/economy";
 import { DEFAULT_DECOR_CATALOG, getDecorBonusPercent } from "@/lib/game/decor";
 import { getMinerCapacity } from "@/lib/game/placement";
@@ -44,6 +46,7 @@ interface GameContextValue extends GameState {
   lastSavedAt: number | null;
   savedBalance: number;
   claimEarnings: () => Promise<boolean>;
+  sellUserMiner: (userMinerId: string) => Promise<SellMinerResult>;
   dismissOfflineReport: () => void;
   refreshBoosts: () => Promise<void>;
   refreshDecor: () => Promise<void>;
@@ -568,6 +571,42 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     return persistBalance();
   }, [persistBalance, savedBalance]);
 
+  const sellUserMiner = useCallback(
+    async (userMinerId: string): Promise<SellMinerResult> => {
+      if (!userIdRef.current) {
+        return { success: false, message: "Необходимо войти в аккаунт" };
+      }
+      if (savingRef.current) {
+        return { success: false, message: "Идёт сохранение — попробуйте через секунду" };
+      }
+      const persisted = await persistBalance();
+      if (!persisted) {
+        return { success: false, message: "Не удалось сохранить накопленный OVK — попробуйте ещё раз" };
+      }
+      savingRef.current = true;
+      try {
+        const result = await sellMiner(userMinerId);
+        if (result.success && result.amount !== undefined && result.newBalance !== undefined) {
+          const amount = result.amount;
+          const serverBalance = result.newBalance;
+          balanceRef.current += amount;
+          setSavedBalance(serverBalance);
+          setLastSavedAt(Date.now());
+          setProfile((prev) => (prev ? { ...prev, balance_ovk: balanceRef.current } : prev));
+          setUserMiners((prev) => prev.filter((um) => um.id !== userMinerId));
+        } else if (!result.success && userIdRef.current) {
+          await fetchUserMiners(userIdRef.current);
+        }
+        return result;
+      } catch {
+        return { success: false, message: "Ошибка соединения" };
+      } finally {
+        savingRef.current = false;
+      }
+    },
+    [persistBalance, fetchUserMiners]
+  );
+
   const refreshProfile = useCallback(async () => {
     if (user) {
       await fetchProfile(user.id);
@@ -680,6 +719,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     lastSavedAt,
     savedBalance,
     claimEarnings,
+    sellUserMiner,
     dismissOfflineReport,
     refreshBoosts,
     refreshDecor,

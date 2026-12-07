@@ -217,3 +217,11 @@ export function getRackCost(ownedRacks: number): number | null {
   const owned = Math.max(1, Math.floor(ownedRacks));
   return owned < RACK_PRICES.length ? RACK_PRICES[owned] : null;
 }
+
+export const MINER_SELL_RATIO = 0.5;
+
+export function getMinerSellPrice(priceOvk: number): number {
+  const price = Number(priceOvk);
+  if (!Number.isFinite(price) || price <= 0) return 0;
+  return Math.round(price * MINER_SELL_RATIO * 1e6) / 1e6;
+}

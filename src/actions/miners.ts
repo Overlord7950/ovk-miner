@@ -2,8 +2,12 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
-import type { PurchaseResult, SlotActionResult, UpgradeResult, Miner, UserMiner } from "@/types/game";
+import type { PurchaseResult, SellMinerResult, SlotActionResult, UpgradeResult, Miner, UserMiner } from "@/types/game";
 import { getRackCost } from "@/lib/game/economy";
+import { rpcErrorMessage } from "./rpc-errors";
+import { formatOVK } from "@/lib/utils";
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 import { isShowcaseMiner } from "@/lib/game/showcase";
 import {
   MAX_RACKS,
@@ -275,9 +279,11 @@ export async function removeMiner(
   return { success: true, message: "Майнер убран в инвентарь" };
 }
 
-export async function sellMiner(
-  userMinerId: string
-): Promise<SlotActionResult> {
+export async function sellMiner(userMinerId: string): Promise<SellMinerResult> {
+  if (typeof userMinerId !== "string" || !UUID_RE.test(userMinerId)) {
+    return { success: false, message: "Некорректный майнер" };
+  }
+
   const supabase = await createClient();
 
   const {
@@ -288,58 +294,41 @@ export async function sellMiner(
     return { success: false, message: "Необходимо войти в аккаунт" };
   }
 
-  if (await checkBanStatus(supabase, user.id)) {
-    return { success: false, message: "Аккаунт заблокирован" };
-  }
-
-  const { data: userMiner, error: findError } = await supabase
-    .from("user_miners")
-    .select("*, miner:miners(*)")
-    .eq("id", userMinerId)
-    .eq("user_id", user.id)
-    .single();
-
-  if (findError || !userMiner) {
-    return { success: false, message: "Майнер не найден" };
-  }
-
-  const sellPrice = (userMiner.miner as Miner).price_ovk * 0.5;
-
-  await supabase.rpc("sync_player_state", {
-    p_user_id: user.id,
+  const { data, error } = await supabase.rpc("sell_user_miner", {
+    p_user_miner_id: userMinerId,
   });
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("balance_ovk")
-    .eq("id", user.id)
-    .single();
-
-  if (!profile) {
-    return { success: false, message: "Профиль не найден" };
+  if (error) {
+    if (error.code === "PGRST202" || error.code === "42883") {
+      return {
+        success: false,
+        message: "Продажа ещё не включена на сервере. Выполните supabase/sell-miner-migration.sql",
+      };
+    }
+    return { success: false, message: rpcErrorMessage(error, "Ошибка продажи майнера") };
   }
 
-  await supabase
-    .from("profiles")
-    .update({
-      balance_ovk: profile.balance_ovk + sellPrice,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", user.id);
+  const row = (Array.isArray(data) ? data[0] : data) as
+    | { sold_amount: number | string; new_balance: number | string; miner_name: string | null; freed_slot: number | null }
+    | undefined;
 
-  const { error: deleteError } = await supabase
-    .from("user_miners")
-    .delete()
-    .eq("id", userMinerId);
-
-  if (deleteError) {
+  if (!row) {
     return { success: false, message: "Ошибка продажи майнера" };
   }
+
+  const amount = Number(row.sold_amount);
+  const newBalance = Number(row.new_balance);
 
   revalidatePath("/office");
   revalidatePath("/shop");
 
-  return { success: true, message: `Продано за ${sellPrice.toFixed(2)} OVK` };
+  return {
+    success: true,
+    message: `${row.miner_name ?? "Майнер"} продан за ${formatOVK(amount)} OVK`,
+    amount,
+    newBalance,
+    freedSlot: row.freed_slot ?? null,
+  };
 }
 
 export async function buyRack(rackItemId: number | null = null): Promise<UpgradeResult> {

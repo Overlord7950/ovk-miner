@@ -62,6 +62,7 @@ export function PixelRoom() {
     claimEarnings,
     refreshMiners,
     refreshProfile,
+    sellUserMiner,
   } = useGame();
   const { settings } = useSettings();
   const sfx = useSfx();
@@ -77,6 +78,8 @@ export function PixelRoom() {
   const [roomSwitching, setRoomSwitching] = useState(false);
   const [claiming, setClaiming] = useState(false);
   const [minerBusyId, setMinerBusyId] = useState<string | null>(null);
+  const [sellingId, setSellingId] = useState<string | null>(null);
+  const [sellError, setSellError] = useState<string | null>(null);
   const [unlockingRoom, setUnlockingRoom] = useState<number | null>(null);
   const [animFrame, setAnimFrame] = useState(0);
   const [floatSlot, setFloatSlot] = useState<{ slotIndex: number; key: number; text: string } | null>(null);
@@ -285,6 +288,7 @@ export function PixelRoom() {
       return;
     }
     cancelModes();
+    setSellError(null);
     setFocusedId((prev) => (prev === um.id ? null : um.id));
   };
 
@@ -386,6 +390,26 @@ export function PixelRoom() {
       await refreshMiners();
     } finally {
       setMinerBusyId(null);
+    }
+  };
+
+  const handleSell = async (um: UserMiner) => {
+    if (sellingId || minerBusyId) return;
+    setSellingId(um.id);
+    setSellError(null);
+    try {
+      const result = await sellUserMiner(um.id);
+      if (result.success) {
+        sfx("buy");
+        placement.notify(true, result.message);
+        setFocusedId((prev) => (prev === um.id ? null : prev));
+        setArmedId((prev) => (prev === um.id ? null : prev));
+      } else {
+        sfx("error");
+        setSellError(result.message);
+      }
+    } finally {
+      setSellingId(null);
     }
   };
 
@@ -665,6 +689,9 @@ export function PixelRoom() {
           onClaim={() => void handleClaim()}
           onUpgrade={() => void handleUpgrade(focusedMiner)}
           onSwap={(id) => void handleSwap(focusedMiner, id)}
+          onSell={() => void handleSell(focusedMiner)}
+          isSelling={sellingId === focusedMiner.id}
+          sellError={sellError}
           onMove={() => {
             sfx("click");
             setSelectedMinerSlot(null);
@@ -672,6 +699,8 @@ export function PixelRoom() {
           }}
           onRemove={() => void handleRemove(focusedMiner)}
           onClose={() => {
+            if (sellingId === focusedMiner.id) return;
+            setSellError(null);
             setFocusedId(null);
             if (armedId === focusedMiner.id) setArmedId(null);
           }}

@@ -176,6 +176,14 @@ export interface GeneratorPurchaseResult {
   userGenerator?: UserGenerator;
 }
 
+export interface SellMinerResult {
+  success: boolean;
+  message: string;
+  amount?: number;
+  newBalance?: number;
+  freedSlot?: number | null;
+}
+
 export interface SlotActionResult {
   success: boolean;
   message: string;
