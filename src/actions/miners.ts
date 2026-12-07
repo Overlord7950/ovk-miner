@@ -4,6 +4,13 @@ import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import type { PurchaseResult, SlotActionResult, UpgradeResult, Miner, UserMiner } from "@/types/game";
 import { getSlotUpgradeCost } from "@/lib/game/economy";
+import {
+  MAX_OFFICE_SLOTS,
+  PG_UNIQUE_VIOLATION,
+  PLACEMENT_ERROR_MESSAGES,
+  validatePlacement,
+  type TPlacementMode,
+} from "@/lib/game/placement";
 
 async function checkBanStatus(supabase: Awaited<ReturnType<typeof createClient>>, userId: string): Promise<boolean> {
   const { data } = await supabase
@@ -100,9 +107,15 @@ export async function purchaseMiner(minerId: number): Promise<PurchaseResult> {
   };
 }
 
-export async function placeMiner(
+/**
+ * Общая серверная проверка установки/перемещения майнера:
+ * границы офиса, владение майнером, занятость слота.
+ * Финальную защиту от гонок даёт UNIQUE (user_id, slot_index) в БД.
+ */
+async function applyPlacement(
   userMinerId: string,
-  slotIndex: number
+  targetSlot: number,
+  mode: TPlacementMode
 ): Promise<SlotActionResult> {
   const supabase = await createClient();
 
@@ -114,48 +127,96 @@ export async function placeMiner(
     return { success: false, message: "Необходимо войти в аккаунт" };
   }
 
-  if (await checkBanStatus(supabase, user.id)) {
+  if (typeof userMinerId !== "string" || typeof targetSlot !== "number") {
+    return { success: false, message: PLACEMENT_ERROR_MESSAGES.invalid_slot };
+  }
+
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .select("office_slots, is_banned")
+    .eq("id", user.id)
+    .single();
+
+  if (profileError || !profile) {
+    return { success: false, message: "Профиль не найден" };
+  }
+
+  if (profile.is_banned) {
     return { success: false, message: "Аккаунт заблокирован" };
   }
 
-  const { data: existingMiner } = await supabase
+  const { data: owned, error: ownedError } = await supabase
     .from("user_miners")
-    .select("id")
-    .eq("user_id", user.id)
-    .eq("slot_index", slotIndex)
-    .single();
+    .select("id, user_id, miner_id, slot_index, purchased_at")
+    .eq("user_id", user.id);
 
-  if (existingMiner) {
-    return { success: false, message: "Слот уже занят" };
+  if (ownedError || !owned) {
+    return { success: false, message: "Ошибка загрузки майнеров" };
   }
 
-  const { data: userMiner, error: findError } = await supabase
+  const userMiners = owned as UserMiner[];
+  const validationError = validatePlacement(
+    userMiners,
+    userMinerId,
+    targetSlot,
+    profile.office_slots,
+    mode
+  );
+
+  if (validationError) {
+    return { success: false, message: PLACEMENT_ERROR_MESSAGES[validationError] };
+  }
+
+  const current = userMiners.find((m) => m.id === userMinerId)!;
+
+  // Условие на текущий slot_index — оптимистическая блокировка:
+  // если майнер успели переместить в другой вкладке, обновится 0 строк
+  let query = supabase
     .from("user_miners")
-    .select("*")
+    .update({ slot_index: targetSlot })
     .eq("id", userMinerId)
-    .eq("user_id", user.id)
-    .single();
+    .eq("user_id", user.id);
+  query = current.slot_index === null
+    ? query.is("slot_index", null)
+    : query.eq("slot_index", current.slot_index);
 
-  if (findError || !userMiner) {
-    return { success: false, message: "Майнер не найден" };
-  }
-
-  if (userMiner.slot_index !== null) {
-    return { success: false, message: "Майнер уже размещён" };
-  }
-
-  const { error: updateError } = await supabase
-    .from("user_miners")
-    .update({ slot_index: slotIndex })
-    .eq("id", userMinerId);
+  const { data: updated, error: updateError } = await query.select("id");
 
   if (updateError) {
-    return { success: false, message: "Ошибка размещения майнера" };
+    if (updateError.code === PG_UNIQUE_VIOLATION) {
+      return { success: false, message: PLACEMENT_ERROR_MESSAGES.occupied };
+    }
+    return {
+      success: false,
+      message: mode === "place" ? "Ошибка размещения майнера" : "Ошибка перемещения майнера",
+    };
+  }
+
+  if (!updated || updated.length === 0) {
+    return { success: false, message: "Данные устарели — обновите страницу" };
   }
 
   revalidatePath("/office");
 
-  return { success: true, message: "Майнер размещён!" };
+  return {
+    success: true,
+    message: mode === "place" ? "Майнер размещён!" : "Майнер перемещён!",
+  };
+}
+
+export async function placeMiner(
+  userMinerId: string,
+  slotIndex: number
+): Promise<SlotActionResult> {
+  return applyPlacement(userMinerId, slotIndex, "place");
+}
+
+/** Перемещение установленного майнера в другой свободный слот офиса */
+export async function moveMiner(
+  userMinerId: string,
+  targetSlot: number
+): Promise<SlotActionResult> {
+  return applyPlacement(userMinerId, targetSlot, "move");
 }
 
 export async function removeMiner(
@@ -305,8 +366,8 @@ export async function upgradeOfficeSlots(): Promise<UpgradeResult> {
     };
   }
 
-  if (profile.office_slots >= 24) {
-    return { success: false, message: "Достигнут максимум слотов (24)" };
+  if (profile.office_slots >= MAX_OFFICE_SLOTS) {
+    return { success: false, message: `Достигнут максимум слотов (${MAX_OFFICE_SLOTS})` };
   }
 
   const newBalance = profile.balance_ovk - upgradeCost;

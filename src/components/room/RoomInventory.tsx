@@ -4,52 +4,69 @@ import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { formatOVKRate, formatPower, getTierColor } from "@/lib/utils";
 import type { UserMiner, Miner } from "@/types/game";
-import { placeMiner } from "@/actions/miners";
 import { mergeMiners } from "@/actions/inventory";
 import { useGame } from "@/context/GameContext";
 import { MinerVisual } from "@/components/miners/MinerVisual";
-import { Package, Loader2, ArrowRight, X, Combine } from "lucide-react";
+import { Package, Loader2, ArrowRight, X, Combine, ZapOff, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { getMergeOptions, MERGE_COUNT } from "@/lib/game/merge";
+import { getFreeSlots, previewPlacementPower } from "@/lib/game/placement";
 import { useSfx } from "@/hooks/useSfx";
+import { useMinerPlacement, type TMinerPlacement } from "@/hooks/useMinerPlacement";
+import { MINER_DRAG_TYPE } from "./MinerSlot2D";
 
 interface RoomInventoryProps {
   selectedSlot: number | null;
   onPlaced: () => void;
   onCancel: () => void;
+  /** Общий контроллер размещения сцены (иначе создаётся свой) */
+  placement?: TMinerPlacement;
+  /** Майнер, выбранный в инвентаре для установки («сначала майнер, потом слот») */
+  armedId?: string | null;
+  onArm?: (userMinerId: string | null) => void;
+  onDragStartMiner?: (userMinerId: string) => void;
+  onDragEndMiner?: () => void;
 }
 
-export function RoomInventory({ selectedSlot, onPlaced, onCancel }: RoomInventoryProps) {
-  const { stats, miners, updateUserMiner, refreshProfile, refreshMiners } = useGame();
-  const [placingId, setPlacingId] = useState<string | null>(null);
+export function RoomInventory({
+  selectedSlot,
+  onPlaced,
+  onCancel,
+  placement: externalPlacement,
+  armedId = null,
+  onArm,
+  onDragStartMiner,
+  onDragEndMiner,
+}: RoomInventoryProps) {
+  const { stats, miners, userMiners, profile, refreshMiners } = useGame();
+  const ownPlacement = useMinerPlacement();
+  const placement = externalPlacement ?? ownPlacement;
   const [mergingId, setMergingId] = useState<number | null>(null);
   const [mergeMessage, setMergeMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const sfx = useSfx();
 
-  if (!stats) return null;
+  if (!stats || !profile) return null;
 
   const inventoryMiners = stats.inventoryMiners || [];
   const mergeOptions = getMergeOptions(inventoryMiners, miners);
+  const freeSlots = getFreeSlots(userMiners, profile.office_slots);
+  // Превью питания: для выбранного слота, иначе — для первого свободного
+  const previewSlot = selectedSlot ?? freeSlots[0] ?? null;
+  const placingId = placement.pendingId;
 
   const handlePlace = async (userMiner: UserMiner) => {
-    if (selectedSlot === null || placingId) return;
+    if (placingId) return;
 
-    setPlacingId(userMiner.id);
-    try {
-      const result = await placeMiner(userMiner.id, selectedSlot);
-      if (result.success) {
-        sfx("equip");
-        updateUserMiner(userMiner.id, { slot_index: selectedSlot });
-        await refreshProfile();
-        onPlaced();
-      } else {
-        sfx("error");
+    if (selectedSlot === null) {
+      if (onArm) {
+        sfx("click");
+        onArm(armedId === userMiner.id ? null : userMiner.id);
       }
-    } catch (err) {
-      console.error("Error placing miner:", err);
-    } finally {
-      setPlacingId(null);
+      return;
     }
+
+    const ok = await placement.place(userMiner.id, selectedSlot);
+    if (ok) onPlaced();
   };
 
   const handleMerge = async (minerId: number) => {
@@ -76,6 +93,18 @@ export function RoomInventory({ selectedSlot, onPlaced, onCancel }: RoomInventor
   };
 
   const isSelecting = selectedSlot !== null;
+  const canPick = isSelecting || Boolean(onArm);
+  const armedMiner = armedId ? inventoryMiners.find((um) => um.id === armedId) : undefined;
+
+  const subtitle = inventoryMiners.length === 0
+    ? "Пусто — купите в магазине"
+    : freeSlots.length === 0 && !isSelecting
+      ? `${inventoryMiners.length} майнер(ов) · нет свободных слотов`
+      : armedMiner
+        ? "Нажмите на подсвеченный слот в комнате"
+        : onArm
+          ? `${inventoryMiners.length} майнер(ов) · нажмите или перетащите в слот`
+          : `${inventoryMiners.length} майнер(ов)`;
 
   return (
     <div className={cn(
@@ -99,21 +128,24 @@ export function RoomInventory({ selectedSlot, onPlaced, onCancel }: RoomInventor
           </div>
           <div>
             <h3 className="font-bold text-sm md:text-base">
-              {isSelecting ? `Выберите майнер для слота #${selectedSlot! + 1}` : "Инвентарь"}
+              {isSelecting
+                ? `Выберите майнер для слота #${selectedSlot! + 1}`
+                : armedMiner
+                  ? `Установка: ${armedMiner.miner?.name ?? "майнер"}`
+                  : "Инвентарь"}
             </h3>
-            <p className="text-xs text-dark-muted">
-              {inventoryMiners.length > 0
-                ? `${inventoryMiners.length} майнер(ов)`
-                : "Пусто — купите в магазине"}
-            </p>
+            <p className="text-xs text-dark-muted">{subtitle}</p>
           </div>
         </div>
 
-        {isSelecting && (
+        {(isSelecting || armedMiner) && (
           <Button
             variant="secondary"
             size="sm"
-            onClick={onCancel}
+            onClick={() => {
+              if (armedMiner) onArm?.(null);
+              if (isSelecting) onCancel();
+            }}
             className="flex items-center gap-1"
           >
             <X className="w-4 h-4" />
@@ -175,19 +207,48 @@ export function RoomInventory({ selectedSlot, onPlaced, onCancel }: RoomInventor
         <div className="p-3 md:p-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2 md:gap-3 max-h-[300px] overflow-y-auto scrollbar-hide">
           {inventoryMiners.map((userMiner) => {
             const miner = userMiner.miner as Miner;
+            if (!miner) return null;
             const isPlacing = placingId === userMiner.id;
+            const isArmed = armedId === userMiner.id;
+            const preview = previewSlot !== null
+              ? previewPlacementPower(userMiners, miners, stats.availablePowerWatts, userMiner.id, previewSlot)
+              : null;
+            const draggable = Boolean(onDragStartMiner) && freeSlots.length > 0 && !placingId;
 
             return (
               <button
                 key={userMiner.id}
+                type="button"
                 onClick={() => handlePlace(userMiner)}
-                disabled={!isSelecting || isPlacing}
+                disabled={!canPick || isPlacing}
+                draggable={draggable}
+                onDragStart={(e) => {
+                  e.dataTransfer.setData(MINER_DRAG_TYPE, userMiner.id);
+                  e.dataTransfer.effectAllowed = "move";
+                  onDragStartMiner?.(userMiner.id);
+                }}
+                onDragEnd={() => onDragEndMiner?.()}
+                aria-pressed={isArmed}
                 className={cn(
                   "inventory-item-2d group",
-                  isSelecting && "inventory-item-2d-active",
+                  (isSelecting || isArmed) && "inventory-item-2d-active",
+                  isArmed && "inventory-item-armed",
                   isPlacing && "inventory-item-2d-placing"
                 )}
               >
+                {preview && !preview.willBePowered && (
+                  <span className="inventory-item-warn text-px-red" title="Не хватит мощности генераторов — майнер будет отключён">
+                    <ZapOff className="w-3 h-3" />
+                  </span>
+                )}
+                {preview && preview.willBePowered && preview.unpoweredIds.length > 0 && (
+                  <span
+                    className="inventory-item-warn text-yellow-400"
+                    title={`Установка в слот #${previewSlot! + 1} отключит майнеров: ${preview.unpoweredIds.length}`}
+                  >
+                    <AlertTriangle className="w-3 h-3" />
+                  </span>
+                )}
                 <div className={cn(
                   "inventory-item-tier",
                   getTierColor(miner.tier)

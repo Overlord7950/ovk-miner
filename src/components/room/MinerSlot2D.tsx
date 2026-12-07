@@ -10,13 +10,35 @@ import { useSfx } from "@/hooks/useSfx";
 import { X, Loader2, Lock } from "lucide-react";
 import { MinerVisual, getRarityClass, type RarityClass } from "@/components/miners/MinerVisual";
 
+/** MIME-тип для drag&drop майнеров по сцене (значение — id user_miner) */
+export const MINER_DRAG_TYPE = "application/x-ovk-miner";
+
 interface MinerSlot2DProps {
   slotIndex: number;
   userMiner?: UserMiner;
+  /** Клик по пустому слоту */
   onPlaceClick?: (slotIndex: number) => void;
+  /** Клик по установленному майнеру (открыть карточку) */
+  onMinerClick?: (userMiner: UserMiner) => void;
+  /** Снять в инвентарь; без обработчика слот снимает майнер сам */
+  onRemove?: (userMiner: UserMiner) => void;
+  /** Майнер брошен на этот (пустой) слот */
+  onDropMiner?: (userMinerId: string, slotIndex: number) => void;
+  onDragStartMiner?: (userMinerId: string) => void;
+  onDragEndMiner?: () => void;
   isSelected?: boolean;
   isLocked?: boolean;
   isPowerDeficit?: boolean;
+  /** Слот подсвечен как доступная зона установки */
+  isTarget?: boolean;
+  /** Этот майнер сейчас перемещается */
+  isMoving?: boolean;
+  /** Открыта карточка этого майнера */
+  isFocused?: boolean;
+  /** Идёт синхронизация с сервером */
+  isPending?: boolean;
+  /** Ключ анимации «майнер только что встал в слот» */
+  landedKey?: number;
 }
 
 const RARITY_COLORS: Record<RarityClass, { bg: string; border: string; glow: string }> = {
@@ -34,9 +56,27 @@ const RARITY_COLORS: Record<RarityClass, { bg: string; border: string; glow: str
   galactic: { bg: "#7e22ce", border: "#a855f7", glow: "rgba(168,85,247,0.7)" },
 };
 
-export function MinerSlot2D({ slotIndex, userMiner, onPlaceClick, isSelected, isLocked, isPowerDeficit }: MinerSlot2DProps) {
+export function MinerSlot2D({
+  slotIndex,
+  userMiner,
+  onPlaceClick,
+  onMinerClick,
+  onRemove,
+  onDropMiner,
+  onDragStartMiner,
+  onDragEndMiner,
+  isSelected,
+  isLocked,
+  isPowerDeficit,
+  isTarget,
+  isMoving,
+  isFocused,
+  isPending,
+  landedKey,
+}: MinerSlot2DProps) {
   const [isRemoving, setIsRemoving] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
+  const [isDragOver, setIsDragOver] = useState(false);
   const { updateUserMiner, refreshProfile } = useGame();
   const { settings } = useSettings();
   const sfx = useSfx();
@@ -49,6 +89,11 @@ export function MinerSlot2D({ slotIndex, userMiner, onPlaceClick, isSelected, is
   const handleRemove = async (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!userMiner || isRemoving) return;
+
+    if (onRemove) {
+      onRemove(userMiner);
+      return;
+    }
 
     setIsRemoving(true);
     try {
@@ -67,22 +112,44 @@ export function MinerSlot2D({ slotIndex, userMiner, onPlaceClick, isSelected, is
 
   if (isLocked) {
     return (
-      <div className="pxs pxs-locked">
+      <div className="pxs pxs-locked" title="Слот закрыт — расширьте офис">
         <Lock className="w-3 h-3 text-gray-600" />
       </div>
     );
   }
 
   if (isEmpty) {
+    const canDrop = Boolean(onDropMiner);
     return (
       <button
-        onClick={() => onPlaceClick?.(slotIndex)}
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onPlaceClick?.(slotIndex);
+        }}
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
+        onDragOver={(e) => {
+          if (!canDrop || !e.dataTransfer.types.includes(MINER_DRAG_TYPE)) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "move";
+          if (!isDragOver) setIsDragOver(true);
+        }}
+        onDragLeave={() => setIsDragOver(false)}
+        onDrop={(e) => {
+          setIsDragOver(false);
+          const id = e.dataTransfer.getData(MINER_DRAG_TYPE);
+          if (!id || !onDropMiner) return;
+          e.preventDefault();
+          onDropMiner(id, slotIndex);
+        }}
+        aria-label={`Пустой слот ${slotIndex + 1}`}
         className={cn(
           "pxs pxs-empty",
           isSelected && "pxs-selected",
-          isHovered && "pxs-hover"
+          isHovered && "pxs-hover",
+          isTarget && "pxs-target",
+          isDragOver && "pxs-drop-hover"
         )}
       >
         <span className="pxs-plus">+</span>
@@ -92,16 +159,42 @@ export function MinerSlot2D({ slotIndex, userMiner, onPlaceClick, isSelected, is
 
   const rarityStyle = RARITY_COLORS[rarity];
   const animate = settings.animations;
+  const draggable = Boolean(onDragStartMiner) && !isPending;
 
   return (
     <div
+      key={landedKey}
+      role="button"
+      tabIndex={0}
+      onClick={(e) => {
+        e.stopPropagation();
+        onMinerClick?.(userMiner);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onMinerClick?.(userMiner);
+        }
+      }}
+      draggable={draggable}
+      onDragStart={(e) => {
+        e.dataTransfer.setData(MINER_DRAG_TYPE, userMiner.id);
+        e.dataTransfer.effectAllowed = "move";
+        onDragStartMiner?.(userMiner.id);
+      }}
+      onDragEnd={() => onDragEndMiner?.()}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
       className={cn(
         "pxs pxs-clean-miner",
         isHovered && "pxs-active",
-        isPowerDeficit && "pxs-deficit"
+        isPowerDeficit && "pxs-deficit",
+        isMoving && "pxs-moving",
+        isFocused && "pxs-focused",
+        isPending && "pxs-pending",
+        landedKey !== undefined && animate && "pxs-landed"
       )}
+      data-status={isPowerDeficit ? "no_power" : "working"}
       title={isPowerDeficit ? `${miner.name} — отключён: не хватает мощности` : miner.name}
       style={{
         "--pxs-bg": rarityStyle.bg,
@@ -110,16 +203,20 @@ export function MinerSlot2D({ slotIndex, userMiner, onPlaceClick, isSelected, is
       } as React.CSSProperties}
     >
       <button
+        type="button"
         onClick={handleRemove}
-        disabled={isRemoving}
+        disabled={isRemoving || isPending}
         className="pxs-remove"
+        aria-label="Убрать в инвентарь"
       >
-        {isRemoving ? (
+        {isRemoving || isPending ? (
           <Loader2 className="w-2 h-2 animate-spin" />
         ) : (
           <X className="w-2 h-2" />
         )}
       </button>
+
+      <span className="pxs-status-led" aria-hidden />
 
       <MinerVisual
         minerId={miner.id}

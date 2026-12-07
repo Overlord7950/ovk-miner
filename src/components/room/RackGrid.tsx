@@ -1,42 +1,31 @@
 "use client";
 
-import type { UserMiner } from "@/types/game";
-import { MinerSlot2D } from "./MinerSlot2D";
 import { Server } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { SceneSlot, type ISlotScene } from "./SceneSlot";
 
 interface RackGridProps {
   /** Первый слот, который не помещается на полку в комнате */
   firstSlot: number;
+  /** Доступные слоты офиса (уже ограничены MAX_OFFICE_SLOTS) */
   totalSlots: number;
-  slotMiners: Map<number | null, UserMiner>;
-  poweredIds: Set<string>;
-  selectedSlot: number | null;
-  onSlotClick: (slotIndex: number) => void;
-  floatSlot: { slotIndex: number; key: number; text: string } | null;
+  scene: ISlotScene;
 }
 
 /**
  * Серверная стойка-расширение: сетка для слотов сверх полки в комнате.
  * Занятость слота проверяется на сервере (UNIQUE user_id + slot_index).
  */
-export function RackGrid({
-  firstSlot,
-  totalSlots,
-  slotMiners,
-  poweredIds,
-  selectedSlot,
-  onSlotClick,
-  floatSlot,
-}: RackGridProps) {
+export function RackGrid({ firstSlot, totalSlots, scene }: RackGridProps) {
   const count = totalSlots - firstSlot;
   if (count <= 0) return null;
 
   const slots = Array.from({ length: count }, (_, i) => firstSlot + i);
-  const used = slots.filter((s) => slotMiners.has(s)).length;
+  const used = slots.filter((s) => scene.slotMiners.has(s)).length;
+  const isTargeting = scene.targetSlots.size > 0;
 
   return (
-    <div className="px-panel mt-4">
+    <div className={cn("px-panel mt-4", isTargeting && "rack-targeting")}>
       <div className="px-panel-head">
         <div className="flex items-center gap-2">
           <span className="px-icon" style={{ "--px-icon": "var(--px-cyan-dk)" } as React.CSSProperties}>
@@ -50,28 +39,11 @@ export function RackGrid({
       </div>
       <div className="rack-grid">
         {slots.map((slotIndex) => {
-          const userMiner = slotMiners.get(slotIndex);
+          const isUsed = scene.slotMiners.has(slotIndex);
           return (
-            <div
-              key={slotIndex}
-              className={cn("rack-cell", userMiner && "rack-cell-used")}
-              onClick={() => {
-                if (!userMiner) onSlotClick(slotIndex);
-              }}
-            >
+            <div key={slotIndex} className={cn("rack-cell", isUsed && "rack-cell-used")}>
               <span className="rack-cell-num">{slotIndex + 1}</span>
-              <MinerSlot2D
-                slotIndex={slotIndex}
-                userMiner={userMiner}
-                isSelected={selectedSlot === slotIndex}
-                onPlaceClick={onSlotClick}
-                isPowerDeficit={userMiner ? !poweredIds.has(userMiner.id) : false}
-              />
-              {floatSlot?.slotIndex === slotIndex && (
-                <span key={floatSlot.key} className="ovk-float">
-                  {floatSlot.text}
-                </span>
-              )}
+              <SceneSlot scene={scene} slotIndex={slotIndex} />
             </div>
           );
         })}

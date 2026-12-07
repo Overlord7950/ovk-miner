@@ -4,32 +4,49 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useGame } from "@/context/GameContext";
 import { useSettings } from "@/context/SettingsContext";
-import { MinerSlot2D } from "./MinerSlot2D";
 import { RoomInventory } from "./RoomInventory";
 import { RackGrid } from "./RackGrid";
 import { RoomDecor } from "./RoomDecor";
+import { SceneSlot, type ISlotScene } from "./SceneSlot";
+import { MinerInfoCard } from "./MinerInfoCard";
 import { cn } from "@/lib/utils";
 import { formatPower, formatOVKRate } from "@/lib/utils";
-import { AlertTriangle, ShoppingBag, ChevronLeft, ChevronRight, Lock, Zap } from "lucide-react";
+import type { UserMiner } from "@/types/game";
+import { AlertTriangle, ShoppingBag, ChevronLeft, ChevronRight, Lock, Zap, X, CheckCircle2 } from "lucide-react";
 import { FloorGenerator } from "@/components/generators/FloorGenerator";
 import { switchRoom, unlockRoom } from "@/actions/miners";
 import { getEquippedDecor } from "@/lib/game/decor";
+import {
+  SHELF_SLOTS,
+  SHELF_TIERS,
+  SLOTS_PER_TIER,
+  getFreeSlots,
+  getMinerStatus,
+  getUsableSlotCount,
+} from "@/lib/game/placement";
 import { useBlockTimer, BLOCK_SECONDS } from "@/hooks/useBlockTimer";
 import { useSfx } from "@/hooks/useSfx";
+import { useMinerPlacement } from "@/hooks/useMinerPlacement";
 import { audio } from "@/lib/audio/sfx";
 
-const TIERS = 3;
-const SLOTS_PER_TIER = 2;
-const TOTAL_SHELF_SLOTS = TIERS * SLOTS_PER_TIER;
 const GEN_SLOTS = 4;
+const EMPTY_TARGETS = new Set<number>();
 /** Как часто над случайным работающим майнером всплывает доход, мс */
 const FLOAT_INTERVAL_MS = 5000;
 
 export function PixelRoom() {
-  const { profile, stats, generators, userGenerators, isLoading, error, updateProfile, userDecor, decorCatalog } = useGame();
+  const { profile, stats, generators, userGenerators, userMiners, isLoading, error, updateProfile, userDecor, decorCatalog } = useGame();
   const { settings } = useSettings();
   const sfx = useSfx();
+  const placement = useMinerPlacement();
+  /** Пустой слот, выбранный для установки («сначала слот, потом майнер») */
   const [selectedMinerSlot, setSelectedMinerSlot] = useState<number | null>(null);
+  /** Майнер, ожидающий выбора слота: из инвентаря (установка) или со сцены (перемещение) */
+  const [armedId, setArmedId] = useState<string | null>(null);
+  /** Майнер, чья карточка открыта */
+  const [focusedId, setFocusedId] = useState<string | null>(null);
+  /** Майнер, который сейчас перетаскивают мышью */
+  const [draggingId, setDraggingId] = useState<string | null>(null);
   const [roomSwitching, setRoomSwitching] = useState(false);
   const [unlockingRoom, setUnlockingRoom] = useState<number | null>(null);
   const [animFrame, setAnimFrame] = useState(0);
@@ -81,6 +98,18 @@ export function PixelRoom() {
   }, [poweredCount, settings.sounds]);
 
   useEffect(() => () => audio.stopHum(), []);
+
+  // Esc отменяет выбор слота / установку / перемещение
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setSelectedMinerSlot(null);
+      setArmedId(null);
+      setFocusedId(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const currentRoom = profile?.current_room || 1;
   const playerLevel = profile?.player_level || 1;
@@ -153,11 +182,12 @@ export function PixelRoom() {
     return null;
   }
 
-  const unlockedSlots = Math.min(profile.office_slots, TOTAL_SHELF_SLOTS);
-  const slotMiners = new Map(
+  const usableSlots = getUsableSlotCount(profile.office_slots);
+  const unlockedSlots = Math.min(usableSlots, SHELF_SLOTS);
+  const slotMiners = new Map<number, UserMiner>(
     stats.placedMiners
       .filter((um) => um.slot_index !== null)
-      .map((um) => [um.slot_index, um])
+      .map((um) => [um.slot_index as number, um])
   );
 
   const unlockedGenSlots = profile.unlocked_gen_slots;
@@ -171,13 +201,103 @@ export function PixelRoom() {
     ])
   );
 
-  const handleMinerSlotClick = (index: number) => {
-    sfx("click");
-    setSelectedMinerSlot(index);
-  };
-
   const equippedDecor = getEquippedDecor(userDecor, decorCatalog);
   const offMiners = stats.usedSlots - stats.poweredMinerIds.size;
+
+  // --- Размещение майнеров -------------------------------------------------
+  const freeSlots = getFreeSlots(userMiners, profile.office_slots);
+  const activeId = draggingId ?? armedId;
+  const armedMiner = activeId ? userMiners.find((um) => um.id === activeId) : undefined;
+  // Подсветка свободных зон, пока игрок выбирает, куда поставить майнер
+  const targetSlots = armedMiner ? new Set(freeSlots) : EMPTY_TARGETS;
+  const armedName =
+    armedMiner &&
+    (stats.placedMiners.find((um) => um.id === armedMiner.id) ??
+      stats.inventoryMiners.find((um) => um.id === armedMiner.id))?.miner?.name;
+  const focusedMiner = focusedId ? stats.placedMiners.find((um) => um.id === focusedId) : undefined;
+
+  const cancelModes = () => {
+    setSelectedMinerSlot(null);
+    setArmedId(null);
+  };
+
+  /** Установка из инвентаря или перемещение со сцены — по текущему положению майнера */
+  const commitPlacement = async (userMinerId: string, slot: number) => {
+    const um = userMiners.find((m) => m.id === userMinerId);
+    if (!um) return;
+    const isMove = um.slot_index !== null;
+    const ok = isMove
+      ? await placement.move(userMinerId, slot)
+      : await placement.place(userMinerId, slot);
+    if (ok) {
+      cancelModes();
+      if (isMove) setFocusedId(userMinerId);
+    }
+  };
+
+  const handleEmptyClick = (slot: number) => {
+    if (armedId && userMiners.some((m) => m.id === armedId)) {
+      void commitPlacement(armedId, slot);
+      return;
+    }
+    // Выбранный майнер мог исчезнуть (слияние, продажа) — сбрасываем режим
+    setArmedId(null);
+    sfx("click");
+    setFocusedId(null);
+    setSelectedMinerSlot((prev) => (prev === slot ? null : slot));
+  };
+
+  const handleMinerClick = (um: UserMiner) => {
+    sfx("click");
+    if (armedId === um.id) {
+      setArmedId(null);
+      return;
+    }
+    cancelModes();
+    setFocusedId((prev) => (prev === um.id ? null : um.id));
+  };
+
+  const handleRemove = async (um: UserMiner) => {
+    const ok = await placement.remove(um.id);
+    if (ok) {
+      if (focusedId === um.id) setFocusedId(null);
+      if (armedId === um.id) setArmedId(null);
+    }
+  };
+
+  const handleArm = (userMinerId: string | null) => {
+    setSelectedMinerSlot(null);
+    setFocusedId(null);
+    setArmedId(userMinerId);
+  };
+
+  const handleDragStart = (userMinerId: string) => {
+    setSelectedMinerSlot(null);
+    setDraggingId(userMinerId);
+  };
+
+  const handleDrop = (userMinerId: string, slot: number) => {
+    setDraggingId(null);
+    void commitPlacement(userMinerId, slot);
+  };
+
+  const scene: ISlotScene = {
+    slotMiners,
+    poweredIds: stats.poweredMinerIds,
+    selectedSlot: selectedMinerSlot,
+    targetSlots,
+    movingId: activeId,
+    focusedId,
+    pendingId: placement.pendingId,
+    landedSlot: settings.animations ? placement.landedSlot : null,
+    floatSlot: settings.animations ? floatSlot : null,
+    onEmptyClick: handleEmptyClick,
+    onMinerClick: handleMinerClick,
+    onRemove: handleRemove,
+    onDropMiner: handleDrop,
+    onDragStartMiner: handleDragStart,
+    onDragEndMiner: () => setDraggingId(null),
+  };
 
   const handleMinerPlaced = () => {
     setSelectedMinerSlot(null);
@@ -187,13 +307,12 @@ export function PixelRoom() {
     ? Math.min((stats.totalPowerWatts / stats.availablePowerWatts) * 100, 100)
     : 0;
 
-  const tiers = Array.from({ length: TIERS }, (_, tierIndex) => {
+  const tiers = Array.from({ length: SHELF_TIERS }, (_, tierIndex) => {
     const startSlot = tierIndex * SLOTS_PER_TIER;
     const slots = Array.from({ length: SLOTS_PER_TIER }, (_, i) => {
       const slotIndex = startSlot + i;
       const isUnlocked = slotIndex < unlockedSlots;
-      const userMiner = slotMiners.get(slotIndex);
-      return { slotIndex, isUnlocked, userMiner };
+      return { slotIndex, isUnlocked };
     });
     return { tierIndex, slots };
   });
@@ -210,7 +329,7 @@ export function PixelRoom() {
     <>
       <div className="rc-room-wrapper" ref={containerRef}>
         <div
-          className="rc-room"
+          className={cn("rc-room", armedMiner && "rc-room-targeting")}
           data-frame={animFrame}
           data-wall={equippedDecor.wall?.key}
           data-floor={equippedDecor.floor?.key}
@@ -389,30 +508,9 @@ export function PixelRoom() {
                   <div key={tierIndex} className="rc-tier">
                     <div className="rc-tier-board" />
                     <div className="rc-tier-slots">
-                      {slots.map(({ slotIndex, isUnlocked, userMiner }) => (
-                        <div
-                          key={slotIndex}
-                          className="rc-tier-slot"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (isUnlocked) {
-                              handleMinerSlotClick(slotIndex);
-                            }
-                          }}
-                        >
-                          <MinerSlot2D
-                            slotIndex={slotIndex}
-                            userMiner={userMiner}
-                            isSelected={selectedMinerSlot === slotIndex}
-                            isLocked={!isUnlocked}
-                            onPlaceClick={handleMinerSlotClick}
-                            isPowerDeficit={userMiner ? !stats.poweredMinerIds.has(userMiner.id) : false}
-                          />
-                          {floatSlot?.slotIndex === slotIndex && (
-                            <span key={floatSlot.key} className="ovk-float">
-                              {floatSlot.text}
-                            </span>
-                          )}
+                      {slots.map(({ slotIndex, isUnlocked }) => (
+                        <div key={slotIndex} className="rc-tier-slot">
+                          <SceneSlot scene={scene} slotIndex={slotIndex} isLocked={!isUnlocked} />
                         </div>
                       ))}
                     </div>
@@ -422,7 +520,7 @@ export function PixelRoom() {
 
               <div className="rc-shelf-base" />
             </div>
-            <div className="rc-shelf-count">{stats.usedSlots}/{profile.office_slots}</div>
+            <div className="rc-shelf-count">{stats.usedSlots}/{usableSlots}</div>
             {blockFloat && settings.animations && (
               <span key={blockFloat.key} className="ovk-float ovk-float-block">
                 {blockFloat.text}
@@ -544,23 +642,76 @@ export function PixelRoom() {
           </div>
 
           <div className="rc-room-label">Room {currentRoom}</div>
+
+          {/* Режим установки/перемещения: подсказка поверх сцены */}
+          {armedMiner && (
+            <div className="rc-place-banner" role="status">
+              <span>
+                {freeSlots.length > 0
+                  ? `${armedName ?? "Майнер"}: выберите свободный слот`
+                  : "Нет свободных слотов"}
+              </span>
+              {armedId && (
+                <button
+                  type="button"
+                  className="rc-place-banner-cancel"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setArmedId(null);
+                  }}
+                  aria-label="Отменить"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+          )}
+
+          {placement.notice && (
+            <div
+              key={placement.notice.key}
+              className={cn("rc-place-notice", placement.notice.ok ? "rc-place-notice-ok" : "rc-place-notice-err")}
+              role={placement.notice.ok ? "status" : "alert"}
+              onClick={placement.dismissNotice}
+            >
+              {placement.notice.ok ? <CheckCircle2 className="w-3 h-3" /> : <AlertTriangle className="w-3 h-3" />}
+              <span>{placement.notice.text}</span>
+            </div>
+          )}
         </div>
       </div>
 
-      <RackGrid
-        firstSlot={TOTAL_SHELF_SLOTS}
-        totalSlots={profile.office_slots}
-        slotMiners={slotMiners}
-        poweredIds={stats.poweredMinerIds}
-        selectedSlot={selectedMinerSlot}
-        onSlotClick={handleMinerSlotClick}
-        floatSlot={settings.animations ? floatSlot : null}
-      />
+      {focusedMiner && (
+        <MinerInfoCard
+          userMiner={focusedMiner}
+          status={getMinerStatus(focusedMiner.id, stats.poweredMinerIds)}
+          incomeMultiplier={stats.incomeMultiplier}
+          isMoving={armedId === focusedMiner.id}
+          isPending={placement.pendingId === focusedMiner.id}
+          onMove={() => {
+            sfx("click");
+            setSelectedMinerSlot(null);
+            setArmedId((prev) => (prev === focusedMiner.id ? null : focusedMiner.id));
+          }}
+          onRemove={() => void handleRemove(focusedMiner)}
+          onClose={() => {
+            setFocusedId(null);
+            if (armedId === focusedMiner.id) setArmedId(null);
+          }}
+        />
+      )}
+
+      <RackGrid firstSlot={SHELF_SLOTS} totalSlots={usableSlots} scene={scene} />
 
       <RoomInventory
         selectedSlot={selectedMinerSlot}
         onPlaced={handleMinerPlaced}
         onCancel={() => setSelectedMinerSlot(null)}
+        placement={placement}
+        armedId={armedMiner && armedMiner.slot_index === null ? armedMiner.id : null}
+        onArm={handleArm}
+        onDragStartMiner={handleDragStart}
+        onDragEndMiner={() => setDraggingId(null)}
       />
     </>
   );
