@@ -63,7 +63,7 @@ describe("upgrades", () => {
     const base: UserGenerator[] = [{ id: "g1", user_id: "u", generator_id: 1, slot_index: 1, purchased_at: "" }];
     const low = getOfficeStats(placed, miners, 6, base, gens, 1);
     assert.equal(low.isPowerDeficit, true);
-    assert.equal(low.effectiveOvkPerMinute, 1.6);
+    assert.equal(low.effectiveOvkPerMinute, 2.1);
     const boosted = getOfficeStats(placed, miners, 6, [{ ...base[0], upgrade_level: 3 }], gens, 1);
     assert.equal(boosted.availablePowerWatts, 145);
     assert.equal(boosted.isPowerDeficit, false);

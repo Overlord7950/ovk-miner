@@ -40,15 +40,17 @@ export function calculateAvailablePower(
 
 export const MAX_BOOST_PERCENT = 50;
 export const MAX_DECOR_PERCENT = 10;
+export const DEFICIT_INCOME_FACTOR = 0.5;
 
 export function distributePower(
   placedMiners: UserMiner[],
   minersCatalog: Miner[],
   availablePower: number
-): { poweredIds: Set<string>; poweredWatts: number; poweredIncome: number } {
+): { poweredIds: Set<string>; poweredWatts: number; poweredIncome: number; unpoweredIncome: number } {
   const poweredIds = new Set<string>();
   let poweredWatts = 0;
   let poweredIncome = 0;
+  let unpoweredIncome = 0;
 
   const ordered = [...placedMiners].sort(
     (a, b) => (a.slot_index ?? 0) - (b.slot_index ?? 0)
@@ -61,10 +63,12 @@ export function distributePower(
       poweredWatts += miner.power_watts;
       poweredIncome += getUserMinerIncome(um, miner);
       poweredIds.add(um.id);
+    } else {
+      unpoweredIncome += getUserMinerIncome(um, miner);
     }
   }
 
-  return { poweredIds, poweredWatts, poweredIncome };
+  return { poweredIds, poweredWatts, poweredIncome, unpoweredIncome };
 }
 
 export interface IncomeBonuses {
@@ -97,7 +101,7 @@ export function getOfficeStats(
   const totalOvkPerMinute = calculateTotalIncome(userMiners, minersCatalog);
   const totalPowerWatts = calculateTotalPower(userMiners, minersCatalog);
   const availablePowerWatts = calculateAvailablePower(userGenerators, generatorsCatalog, unlockedGenSlots);
-  const { poweredIds, poweredWatts, poweredIncome } = distributePower(
+  const { poweredIds, poweredWatts, poweredIncome, unpoweredIncome } = distributePower(
     placedMiners,
     minersCatalog,
     availablePowerWatts
@@ -105,10 +109,11 @@ export function getOfficeStats(
 
   const boostPercent = Math.min(Math.max(bonuses.boostPercent ?? 0, 0), MAX_BOOST_PERCENT);
   const decorPercent = Math.min(Math.max(bonuses.decorPercent ?? 0, 0), MAX_DECOR_PERCENT);
-  const incomeMultiplier = 1 + (boostPercent + decorPercent) / 100;
+  const incomeMultiplier = (1 + decorPercent / 100) * (1 + boostPercent / 100);
 
-  const powerEfficiency = totalOvkPerMinute > 0 ? poweredIncome / totalOvkPerMinute : 1;
-  const effectiveOvkPerMinute = poweredIncome * incomeMultiplier;
+  const baseIncome = poweredIncome + unpoweredIncome * DEFICIT_INCOME_FACTOR;
+  const powerEfficiency = totalOvkPerMinute > 0 ? baseIncome / totalOvkPerMinute : 1;
+  const effectiveOvkPerMinute = baseIncome * incomeMultiplier;
   const isPowerDeficit = poweredIds.size < placedMiners.length;
 
   return {

@@ -414,7 +414,8 @@ function drawCharacter(c: PixelCanvas, frame: number) {
   c.blit(tx - 5, ty + 2 - leftLift, ARM, ARM_LEGEND);
   c.blit(tx + 18, ty + 2 - rightLift, ARM, ARM_LEGEND, true);
   c.blit(tx, ty, TORSO, TORSO_LEGEND);
-  c.blit(tx + 4, ty - 10, HEAD, HEAD_LEGEND);
+  const nod = frame % ANIM_FRAMES === 2 ? 1 : 0;
+  c.blit(tx + 4, ty - 10 + nod, HEAD, HEAD_LEGEND);
 }
 
 function drawTower(c: PixelCanvas, frame: number, alert: boolean) {
@@ -533,7 +534,9 @@ function buildWorkstation(frame: number, alert: boolean): IPixelFrame {
   drawKeyboard(base, frame);
   base.rect(70, 44, 12, 4, PX.metal0);
   base.hline(70, 47, 12, K);
-  base.blit(74, 42, MOUSE, MOUSE_LEGEND);
+  const mouseShift = [0, 0, 1, 1][frame % ANIM_FRAMES];
+  base.blit(73 + mouseShift, 42, MOUSE, MOUSE_LEGEND);
+  base.px(77 + mouseShift, 43, frame % 2 === 0 ? PX.green2 : PX.white0);
   drawTower(base, frame, alert);
   drawCharacter(base, frame);
   drawChair(base);

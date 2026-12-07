@@ -144,17 +144,6 @@ export async function claimLevelReward(level: number): Promise<IBalanceOpResult>
   return runClaim("claim_level_reward", { p_level: level }, `Награда за уровень ${level}`);
 }
 
-export async function recordEarnings(amount: number, isClaim: boolean): Promise<{ exp: number; level: number } | null> {
-  if (!Number.isFinite(amount) || amount < 0) return null;
-  const { supabase, user } = await authed();
-  if (!user) return null;
-  const { data, error } = await supabase.rpc("record_earnings", { p_amount: amount, p_is_claim: Boolean(isClaim) });
-  if (error) return null;
-  const row = firstRow<{ recorded: number | string; new_exp: number | string; new_level: number }>(data);
-  if (!row) return null;
-  return { exp: Number(row.new_exp), level: Number(row.new_level) };
-}
-
 export async function getProgression(): Promise<{ data?: IProgressionSnapshot; error?: string }> {
   const { supabase, user } = await authed();
   if (!user) return { error: "Необходимо войти в аккаунт" };

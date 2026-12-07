@@ -1,5 +1,7 @@
 "use client";
 
+import { OfficeHud } from "./OfficeHud";
+import { getAveragePlacedTier, getBufferClaimExp } from "@/lib/game/buffer";
 import { useState, useRef, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useGame } from "@/context/GameContext";
@@ -61,8 +63,9 @@ export function PixelRoom() {
     updateProfile,
     userDecor,
     decorCatalog,
-    savedBalance,
+    buffer,
     claimEarnings,
+    activateMiningBoost,
     refreshMiners,
     refreshProfile,
     sellUserMiner,
@@ -81,6 +84,7 @@ export function PixelRoom() {
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [roomSwitching, setRoomSwitching] = useState(false);
   const [claiming, setClaiming] = useState(false);
+  const [boosting, setBoosting] = useState(false);
   const [minerBusyId, setMinerBusyId] = useState<string | null>(null);
   const [sellingId, setSellingId] = useState<string | null>(null);
   const [levelingId, setLevelingId] = useState<string | null>(null);
@@ -302,21 +306,34 @@ export function PixelRoom() {
     }
   };
 
-  const unclaimed = Math.max(0, profile.balance_ovk - savedBalance);
+  const unclaimed = buffer.amount;
+  const claimExp = getBufferClaimExp(
+    unclaimed,
+    getAveragePlacedTier(stats.placedMiners.map((um) => um.miner?.tier ?? 1))
+  );
 
   const handleClaim = async () => {
     if (claiming || unclaimed <= 0) return;
     setClaiming(true);
-    const amount = unclaimed;
-    const ok = await claimEarnings();
+    const result = await claimEarnings();
     setClaiming(false);
-    if (ok) {
+    if (result.success) {
       sfx("block");
-      placement.notify(true, `Собрано ${formatOVKRate(amount)} OVK`);
+      const exp = result.expGained ? ` · +${result.expGained} EXP` : "";
+      placement.notify(true, `Собрано ${formatOVKRate(result.amount ?? 0)} OVK${exp}`);
     } else {
       sfx("error");
-      placement.notify(false, "Не удалось собрать — попробуйте ещё раз");
+      placement.notify(false, result.message || "Не удалось собрать — попробуйте ещё раз");
     }
+  };
+
+  const handleBoost = async () => {
+    if (boosting) return;
+    setBoosting(true);
+    const result = await activateMiningBoost();
+    setBoosting(false);
+    sfx(result.success ? "block" : "error");
+    placement.notify(result.success, result.message);
   };
 
   const mergeBlocked = new Set<string>(
@@ -523,6 +540,7 @@ export function PixelRoom() {
   const scene: ISlotScene = {
     slotMiners,
     poweredIds: stats.poweredMinerIds,
+    bufferFill: buffer.fill,
     selectedSlot: selectedMinerSlot,
     targetSlots,
     movingId: activeId,
@@ -670,9 +688,19 @@ export function PixelRoom() {
           {stats.isPowerDeficit && (
             <div className="rc-warning">
               <AlertTriangle className="w-3 h-3" />
-              <span>{offMiners} OFF · NO PWR</span>
+              <span>{offMiners} × −50% · NO PWR</span>
             </div>
           )}
+
+          <OfficeHud
+            stats={stats}
+            buffer={buffer}
+            now={Date.now()}
+            isBoosting={boosting}
+            onBoost={() => void handleBoost()}
+            onClaim={() => void handleClaim()}
+            isClaiming={claiming}
+          />
 
           <div className="rc-room-nav">
             <button
@@ -829,6 +857,8 @@ export function PixelRoom() {
           incomeMultiplier={stats.incomeMultiplier}
           totalOvkPerMinute={stats.effectiveOvkPerMinute}
           unclaimed={unclaimed}
+          bufferFill={buffer.fill}
+          claimExp={claimExp}
           isClaiming={claiming}
           isMoving={armedId === focusedMiner.id}
           isPending={placement.pendingId === focusedMiner.id || minerBusyId === focusedMiner.id}

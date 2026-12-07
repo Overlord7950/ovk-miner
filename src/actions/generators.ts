@@ -6,8 +6,44 @@ import type { GeneratorPurchaseResult, SlotActionResult, UpgradeResult, Generato
 import { getGeneratorSlotUpgradeCost } from "@/lib/game/economy";
 import { trackPlayerEvent } from "@/lib/progress/track";
 import { EXP_REWARDS } from "@/lib/game/progression";
+import { firstRow, isMissingRpc, rpcErrorMessage } from "./rpc-errors";
+
+async function rpcBuyGenerator(generatorId: number, slot: number | null): Promise<GeneratorPurchaseResult | null> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return { success: false, message: "Необходимо войти в аккаунт" };
+  }
+  const { data, error } = await supabase.rpc("buy_generator", { p_generator_id: generatorId, p_slot: slot });
+  if (isMissingRpc(error)) return null;
+  if (error) return { success: false, message: rpcErrorMessage(error, "Ошибка установки генератора") };
+  const row = firstRow<{ new_balance: number | string; user_generator_id: string }>(data);
+  if (!row) return { success: false, message: "Ошибка установки генератора" };
+  const [{ data: userGenerator }, { data: generator }] = await Promise.all([
+    supabase.from("user_generators").select("*").eq("id", row.user_generator_id).maybeSingle(),
+    supabase.from("generators").select("name").eq("id", generatorId).maybeSingle(),
+  ]);
+  revalidatePath("/office");
+  return {
+    success: true,
+    message: `Установлен ${generator?.name ?? "генератор"}!`,
+    newBalance: Number(row.new_balance),
+    userGenerator: (userGenerator ?? undefined) as UserGenerator | undefined,
+  };
+}
 
 export async function purchaseGenerator(generatorId: number): Promise<GeneratorPurchaseResult> {
+  if (!Number.isInteger(generatorId) || generatorId <= 0) {
+    return { success: false, message: "Генератор не найден" };
+  }
+  const viaRpc = await rpcBuyGenerator(generatorId, null);
+  if (viaRpc) return viaRpc;
+  return legacyPurchaseGenerator(generatorId);
+}
+
+async function legacyPurchaseGenerator(generatorId: number): Promise<GeneratorPurchaseResult> {
   const supabase = await createClient();
 
   const {
@@ -113,6 +149,21 @@ export async function purchaseGenerator(generatorId: number): Promise<GeneratorP
 }
 
 export async function replaceGenerator(
+  slotIndex: number,
+  newGeneratorId: number
+): Promise<GeneratorPurchaseResult> {
+  if (!Number.isInteger(slotIndex) || slotIndex < 1 || slotIndex > 4) {
+    return { success: false, message: "Неверный индекс слота" };
+  }
+  if (!Number.isInteger(newGeneratorId) || newGeneratorId <= 0) {
+    return { success: false, message: "Генератор не найден" };
+  }
+  const viaRpc = await rpcBuyGenerator(newGeneratorId, slotIndex);
+  if (viaRpc) return viaRpc;
+  return legacyReplaceGenerator(slotIndex, newGeneratorId);
+}
+
+async function legacyReplaceGenerator(
   slotIndex: number,
   newGeneratorId: number
 ): Promise<GeneratorPurchaseResult> {
@@ -231,6 +282,28 @@ export async function replaceGenerator(
 }
 
 export async function upgradeGeneratorSlots(): Promise<UpgradeResult> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return { success: false, message: "Необходимо войти в аккаунт" };
+  }
+  const { data, error } = await supabase.rpc("unlock_gen_slot");
+  if (isMissingRpc(error)) return legacyUpgradeGeneratorSlots();
+  if (error) return { success: false, message: rpcErrorMessage(error, "Ошибка обновления профиля") };
+  const row = firstRow<{ new_balance: number | string; new_gen_slots: number }>(data);
+  if (!row) return { success: false, message: "Ошибка обновления профиля" };
+  revalidatePath("/office");
+  return {
+    success: true,
+    message: `Разблокирован слот генератора ${row.new_gen_slots}!`,
+    newBalance: Number(row.new_balance),
+    newGenSlots: Number(row.new_gen_slots),
+  };
+}
+
+async function legacyUpgradeGeneratorSlots(): Promise<UpgradeResult> {
   const supabase = await createClient();
 
   const {

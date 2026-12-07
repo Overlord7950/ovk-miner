@@ -40,6 +40,7 @@ describe("distributePower", () => {
     const res = distributePower([owned(1, 0)], [miner(1, 1, 10)], 0);
     assert.equal(res.poweredIds.size, 0);
     assert.equal(res.poweredIncome, 0);
+    assert.equal(res.unpoweredIncome, 1);
   });
 
   it("ignores miners missing from the catalog", () => {
@@ -72,18 +73,18 @@ describe("getOfficeStats", () => {
     assert.equal(stats.totalOvkPerMinute, 4);
     assert.equal(stats.totalPowerWatts, 100);
     assert.equal(stats.poweredPowerWatts, 50);
-    assert.equal(stats.effectiveOvkPerMinute, 1);
-    assert.equal(stats.powerEfficiency, 0.25);
+    assert.equal(stats.effectiveOvkPerMinute, 2.5);
+    assert.equal(stats.powerEfficiency, 0.625);
     assert.equal(stats.isPowerDeficit, true);
   });
 
-  it("applies boost and decor bonuses to powered income only", () => {
+  it("applies boost and decor bonuses multiplicatively", () => {
     const stats = getOfficeStats([owned(1, 0)], cat, 6, gens, genCat, 1, {
       boostPercent: 10,
       decorPercent: 5,
     });
-    assert.equal(stats.incomeMultiplier, 1.15);
-    assert.ok(Math.abs(stats.effectiveOvkPerMinute - 1.15) < 1e-12);
+    assert.ok(Math.abs(stats.incomeMultiplier - 1.155) < 1e-12);
+    assert.ok(Math.abs(stats.effectiveOvkPerMinute - 1.155) < 1e-12);
     assert.equal(stats.isPowerDeficit, false);
   });
 
@@ -94,7 +95,7 @@ describe("getOfficeStats", () => {
     });
     assert.equal(capped.boostPercent, MAX_BOOST_PERCENT);
     assert.equal(capped.decorPercent, MAX_DECOR_PERCENT);
-    assert.equal(capped.incomeMultiplier, 1 + (MAX_BOOST_PERCENT + MAX_DECOR_PERCENT) / 100);
+    assert.ok(Math.abs(capped.incomeMultiplier - (1 + MAX_BOOST_PERCENT / 100) * (1 + MAX_DECOR_PERCENT / 100)) < 1e-12);
 
     const negative = getOfficeStats([owned(1, 0)], cat, 6, gens, genCat, 1, {
       boostPercent: -20,

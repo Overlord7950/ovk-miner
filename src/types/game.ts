@@ -64,8 +64,26 @@ export interface Profile {
   is_banned: boolean;
   banned_at: string | null;
   ban_reason: string | null;
+  buffer_ovk?: number | null;
+  buffer_at?: string | null;
+  boost_until?: string | null;
+  boost_ready_at?: string | null;
+  last_claim_at?: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface IBufferView {
+  amount: number;
+  cap: number;
+  rate: number;
+  fill: number;
+  isFull: boolean;
+  ready: boolean;
+  boostActive: boolean;
+  boostUntil: number | null;
+  boostReadyAt: number | null;
+  lastClaimAt: string | null;
 }
 
 export interface GameState {

@@ -4,6 +4,9 @@ import { useMemo } from "react";
 import { cn } from "@/lib/utils";
 import { useSettings } from "@/context/SettingsContext";
 import { isRgbLevel } from "@/lib/game/upgrades";
+import { PixelSprite } from "@/components/room/PixelSprite";
+import { getMinerSpriteFrame } from "@/lib/pixel/device-sprites";
+import { useAnimFrame } from "@/hooks/useAnimFrame";
 
 interface MinerVisualProps {
   minerId: number;
@@ -132,14 +135,8 @@ export function MinerVisual({ minerId, tier, isActive = false, isPowerDeficit = 
   const colors = useMemo(() => RARITY_COLORS[rarity], [rarity]);
 
   const animate = isActive && settings.animations;
+  const animFrame = useAnimFrame(animate && !imageUrl);
   const deficit = isPowerDeficit;
-
-  const fanCount = minerId <= 27 ? 1 : minerId <= 63 ? 2 : 3;
-  const hasGlowCore = minerId > 45;
-  const hasOrbital = minerId > 72;
-  const hasVents = minerId > 18;
-  const hasSideRibs = minerId > 36;
-  const numLeds = Math.min(2 + Math.floor(minerId / 20), 5);
 
   const sizeClass = {
     xs: "pmv-xs",
@@ -161,97 +158,14 @@ export function MinerVisual({ minerId, tier, isActive = false, isPowerDeficit = 
 
   return (
     <div
-      className={cn("pmv-wrapper", sizeClass, deficit && "pmv-deficit", rgb && "pmv-rgb", rgb && settings.animations && "pmv-rgb-anim", className)}
-      style={{
-        "--pmv-frame": colors.frame,
-        "--pmv-body": colors.body,
-        "--pmv-accent": colors.accent,
-        "--pmv-core": deficit ? "#ef4444" : colors.core,
-        "--pmv-glow": deficit ? "rgba(239,68,68,0.5)" : colors.glow,
-        "--pmv-highlight": colors.highlight,
-        "--pmv-dark": colors.dark,
-        "--pmv-rivet": colors.rivet,
-      } as React.CSSProperties}
+      className={cn("pmv-wrapper pmv-pixel", sizeClass, deficit && "pmv-deficit", rgb && "pmv-rgb", rgb && settings.animations && "pmv-rgb-anim", className)}
+      style={{ "--pmv-frame": colors.frame, "--pmv-glow": deficit ? "rgba(239,68,68,0.5)" : colors.glow } as React.CSSProperties}
     >
-      <div className="pmv-case">
-        <div className="pmv-frame-top">
-          <div className="pmv-rivet pmv-rivet-tl" />
-          <div className="pmv-rivet pmv-rivet-tr" />
-        </div>
-
-        <div className="pmv-body">
-          {hasSideRibs && (
-            <>
-              <div className="pmv-ribs pmv-ribs-l">
-                <div className="pmv-rib" />
-                <div className="pmv-rib" />
-                <div className="pmv-rib" />
-              </div>
-              <div className="pmv-ribs pmv-ribs-r">
-                <div className="pmv-rib" />
-                <div className="pmv-rib" />
-                <div className="pmv-rib" />
-              </div>
-            </>
-          )}
-
-          {hasVents && (
-            <div className="pmv-vents-top">
-              <div className="pmv-vent" />
-              <div className="pmv-vent" />
-              <div className="pmv-vent" />
-            </div>
-          )}
-
-          <div className="pmv-core-area">
-            {hasOrbital && (
-              <div className={cn("pmv-orbital", animate && "pmv-orbital-spin")}>
-                <div className="pmv-orbital-ring" />
-                {minerId === 100 && <div className="pmv-orbital-ring pmv-ring-2" />}
-              </div>
-            )}
-
-            {hasGlowCore ? (
-              <div className={cn("pmv-glow-core", animate && "pmv-core-pulse")}>
-                <div className="pmv-core-inner" />
-                {minerId > 63 && <div className="pmv-core-ring" />}
-              </div>
-            ) : (
-              <div className="pmv-fans">
-                {fanCount >= 3 && (
-                  <div className={cn("pmv-fan pmv-fan-sm", animate && "pmv-fan-spin")} />
-                )}
-                <div className={cn("pmv-fan", fanCount === 1 ? "pmv-fan-lg" : "pmv-fan-md", animate && "pmv-fan-spin")} />
-                {fanCount >= 2 && (
-                  <div className={cn("pmv-fan", fanCount === 2 ? "pmv-fan-md" : "pmv-fan-sm", animate && "pmv-fan-spin-rev")} />
-                )}
-              </div>
-            )}
-          </div>
-
-          <div className="pmv-vents-bottom">
-            <div className="pmv-vent" />
-            <div className="pmv-vent" />
-            <div className="pmv-vent" />
-            <div className="pmv-vent" />
-          </div>
-
-          <div className="pmv-leds">
-            {Array.from({ length: numLeds }).map((_, i) => (
-              <div
-                key={i}
-                className={cn("pmv-led", animate && (i % 2 === 0 ? "pmv-led-blink" : "pmv-led-alt"))}
-              />
-            ))}
-          </div>
-        </div>
-
-        <div className="pmv-frame-bottom">
-          <div className="pmv-rivet pmv-rivet-bl" />
-          <div className="pmv-rivet pmv-rivet-br" />
-        </div>
-      </div>
-
+      <PixelSprite
+        frame={getMinerSpriteFrame({ minerId, tier, rarity, frame: animFrame, deficit, upgradeLevel })}
+        scale={1}
+        className="pmv-pixel-sprite"
+      />
       {animate && <div className="pmv-glow-fx" />}
     </div>
   );

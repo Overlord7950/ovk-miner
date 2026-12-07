@@ -6,17 +6,33 @@ import { useSfx } from "@/hooks/useSfx";
 import { formatOVK } from "@/lib/utils";
 import { formatOfflineTime } from "@/lib/game/offline";
 import { Moon } from "lucide-react";
+import { useState } from "react";
 
 export function OfflineEarningsModal() {
-  const { offlineReport, dismissOfflineReport } = useGame();
+  const { offlineReport, dismissOfflineReport, claimEarnings, buffer } = useGame();
   const { settings } = useSettings();
   const sfx = useSfx();
+  const [claiming, setClaiming] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
 
   if (!offlineReport || !settings.offlineNotifications) return null;
 
   const close = () => {
-    sfx("coin");
     dismissOfflineReport();
+  };
+
+  const claim = async () => {
+    if (claiming) return;
+    setClaiming(true);
+    const result = await claimEarnings();
+    setClaiming(false);
+    if (result.success) {
+      sfx("coin");
+      dismissOfflineReport();
+    } else {
+      sfx("error");
+      setMessage(result.message);
+    }
   };
 
   return (
@@ -32,7 +48,7 @@ export function OfflineEarningsModal() {
         </div>
         <div className="p-4 text-center space-y-3">
           <p className="text-sm text-dark-muted">
-            Пока вас не было ({formatOfflineTime(offlineReport.minutes)}), майнеры продолжали работать:
+            Пока вас не было ({formatOfflineTime(offlineReport.minutes)}), майнеры наполняли буфер офиса:
           </p>
           <div className="flex items-center justify-center gap-2">
             <span className="px-coin px-coin-lg" aria-hidden />
@@ -40,10 +56,18 @@ export function OfflineEarningsModal() {
             <span className="px-label">OVK</span>
           </div>
           <p className="text-[11px] text-dark-muted">
-            Офлайн-добыча идёт на 50% мощности, максимум 24 часа.
+            Буфер вмещает до 6 часов добычи. Сбор начисляет EXP по тиру майнеров.
           </p>
-          <button className="px-btn px-btn-primary px-btn-md w-full" onClick={close}>
-            Забрать
+          {message && <p className="text-[11px] text-red-400">{message}</p>}
+          <button
+            className="px-btn px-btn-primary px-btn-md w-full"
+            onClick={() => void claim()}
+            disabled={claiming || buffer.amount <= 0}
+          >
+            {claiming ? "Сбор..." : "Собрать из буфера"}
+          </button>
+          <button className="px-btn px-btn-md w-full" onClick={close}>
+            Позже
           </button>
         </div>
       </div>

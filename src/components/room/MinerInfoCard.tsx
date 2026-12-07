@@ -8,7 +8,7 @@ import { getRackIndex, type TMinerStatus } from "@/lib/game/placement";
 import { Button } from "@/components/ui/Button";
 import { useGame } from "@/context/GameContext";
 import { ArrowUpCircle, BadgeDollarSign, ChevronsUp, Coins, Info, Move, PackageOpen, Repeat, X, Zap, ZapOff } from "lucide-react";
-import { getMinerSellPrice } from "@/lib/game/economy";
+import { DEFICIT_INCOME_FACTOR, getMinerSellPrice } from "@/lib/game/economy";
 import { MinerSellConfirm } from "./MinerSellConfirm";
 import { UpgradeBadge } from "@/components/miners/UpgradeBadge";
 import { MERGE_COUNT, type IMergePlan } from "@/lib/game/merge";
@@ -28,6 +28,8 @@ interface MinerInfoCardProps {
   incomeMultiplier: number;
   totalOvkPerMinute: number;
   unclaimed: number;
+  bufferFill: number;
+  claimExp: number;
   isClaiming: boolean;
   isMoving: boolean;
   isPending: boolean;
@@ -56,8 +58,8 @@ const STATUS_VIEW: Record<TMinerStatus, { label: string; hint: string; className
     className: "text-px-green",
   },
   no_power: {
-    label: "Нет питания",
-    hint: "Не хватает мощности генераторов. Питание раздаётся по порядку слотов — переместите майнер выше или купите генератор",
+    label: "Дефицит −50%",
+    hint: "Не хватает мощности генераторов — майнер добывает только 50%. Питание раздаётся по порядку слотов — переместите майнер выше или купите генератор",
     className: "text-px-red",
   },
 };
@@ -68,6 +70,8 @@ export function MinerInfoCard({
   incomeMultiplier,
   totalOvkPerMinute,
   unclaimed,
+  bufferFill,
+  claimExp,
   isClaiming,
   isMoving,
   isPending,
@@ -114,7 +118,7 @@ export function MinerInfoCard({
     mergePlan.candidates.length === 0
       ? "других копий нет ни в инвентаре, ни в слотах"
       : `найдено: в инвентаре ${mergePlan.inventoryCount}, в слотах ${mergePlan.placedCount}`;
-  const income = status === "working" ? levelIncome * incomeMultiplier : 0;
+  const income = levelIncome * incomeMultiplier * (status === "working" ? 1 : DEFICIT_INCOME_FACTOR);
   const share = totalOvkPerMinute > 0 ? income / totalOvkPerMinute : 0;
   const minerBuffer = Math.max(0, unclaimed * share);
   const canClaim = unclaimed > 0 && !isClaiming;
@@ -185,6 +189,15 @@ export function MinerInfoCard({
         <div className="min-w-0">
           <div className="miner-claim-label">Накоплено в офисе</div>
           <div className="miner-claim-value">{formatOVKRate(unclaimed)} OVK</div>
+          <div className="miner-buffer-bar" aria-label={`Буфер заполнен на ${Math.round(bufferFill * 100)}%`}>
+            <span
+              className={cn("miner-buffer-fill", bufferFill >= 0.999 && "miner-buffer-full")}
+              style={{ width: `${Math.round(bufferFill * 100)}%` }}
+            />
+          </div>
+          <div className="miner-claim-label">
+            {Math.round(bufferFill * 100)}%{claimExp > 0 ? ` · +${claimExp} EXP` : ""}
+          </div>
         </div>
         <Button
           size="sm"

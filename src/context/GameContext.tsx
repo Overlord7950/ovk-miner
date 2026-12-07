@@ -23,25 +23,61 @@ import type {
   OfflineReport,
   RackItem,
   SellMinerResult,
+  IBufferView,
 } from "@/types/game";
 import { sellMiner } from "@/actions/miners";
 import {
-  recordEarnings,
   sellGenerator,
   upgradeGeneratorLevel,
   upgradeMinerLevel,
   type IBalanceOpResult,
 } from "@/actions/progression";
 import { mergeIntoMiner, type IMergeIntoResult } from "@/actions/inventory";
-import { getOfficeStats, getOvkPerSecond } from "@/lib/game/economy";
+import {
+  activateBoost,
+  claimBuffer,
+  getOfficeState,
+  type IBoostResult,
+  type IClaimBufferResult,
+} from "@/actions/economy";
+import { getOfficeStats } from "@/lib/game/economy";
+import {
+  BOOST_PERCENT,
+  getBufferCap,
+  getBufferFill,
+  isBufferFull,
+  projectBuffer,
+} from "@/lib/game/buffer";
 import { DEFAULT_DECOR_CATALOG, getDecorBonusPercent } from "@/lib/game/decor";
 import { getMinerCapacity } from "@/lib/game/placement";
-import { saveSnapshot } from "@/lib/game/local-save";
 import { hasSignificantEarnings } from "@/lib/game/offline";
 import type { User } from "@supabase/supabase-js";
 
-const AUTOSAVE_INTERVAL_MS = 30_000;
+const OFFICE_SYNC_INTERVAL_MS = 60_000;
 
+interface IOfficeSnapshot {
+  amount: number;
+  at: number;
+  boostUntil: number | null;
+  boostReadyAt: number | null;
+  lastClaimAt: string | null;
+  ready: boolean;
+}
+
+const EMPTY_OFFICE: IOfficeSnapshot = {
+  amount: 0,
+  at: Date.now(),
+  boostUntil: null,
+  boostReadyAt: null,
+  lastClaimAt: null,
+  ready: false,
+};
+
+function toClientTime(value: string | null | undefined, offset: number): number | null {
+  if (!value) return null;
+  const t = Date.parse(value);
+  return Number.isFinite(t) ? t - offset : null;
+}
 interface GameContextValue extends GameState {
   user: User | null;
   stats: OfficeStats | null;
@@ -51,8 +87,10 @@ interface GameContextValue extends GameState {
   userDecor: UserDecor[];
   offlineReport: OfflineReport | null;
   lastSavedAt: number | null;
-  savedBalance: number;
-  claimEarnings: () => Promise<boolean>;
+  buffer: IBufferView;
+  claimEarnings: () => Promise<IClaimBufferResult>;
+  activateMiningBoost: () => Promise<IBoostResult>;
+  refreshOfficeState: () => Promise<void>;
   sellUserMiner: (userMinerId: string) => Promise<SellMinerResult>;
   upgradeUserMiner: (userMinerId: string) => Promise<IBalanceOpResult>;
   mergeUserMiner: (mainId: string, donorIds: string[]) => Promise<IMergeIntoResult>;
@@ -98,19 +136,11 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const [rackCatalog, setRackCatalog] = useState<RackItem[]>([]);
   const [offlineReport, setOfflineReport] = useState<OfflineReport | null>(null);
   const [lastSavedAt, setLastSavedAt] = useState<number | null>(null);
-  const [savedBalance, setSavedBalance] = useState(0);
-  const savedBalanceRef = useRef(0);
-  const markSaved = useCallback((value: number) => {
-    savedBalanceRef.current = value;
-    setSavedBalance(value);
-  }, []);
+  const [office, setOffice] = useState<IOfficeSnapshot>(EMPTY_OFFICE);
+  const [now, setNow] = useState(() => Date.now());
   const userIdRef = useRef<string | null>(null);
-  const savingRef = useRef(false);
-
-  const balanceRef = useRef<number>(0);
-  const lastUpdateRef = useRef<number>(Date.now());
-  const boostsRef = useRef<ActiveBoost[]>([]);
-  const ratePerMinuteRef = useRef<number>(0);
+  const busyRef = useRef(false);
+  const rateRef = useRef(0);
 
   const supabase = getClient();
 
@@ -129,38 +159,36 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  const persistBalance = useCallback(async (isClaim = false): Promise<boolean> => {
-    const userId = userIdRef.current;
-    if (!userId || savingRef.current) return false;
-    savingRef.current = true;
-    const snapshot = balanceRef.current;
-    const earned = Math.max(0, snapshot - savedBalanceRef.current);
+  const applyOfficeState = useCallback((data: {
+    amount: number;
+    balance: number;
+    boostUntil: string | null;
+    boostReadyAt: string | null;
+    lastClaimAt: string | null;
+    serverNow: string;
+  }) => {
+    const serverNow = Date.parse(data.serverNow);
+    const offset = Number.isFinite(serverNow) ? serverNow - Date.now() : 0;
+    setOffice({
+      amount: Math.max(0, data.amount),
+      at: Date.now(),
+      boostUntil: toClientTime(data.boostUntil, offset),
+      boostReadyAt: toClientTime(data.boostReadyAt, offset),
+      lastClaimAt: data.lastClaimAt,
+      ready: true,
+    });
+    setLastSavedAt(Date.now());
+    setProfile((prev) => (prev ? { ...prev, balance_ovk: data.balance } : prev));
+  }, []);
+
+  const refreshOfficeState = useCallback(async (): Promise<void> => {
+    if (!userIdRef.current) return;
     try {
-      const { error: syncError } = await supabase
-        .from("profiles")
-        .update({
-          balance_ovk: snapshot,
-          last_sync_at: new Date().toISOString(),
-        })
-        .eq("id", userId);
-      if (syncError) return false;
-      setLastSavedAt(Date.now());
-      markSaved(snapshot);
-      if (earned > 0 || isClaim) {
-        void recordEarnings(earned, isClaim)
-          .then((res) => {
-            if (res) applyLevel(res.exp, res.level);
-          })
-          .catch(() => undefined);
-      }
-      return true;
-    } catch (err) {
-      console.error("Sync error:", err);
-      return false;
-    } finally {
-      savingRef.current = false;
+      const res = await getOfficeState();
+      if (res.data) applyOfficeState(res.data);
+    } catch {
     }
-  }, [supabase, markSaved, applyLevel]);
+  }, [applyOfficeState]);
 
   const fetchBoosts = useCallback(async (_userId: string): Promise<void> => {
     setBoosts([]);
@@ -335,22 +363,14 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         return false;
       }
 
-      const serverBalance = Number(profileData.balance_ovk);
-      if (withSync) {
-        balanceRef.current = serverBalance;
-        lastUpdateRef.current = Date.now();
-      } else {
-        balanceRef.current += serverBalance - savedBalanceRef.current;
-      }
-      markSaved(serverBalance);
-      setProfile({ ...profileData, balance_ovk: balanceRef.current });
+      setProfile({ ...profileData, balance_ovk: Number(profileData.balance_ovk) });
       return true;
     } catch (err) {
       console.error("Exception fetching profile:", err);
       setError("Ошибка загрузки профиля");
       return false;
     }
-  }, [supabase, markSaved]);
+  }, [supabase]);
 
   const fetchUserMiners = useCallback(async (userId: string): Promise<boolean> => {
     try {
@@ -497,6 +517,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         setBoosts([]);
         setUserDecor([]);
         setOfflineReport(null);
+        setOffice(EMPTY_OFFICE);
       }
     });
 
@@ -519,96 +540,108 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     };
   }, [refreshCatalogs]);
 
-  useEffect(() => {
-    boostsRef.current = boosts;
-  }, [boosts]);
-
   const decorPercent = getDecorBonusPercent(userDecor, decorCatalog);
 
-  useEffect(() => {
-    if (!profile || userMiners.length === 0) {
-      ratePerMinuteRef.current = 0;
-      lastUpdateRef.current = Date.now();
-      return;
-    }
+  const boostActive = office.boostUntil !== null && office.boostUntil > now;
 
-    const interval = setInterval(() => {
-      const now = Date.now();
-      const stats = getOfficeStats(
+  const baseStats = profile
+    ? getOfficeStats(
         userMiners,
         miners,
         getMinerCapacity(profile),
         userGenerators,
         generators,
         profile.unlocked_gen_slots,
-        {
-          boostPercent: 0,
-          decorPercent,
-        }
-      );
-      ratePerMinuteRef.current = stats.effectiveOvkPerMinute;
-
-      const secondsElapsed = (now - lastUpdateRef.current) / 1000;
-      lastUpdateRef.current = now;
-      if (stats.effectiveOvkPerMinute <= 0) return;
-
-      balanceRef.current += getOvkPerSecond(stats.effectiveOvkPerMinute) * secondsElapsed;
-
-      setProfile((prev) =>
-        prev ? { ...prev, balance_ovk: balanceRef.current } : null
-      );
-    }, 1000);
-
-    return () => clearInterval(interval);
-  }, [profile?.id, userMiners, miners, userGenerators, generators, profile?.office_slots, profile?.rack_count, profile?.rack_layout, profile?.unlocked_gen_slots, decorPercent]);
+        { boostPercent: 0, decorPercent }
+      )
+    : null;
+  const baseRate = baseStats?.effectiveOvkPerMinute ?? 0;
 
   useEffect(() => {
-    if (!user || !profile) return;
+    const prevRate = rateRef.current;
+    rateRef.current = baseRate;
+    if (prevRate === baseRate) return;
+    setOffice((prev) => {
+      if (!prev.ready) return prev;
+      const at = Date.now();
+      return { ...prev, amount: projectBuffer(prev, prevRate, at), at };
+    });
+  }, [baseRate]);
 
-    const writeLocal = () => {
-      saveSnapshot({
-        userId: user.id,
-        balance: balanceRef.current,
-        ovkPerMinute: ratePerMinuteRef.current,
-        savedAt: Date.now(),
-      });
+  useEffect(() => {
+    if (!user?.id) return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (!user?.id || !profile?.id) return;
+    void refreshOfficeState();
+    const id = setInterval(() => void refreshOfficeState(), OFFICE_SYNC_INTERVAL_MS);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void refreshOfficeState();
     };
-
-    const syncToServer = async () => {
-      writeLocal();
-      await persistBalance();
-    };
-
-    const syncInterval = setInterval(syncToServer, AUTOSAVE_INTERVAL_MS);
-
-    const sendBeacon = () => {
-      writeLocal();
-      const data = JSON.stringify({
-        balance_ovk: balanceRef.current,
-        last_sync_at: new Date().toISOString(),
-      });
-      navigator.sendBeacon?.(`/api/sync?userId=${user.id}`, data);
-    };
-
-    const handleVisibility = () => {
-      if (document.visibilityState === "hidden") sendBeacon();
-    };
-
-    window.addEventListener("beforeunload", sendBeacon);
-    document.addEventListener("visibilitychange", handleVisibility);
-
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
-      clearInterval(syncInterval);
-      window.removeEventListener("beforeunload", sendBeacon);
-      document.removeEventListener("visibilitychange", handleVisibility);
-      syncToServer();
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [user?.id, profile?.id, persistBalance]);
+  }, [user?.id, profile?.id, refreshOfficeState]);
 
-  const claimEarnings = useCallback(async (): Promise<boolean> => {
-    if (balanceRef.current - savedBalance <= 0) return false;
-    return persistBalance(true);
-  }, [persistBalance, savedBalance]);
+  const bufferCap = getBufferCap(baseRate);
+  const bufferAmount = office.ready ? projectBuffer(office, baseRate, now) : 0;
+  const buffer: IBufferView = {
+    amount: bufferAmount,
+    cap: bufferCap,
+    rate: baseRate * (boostActive ? 1 + BOOST_PERCENT / 100 : 1),
+    fill: getBufferFill(bufferAmount, bufferCap),
+    isFull: isBufferFull(bufferAmount, bufferCap),
+    ready: office.ready,
+    boostActive,
+    boostUntil: office.boostUntil,
+    boostReadyAt: office.boostReadyAt,
+    lastClaimAt: office.lastClaimAt,
+  };
+
+  const claimEarnings = useCallback(async (): Promise<IClaimBufferResult> => {
+    if (!userIdRef.current) return { success: false, message: "Необходимо войти в аккаунт" };
+    if (busyRef.current) return { success: false, message: "Операция уже выполняется" };
+    busyRef.current = true;
+    try {
+      const result = await claimBuffer();
+      if (result.success) {
+        const at = Date.now();
+        setOffice((prev) => ({ ...prev, amount: 0, at, lastClaimAt: new Date().toISOString() }));
+        if (result.newBalance !== undefined) {
+          const nb = result.newBalance;
+          setProfile((prev) => (prev ? { ...prev, balance_ovk: nb } : prev));
+        }
+        applyLevel(result.exp, result.level);
+        setLastSavedAt(at);
+        void refreshOfficeState();
+      }
+      return result;
+    } catch {
+      return { success: false, message: "Ошибка соединения" };
+    } finally {
+      busyRef.current = false;
+    }
+  }, [applyLevel, refreshOfficeState]);
+
+  const activateMiningBoost = useCallback(async (): Promise<IBoostResult> => {
+    if (!userIdRef.current) return { success: false, message: "Необходимо войти в аккаунт" };
+    if (busyRef.current) return { success: false, message: "Операция уже выполняется" };
+    busyRef.current = true;
+    try {
+      const result = await activateBoost();
+      if (result.success) await refreshOfficeState();
+      return result;
+    } catch {
+      return { success: false, message: "Ошибка соединения" };
+    } finally {
+      busyRef.current = false;
+    }
+  }, [refreshOfficeState]);
 
   const runBalanceOperation = useCallback(
     async <T extends { success: boolean; message: string; newBalance?: number }>(
@@ -618,33 +651,28 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       if (!userIdRef.current) {
         return { success: false, message: "Необходимо войти в аккаунт" };
       }
-      if (savingRef.current) {
-        return { success: false, message: "Идёт сохранение — попробуйте через секунду" };
+      if (busyRef.current) {
+        return { success: false, message: "Операция уже выполняется — попробуйте через секунду" };
       }
-      const persisted = await persistBalance();
-      if (!persisted) {
-        return { success: false, message: "Не удалось сохранить накопленный OVK — попробуйте ещё раз" };
-      }
-      const persistedSnapshot = savedBalanceRef.current;
-      savingRef.current = true;
+      busyRef.current = true;
       try {
         const result = await op();
-        if (result.success && result.newBalance !== undefined && Number.isFinite(result.newBalance)) {
-          const delta = result.newBalance - persistedSnapshot;
-          balanceRef.current += delta;
-          markSaved(result.newBalance);
-          setLastSavedAt(Date.now());
-          setProfile((prev) => (prev ? { ...prev, balance_ovk: balanceRef.current } : prev));
+        if (result.success) {
+          if (result.newBalance !== undefined && Number.isFinite(result.newBalance)) {
+            const nb = result.newBalance;
+            setProfile((prev) => (prev ? { ...prev, balance_ovk: nb } : prev));
+          }
           onSuccess?.(result);
+          void refreshOfficeState();
         }
         return result;
       } catch {
         return { success: false, message: "Ошибка соединения" };
       } finally {
-        savingRef.current = false;
+        busyRef.current = false;
       }
     },
-    [persistBalance, markSaved]
+    [refreshOfficeState]
   );
 
   const sellUserMiner = useCallback(
@@ -799,20 +827,12 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const dismissOfflineReport = useCallback(() => setOfflineReport(null), []);
 
   const updateBalance = useCallback((newBalance: number) => {
-    balanceRef.current = newBalance;
-    markSaved(newBalance);
-    lastUpdateRef.current = Date.now();
     setProfile((prev) => (prev ? { ...prev, balance_ovk: newBalance } : null));
-  }, [markSaved]);
+  }, []);
 
   const updateProfile = useCallback((updates: Partial<Profile>) => {
     setProfile((prev) => (prev ? { ...prev, ...updates } : null));
-    if (updates.balance_ovk !== undefined) {
-      balanceRef.current = updates.balance_ovk;
-      markSaved(updates.balance_ovk);
-      lastUpdateRef.current = Date.now();
-    }
-  }, [markSaved]);
+  }, []);
 
   const addUserMiner = useCallback((userMiner: UserMiner) => {
     setUserMiners((prev) => [...prev, userMiner]);
@@ -848,7 +868,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     setUserGenerators((prev) => prev.filter((ug) => ug.id !== id));
   }, []);
 
-  const stats = profile
+  const stats = profile && boostActive
     ? getOfficeStats(
         userMiners,
         miners,
@@ -856,9 +876,9 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         userGenerators,
         generators,
         profile.unlocked_gen_slots,
-        { boostPercent: 0, decorPercent }
+        { boostPercent: BOOST_PERCENT, decorPercent }
       )
-    : null;
+    : baseStats;
 
   const value: GameContextValue = {
     user,
@@ -876,8 +896,10 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     userDecor,
     offlineReport,
     lastSavedAt,
-    savedBalance,
+    buffer,
     claimEarnings,
+    activateMiningBoost,
+    refreshOfficeState,
     sellUserMiner,
     upgradeUserMiner,
     mergeUserMiner,

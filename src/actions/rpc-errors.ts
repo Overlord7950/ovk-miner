@@ -11,3 +11,11 @@ export function rpcErrorMessage(
   }
   return fallback;
 }
+
+export function isMissingRpc(error: { code?: string } | null): boolean {
+  return Boolean(error && (error.code === "PGRST202" || error.code === "42883"));
+}
+
+export function firstRow<T>(data: unknown): T | undefined {
+  return (Array.isArray(data) ? data[0] : data) as T | undefined;
+}

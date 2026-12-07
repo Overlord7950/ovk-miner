@@ -223,7 +223,7 @@ BEGIN
     END IF;
 
     v_minutes := GREATEST(0, LEAST(EXTRACT(EPOCH FROM (NOW() - v_last_sync)) / 60, 1440));
-    IF v_minutes <= 0 THEN
+    IF v_minutes <= 0 OR to_regprocedure('public.office_buffer(uuid)') IS NOT NULL THEN
         RETURN 0;
     END IF;
 

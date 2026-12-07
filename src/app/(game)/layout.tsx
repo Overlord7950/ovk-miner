@@ -1,6 +1,7 @@
 import { GameProvider } from "@/context/GameContext";
 import { ProgressProvider } from "@/context/ProgressContext";
 import { ClaimToasts } from "@/components/progress/ClaimToasts";
+import { BufferFullAlert } from "@/components/office/BufferFullAlert";
 import { SettingsProvider } from "@/context/SettingsContext";
 import { MusicProvider } from "@/context/MusicContext";
 import { Header } from "@/components/layout/Header";
@@ -23,6 +24,7 @@ export default function GameLayout({
               <MobileNav />
             </div>
             <ClaimToasts />
+            <BufferFullAlert />
             <SettingsModal />
           </ProgressProvider>
         </GameProvider>

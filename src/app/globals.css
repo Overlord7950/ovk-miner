@@ -1542,16 +1542,8 @@
   @apply w-4 md:w-6 h-1 md:h-1.5 rounded-full bg-gray-800;
 }
 
-.rc-cables {
-  @apply absolute -left-2 top-1/2 -translate-y-1/2;
-}
 
-.rc-cable {
-  @apply w-1 md:w-1.5 rounded-full bg-yellow-600;
-}
 
-.rc-cable-1 { @apply h-6 md:h-10; }
-.rc-cable-2 { @apply h-4 md:h-6 mt-1 ml-0.5; }
 
 .rc-mining-area {
   @apply absolute;
@@ -3722,22 +3714,8 @@
 .pfm-port-usb { background: #2a2a3e; width: 3px; }
 .pfm-port-pwr { background: #3a2a1a; width: 5px; }
 
-.pfm-cables {
-  @apply absolute;
-  bottom: 16%;
-  right: 2px;
-}
 
-.pfm-cable {
-  width: 2px;
-  height: 6px;
-  background: linear-gradient(180deg, #444 0%, #222 100%);
-  margin-bottom: 1px;
-  border-radius: 0 0 1px 1px;
-}
 
-.pfm-cable-1 { background: linear-gradient(180deg, #444 0%, #333 100%); }
-.pfm-cable-2 { background: linear-gradient(180deg, #553 0%, #332 100%); height: 5px; }
 
 .pfm-leds {
   @apply absolute flex gap-[3px] justify-center;

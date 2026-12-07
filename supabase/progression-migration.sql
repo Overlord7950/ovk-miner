@@ -197,35 +197,41 @@ CREATE OR REPLACE FUNCTION public.player_rate(p_user UUID)
 RETURNS NUMERIC AS $$
 DECLARE
     v_gen_slots INTEGER;
-    v_power_avail NUMERIC;
+    v_capacity INTEGER;
+    v_power_avail NUMERIC := 0;
     v_power_used NUMERIC := 0;
     v_base NUMERIC := 0;
     v_decor NUMERIC := 0;
     rec RECORD;
 BEGIN
-    SELECT COALESCE(unlocked_gen_slots, 1) INTO v_gen_slots FROM profiles WHERE id = p_user;
+    SELECT LEAST(4, GREATEST(1, COALESCE(unlocked_gen_slots, 1))), LEAST(48, GREATEST(0, COALESCE(office_slots, 6)))
+    INTO v_gen_slots, v_capacity
+    FROM profiles WHERE id = p_user;
+    IF NOT FOUND THEN
+        RETURN 0;
+    END IF;
 
-    BEGIN
-        SELECT COALESCE(SUM(ROUND(g.power_output_watts * public.generator_upgrade_mult(ug.upgrade_level))), 0)
-        INTO v_power_avail
-        FROM user_generators ug
-        JOIN generators g ON g.id = ug.generator_id
-        WHERE ug.user_id = p_user
-          AND ug.slot_index BETWEEN 1 AND v_gen_slots;
-    EXCEPTION WHEN undefined_table OR undefined_column THEN
-        v_power_avail := NULL;
-    END;
+    SELECT COALESCE(SUM(ROUND(g.power_output_watts * public.generator_upgrade_mult(ug.upgrade_level))), 0)
+    INTO v_power_avail
+    FROM user_generators ug
+    JOIN generators g ON g.id = ug.generator_id
+    WHERE ug.user_id = p_user
+      AND ug.slot_index BETWEEN 1 AND v_gen_slots;
 
     FOR rec IN
         SELECT m.ovk_per_minute * public.miner_upgrade_mult(um.upgrade_level) AS income, m.power_watts
         FROM user_miners um
         JOIN miners m ON m.id = um.miner_id
-        WHERE um.user_id = p_user AND um.slot_index IS NOT NULL
+        WHERE um.user_id = p_user
+          AND um.slot_index IS NOT NULL
+          AND um.slot_index < v_capacity
         ORDER BY um.slot_index
     LOOP
-        IF v_power_avail IS NULL OR v_power_used + rec.power_watts <= v_power_avail THEN
+        IF v_power_used + rec.power_watts <= v_power_avail THEN
             v_power_used := v_power_used + rec.power_watts;
             v_base := v_base + rec.income;
+        ELSE
+            v_base := v_base + rec.income * 0.5;
         END IF;
     END LOOP;
 
@@ -258,7 +264,7 @@ BEGIN
     END IF;
 
     v_minutes := GREATEST(0, LEAST(EXTRACT(EPOCH FROM (NOW() - v_last_sync)) / 60, 1440));
-    IF v_minutes <= 0 THEN
+    IF v_minutes <= 0 OR to_regprocedure('public.office_buffer(uuid)') IS NOT NULL THEN
         RETURN 0;
     END IF;
 
@@ -281,6 +287,10 @@ DECLARE
 BEGIN
     IF v_uid IS NULL THEN
         RAISE EXCEPTION 'Необходимо войти в аккаунт';
+    END IF;
+
+    IF to_regprocedure('public.claim_buffer()') IS NOT NULL THEN
+        RETURN;
     END IF;
 
     SELECT earnings_recorded_at, claim_recorded_at, exp, player_level

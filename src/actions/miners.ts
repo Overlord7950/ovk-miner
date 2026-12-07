@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import type { PurchaseResult, SellMinerResult, SlotActionResult, UpgradeResult, Miner, UserMiner } from "@/types/game";
 import { getRackCost } from "@/lib/game/economy";
-import { rpcErrorMessage } from "./rpc-errors";
+import { firstRow, isMissingRpc, rpcErrorMessage } from "./rpc-errors";
 import { trackPlayerEvent } from "@/lib/progress/track";
 import { EXP_REWARDS } from "@/lib/game/progression";
 import { formatOVK } from "@/lib/utils";
@@ -34,6 +34,38 @@ async function checkBanStatus(supabase: Awaited<ReturnType<typeof createClient>>
 }
 
 export async function purchaseMiner(minerId: number): Promise<PurchaseResult> {
+  if (!Number.isInteger(minerId) || minerId <= 0) {
+    return { success: false, message: "Майнер не найден" };
+  }
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return { success: false, message: "Необходимо войти в аккаунт" };
+  }
+  const { data, error } = await supabase.rpc("buy_miner", { p_miner_id: minerId });
+  if (isMissingRpc(error)) return legacyPurchaseMiner(minerId);
+  if (error) return { success: false, message: rpcErrorMessage(error, "Ошибка покупки майнера") };
+  const row = firstRow<{ new_balance: number | string; user_miner_id: string }>(data);
+  if (!row) return { success: false, message: "Ошибка покупки майнера" };
+  const { data: userMiner } = await supabase
+    .from("user_miners")
+    .select("*")
+    .eq("id", row.user_miner_id)
+    .maybeSingle();
+  const { data: miner } = await supabase.from("miners").select("name").eq("id", minerId).maybeSingle();
+  revalidatePath("/office");
+  revalidatePath("/shop");
+  return {
+    success: true,
+    message: `Куплен ${miner?.name ?? "майнер"}!`,
+    newBalance: Number(row.new_balance),
+    userMiner: (userMiner ?? undefined) as UserMiner | undefined,
+  };
+}
+
+async function legacyPurchaseMiner(minerId: number): Promise<PurchaseResult> {
   const supabase = await createClient();
 
   const {
@@ -333,6 +365,35 @@ export async function sellMiner(userMinerId: string): Promise<SellMinerResult> {
 }
 
 export async function buyRack(rackItemId: number | null = null): Promise<UpgradeResult> {
+  if (rackItemId !== null && (!Number.isInteger(rackItemId) || rackItemId <= 0)) {
+    return { success: false, message: "Некорректный стеллаж" };
+  }
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return { success: false, message: "Необходимо войти в аккаунт" };
+  }
+  const { data, error } = await supabase.rpc("buy_rack", { p_rack_item_id: rackItemId });
+  if (isMissingRpc(error)) return legacyBuyRack(rackItemId);
+  if (error) return { success: false, message: rpcErrorMessage(error, "Ошибка покупки стеллажа") };
+  const row = firstRow<{ new_balance: number | string; new_racks: number; new_slots: number; new_layout: unknown }>(data);
+  if (!row) return { success: false, message: "Ошибка покупки стеллажа" };
+  revalidatePath("/office");
+  revalidatePath("/shop");
+  const layout = Array.isArray(row.new_layout) ? (row.new_layout as Array<{ id: number | null; cap: number }>) : undefined;
+  return {
+    success: true,
+    message: `Стеллаж #${row.new_racks} установлен!`,
+    newBalance: Number(row.new_balance),
+    newRacks: Number(row.new_racks),
+    newSlots: Number(row.new_slots),
+    newLayout: layout,
+  };
+}
+
+async function legacyBuyRack(rackItemId: number | null = null): Promise<UpgradeResult> {
   const supabase = await createClient();
 
   const {
@@ -449,25 +510,6 @@ export async function buyRack(rackItemId: number | null = null): Promise<Upgrade
     newSlots,
     newLayout,
   };
-}
-
-export async function syncBalance(currentBalance: number): Promise<void> {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) return;
-
-  await supabase
-    .from("profiles")
-    .update({
-      balance_ovk: currentBalance,
-      last_sync_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", user.id);
 }
 
 export async function changeUsername(
@@ -609,6 +651,31 @@ export async function switchRoom(
 }
 
 export async function unlockRoom(
+  roomNumber: number
+): Promise<UpgradeResult> {
+  if (roomNumber !== 2 && roomNumber !== 3) {
+    return { success: false, message: "Неверный номер комнаты" };
+  }
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return { success: false, message: "Необходимо войти в аккаунт" };
+  }
+  const { data, error } = await supabase.rpc("unlock_room", { p_room: roomNumber });
+  if (isMissingRpc(error)) return legacyUnlockRoom(roomNumber);
+  if (error) return { success: false, message: rpcErrorMessage(error, "Ошибка разблокировки комнаты") };
+  const row = firstRow<{ new_balance: number | string }>(data);
+  revalidatePath("/office");
+  return {
+    success: true,
+    message: `Комната ${roomNumber} разблокирована!`,
+    newBalance: row ? Number(row.new_balance) : undefined,
+  };
+}
+
+async function legacyUnlockRoom(
   roomNumber: number
 ): Promise<UpgradeResult> {
   const supabase = await createClient();
