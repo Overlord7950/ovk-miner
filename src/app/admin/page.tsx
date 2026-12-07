@@ -74,6 +74,7 @@ export default function AdminPage() {
   const [musicCustomUrl, setMusicCustomUrl] = useState("");
   const [musicSaving, setMusicSaving] = useState(false);
   const [musicError, setMusicError] = useState("");
+  const [musicSuccess, setMusicSuccess] = useState("");
 
   const loadPlayers = useCallback(async () => {
     setLoading(true);
@@ -95,12 +96,15 @@ export default function AdminPage() {
       } else {
         loadPlayers();
         getAdminUserId().then(setAdminId);
-        getMusicConfig().then((config) => {
-          if (config) {
-            setMusicPreset(config.preset);
-            setMusicCustomUrl(config.customUrl);
-          }
-        });
+        getMusicConfig()
+          .then((config) => {
+            if (config) {
+              setMusicPreset(config.preset);
+              setMusicCustomUrl(config.customUrl);
+              if (config.error) setMusicError(config.error);
+            }
+          })
+          .catch(() => setMusicError("Failed to load music config"));
       }
     });
   }, [router, loadPlayers]);
@@ -206,14 +210,26 @@ export default function AdminPage() {
   async function handleSaveMusic() {
     setMusicSaving(true);
     setMusicError("");
+    setMusicSuccess("");
 
-    const result = await updateMusicConfig(musicPreset, musicCustomUrl);
+    try {
+      const result = await updateMusicConfig(musicPreset, musicCustomUrl);
 
-    setMusicSaving(false);
+      if (!result.success) {
+        setMusicError(result.error || "Failed to save music config");
+        return;
+      }
 
-    if (!result.success) {
-      setMusicError(result.error || "Failed to save music config");
-      return;
+      // Синхронизируем форму с тем, что реально сохранено в БД
+      if (result.config) {
+        setMusicPreset(result.config.preset);
+        setMusicCustomUrl(result.config.customUrl);
+      }
+      setMusicSuccess("Music config saved");
+    } catch {
+      setMusicError("Network or server error while saving music config");
+    } finally {
+      setMusicSaving(false);
     }
   }
 
@@ -266,7 +282,10 @@ export default function AdminPage() {
               <label className="block text-sm text-gray-400 mb-2">Preset</label>
               <select
                 value={musicPreset}
-                onChange={(e) => setMusicPreset(e.target.value)}
+                onChange={(e) => {
+                  setMusicPreset(e.target.value);
+                  setMusicSuccess("");
+                }}
                 className="w-full px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white focus:border-pink-500 focus:outline-none"
               >
                 <option value="chiptune1">Chiptune 1</option>
@@ -287,7 +306,10 @@ export default function AdminPage() {
               <Input
                 type="url"
                 value={musicCustomUrl}
-                onChange={(e) => setMusicCustomUrl(e.target.value)}
+                onChange={(e) => {
+                  setMusicCustomUrl(e.target.value);
+                  setMusicSuccess("");
+                }}
                 placeholder="https://example.com/audio.mp3"
                 className="bg-gray-900 border-gray-700"
                 disabled={musicPreset !== "custom"}
@@ -298,6 +320,12 @@ export default function AdminPage() {
           {musicError && (
             <div className="mt-4 p-3 bg-red-500/10 border border-red-500/30 rounded-lg text-red-400 text-sm">
               {musicError}
+            </div>
+          )}
+
+          {musicSuccess && !musicError && (
+            <div className="mt-4 p-3 bg-green-500/10 border border-green-500/30 rounded-lg text-green-400 text-sm">
+              {musicSuccess}
             </div>
           )}
 

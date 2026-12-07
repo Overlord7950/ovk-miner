@@ -7,6 +7,12 @@ import { createOTPCode, verifyOTPCode, getResendCooldown } from "@/lib/admin/otp
 import { sendEmail, generateOTPEmailHTML } from "@/lib/admin/email";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import {
+  DEFAULT_MUSIC_CONFIG,
+  parseMusicConfig,
+  validateMusicConfigInput,
+  type IMusicConfig,
+} from "@/lib/game/music-config";
 
 interface AdminAuthResult {
   success: boolean;
@@ -416,7 +422,18 @@ export async function checkAdminAccess(): Promise<boolean> {
   return !!session;
 }
 
-export async function getMusicConfig(): Promise<{ preset: string; customUrl: string } | null> {
+// Человекочитаемая подсказка по коду ошибки PostgREST/Postgres для game_settings
+function describeGameSettingsError(code: string | undefined): string {
+  if (code === "42P01" || code === "PGRST205") {
+    return "Table 'game_settings' missing. Run supabase/game-settings-migration.sql.";
+  }
+  if (code === "42501") {
+    return "Permission denied on game_settings. Check service key / grants.";
+  }
+  return `Database error (${code || "unknown"}). Check server logs.`;
+}
+
+export async function getMusicConfig(): Promise<(IMusicConfig & { error?: string }) | null> {
   const session = await getAdminSession();
   if (!session) {
     return null;
@@ -427,52 +444,71 @@ export async function getMusicConfig(): Promise<{ preset: string; customUrl: str
     .from("game_settings")
     .select("value")
     .eq("key", "music_config")
-    .single();
+    .maybeSingle();
 
-  if (error || !data) {
-    return { preset: "chiptune1", customUrl: "" };
+  if (error) {
+    console.error("MUSIC_CONFIG_READ_ERROR:", {
+      table: "game_settings",
+      code: error.code,
+      message: error.message,
+      details: error.details,
+      hint: error.hint,
+    });
+    return { ...DEFAULT_MUSIC_CONFIG, error: describeGameSettingsError(error.code) };
   }
 
-  try {
-    return JSON.parse(data.value);
-  } catch {
-    return { preset: "chiptune1", customUrl: "" };
-  }
+  // Строки ещё нет — показываем значения по умолчанию, upsert создаст её при сохранении
+  return parseMusicConfig(data?.value);
 }
 
 export async function updateMusicConfig(
   preset: string,
   customUrl: string
-): Promise<{ success: boolean; error?: string }> {
-  const session = await getAdminSession();
-  if (!session) {
-    return { success: false, error: "Unauthorized" };
+): Promise<{ success: boolean; error?: string; config?: IMusicConfig }> {
+  try {
+    const session = await getAdminSession();
+    if (!session) {
+      return { success: false, error: "Unauthorized" };
+    }
+
+    const validation = validateMusicConfigInput(preset, customUrl);
+    if (!validation.ok) {
+      return { success: false, error: validation.error };
+    }
+
+    const serviceSupabase = getServiceSupabase();
+    const { data, error } = await serviceSupabase
+      .from("game_settings")
+      .upsert(
+        {
+          key: "music_config",
+          value: JSON.stringify(validation.config),
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "key" }
+      )
+      .select("value")
+      .single();
+
+    if (error) {
+      console.error("MUSIC_CONFIG_WRITE_ERROR:", {
+        table: "game_settings",
+        adminId: session.userId,
+        code: error.code,
+        message: error.message,
+        details: error.details,
+        hint: error.hint,
+      });
+      return { success: false, error: describeGameSettingsError(error.code) };
+    }
+
+    revalidatePath("/admin");
+    // Возвращаем то, что реально записано в БД, чтобы форма показала актуальное состояние
+    return { success: true, config: parseMusicConfig(data?.value) };
+  } catch (err) {
+    console.error("MUSIC_CONFIG_UPDATE_ERROR:", {
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return { success: false, error: "SERVER_ERROR: " + (err instanceof Error ? err.message : "Check logs") };
   }
-
-  const validPresets = ["chiptune1", "chiptune2", "ambient", "arcade", "custom"];
-  if (!validPresets.includes(preset)) {
-    return { success: false, error: "Invalid preset" };
-  }
-
-  if (preset === "custom" && !customUrl) {
-    return { success: false, error: "Custom URL required for custom preset" };
-  }
-
-  const serviceSupabase = getServiceSupabase();
-  const value = JSON.stringify({ preset, customUrl: customUrl || "" });
-
-  const { error } = await serviceSupabase
-    .from("game_settings")
-    .upsert({
-      key: "music_config",
-      value,
-      updated_at: new Date().toISOString(),
-    }, { onConflict: "key" });
-
-  if (error) {
-    return { success: false, error: "Failed to update music config" };
-  }
-
-  revalidatePath("/admin");
-  return { success: true };
 }
