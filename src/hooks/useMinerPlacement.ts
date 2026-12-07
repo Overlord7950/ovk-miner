@@ -147,7 +147,7 @@ export function useMinerPlacement() {
     [userMiners, updateUserMiner, refreshProfile, refreshMiners, sfx, notify]
   );
 
-  return { place, move, remove, pendingId, notice, landedSlot, dismissNotice: () => setNotice(null) };
+  return { place, move, remove, notify, pendingId, notice, landedSlot, dismissNotice: () => setNotice(null) };
 }
 
 export type TMinerPlacement = ReturnType<typeof useMinerPlacement>;

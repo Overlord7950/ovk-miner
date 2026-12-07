@@ -40,6 +40,8 @@ interface GameContextValue extends GameState {
   userDecor: UserDecor[];
   offlineReport: OfflineReport | null;
   lastSavedAt: number | null;
+  savedBalance: number;
+  claimEarnings: () => Promise<boolean>;
   dismissOfflineReport: () => void;
   refreshBoosts: () => Promise<void>;
   refreshDecor: () => Promise<void>;
@@ -73,6 +75,9 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const [userDecor, setUserDecor] = useState<UserDecor[]>([]);
   const [offlineReport, setOfflineReport] = useState<OfflineReport | null>(null);
   const [lastSavedAt, setLastSavedAt] = useState<number | null>(null);
+  const [savedBalance, setSavedBalance] = useState(0);
+  const userIdRef = useRef<string | null>(null);
+  const savingRef = useRef(false);
 
   const balanceRef = useRef<number>(0);
   const lastUpdateRef = useRef<number>(Date.now());
@@ -80,6 +85,35 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const ratePerMinuteRef = useRef<number>(0);
 
   const supabase = getClient();
+
+  useEffect(() => {
+    userIdRef.current = user?.id ?? null;
+  }, [user?.id]);
+
+  const persistBalance = useCallback(async (): Promise<boolean> => {
+    const userId = userIdRef.current;
+    if (!userId || savingRef.current) return false;
+    savingRef.current = true;
+    const snapshot = balanceRef.current;
+    try {
+      const { error: syncError } = await supabase
+        .from("profiles")
+        .update({
+          balance_ovk: snapshot,
+          last_sync_at: new Date().toISOString(),
+        })
+        .eq("id", userId);
+      if (syncError) return false;
+      setLastSavedAt(Date.now());
+      setSavedBalance(snapshot);
+      return true;
+    } catch (err) {
+      console.error("Sync error:", err);
+      return false;
+    } finally {
+      savingRef.current = false;
+    }
+  }, [supabase]);
 
   // Бусты аркады. Если миграция ещё не выполнена — тихо работаем без них.
   const fetchBoosts = useCallback(async (userId: string): Promise<void> => {
@@ -229,6 +263,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
 
       setProfile(profileData);
       balanceRef.current = profileData.balance_ovk;
+      setSavedBalance(profileData.balance_ovk);
       lastUpdateRef.current = Date.now();
       return true;
     } catch (err) {
@@ -447,18 +482,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
 
     const syncToServer = async () => {
       writeLocal();
-      try {
-        const { error: syncError } = await supabase
-          .from("profiles")
-          .update({
-            balance_ovk: balanceRef.current,
-            last_sync_at: new Date().toISOString(),
-          })
-          .eq("id", user.id);
-        if (!syncError) setLastSavedAt(Date.now());
-      } catch (err) {
-        console.error("Sync error:", err);
-      }
+      await persistBalance();
     };
 
     const syncInterval = setInterval(syncToServer, AUTOSAVE_INTERVAL_MS);
@@ -489,7 +513,12 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     // profile и user используются внутри для синхронизации, но мы хотим чтобы интервал
     // создавался только при изменении id пользователя/профиля, а не при каждом обновлении баланса
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.id, profile?.id, supabase]);
+  }, [user?.id, profile?.id, persistBalance]);
+
+  const claimEarnings = useCallback(async (): Promise<boolean> => {
+    if (balanceRef.current - savedBalance <= 0) return false;
+    return persistBalance();
+  }, [persistBalance, savedBalance]);
 
   const refreshProfile = useCallback(async () => {
     if (user) {
@@ -525,6 +554,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
 
   const updateBalance = useCallback((newBalance: number) => {
     balanceRef.current = newBalance;
+    setSavedBalance(newBalance);
     lastUpdateRef.current = Date.now();
     setProfile((prev) => (prev ? { ...prev, balance_ovk: newBalance } : null));
   }, []);
@@ -533,6 +563,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     setProfile((prev) => (prev ? { ...prev, ...updates } : null));
     if (updates.balance_ovk !== undefined) {
       balanceRef.current = updates.balance_ovk;
+      setSavedBalance(updates.balance_ovk);
       lastUpdateRef.current = Date.now();
     }
   }, []);
@@ -598,6 +629,8 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     userDecor,
     offlineReport,
     lastSavedAt,
+    savedBalance,
+    claimEarnings,
     dismissOfflineReport,
     refreshBoosts,
     refreshDecor,

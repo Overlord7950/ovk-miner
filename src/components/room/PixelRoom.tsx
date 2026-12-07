@@ -8,13 +8,15 @@ import { RoomInventory } from "./RoomInventory";
 import { RackGrid } from "./RackGrid";
 import { RoomDecor } from "./RoomDecor";
 import { SceneSlot, type ISlotScene } from "./SceneSlot";
-import { MinerInfoCard } from "./MinerInfoCard";
+import { MinerInfoCard, type IMinerUpgradeInfo } from "./MinerInfoCard";
 import { cn } from "@/lib/utils";
 import { formatPower, formatOVKRate } from "@/lib/utils";
 import type { UserMiner } from "@/types/game";
 import { AlertTriangle, ShoppingBag, ChevronLeft, ChevronRight, Lock, Zap, X, CheckCircle2 } from "lucide-react";
 import { FloorGenerator } from "@/components/generators/FloorGenerator";
-import { switchRoom, unlockRoom } from "@/actions/miners";
+import { placeMiner, switchRoom, unlockRoom } from "@/actions/miners";
+import { mergeMiners } from "@/actions/inventory";
+import { MAX_MINER_ID, MERGE_COUNT, MERGE_STEP } from "@/lib/game/merge";
 import { getEquippedDecor } from "@/lib/game/decor";
 import {
   SHELF_SLOTS,
@@ -50,7 +52,23 @@ const EMPTY_TARGETS = new Set<number>();
 const FLOAT_INTERVAL_MS = 5000;
 
 export function PixelRoom() {
-  const { profile, stats, generators, userGenerators, userMiners, isLoading, error, updateProfile, userDecor, decorCatalog } = useGame();
+  const {
+    profile,
+    stats,
+    miners,
+    generators,
+    userGenerators,
+    userMiners,
+    isLoading,
+    error,
+    updateProfile,
+    userDecor,
+    decorCatalog,
+    savedBalance,
+    claimEarnings,
+    refreshMiners,
+    refreshProfile,
+  } = useGame();
   const { settings } = useSettings();
   const sfx = useSfx();
   const placement = useMinerPlacement();
@@ -63,6 +81,8 @@ export function PixelRoom() {
   /** Майнер, который сейчас перетаскивают мышью */
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [roomSwitching, setRoomSwitching] = useState(false);
+  const [claiming, setClaiming] = useState(false);
+  const [minerBusyId, setMinerBusyId] = useState<string | null>(null);
   const [unlockingRoom, setUnlockingRoom] = useState<number | null>(null);
   const [animFrame, setAnimFrame] = useState(0);
   const [floatSlot, setFloatSlot] = useState<{ slotIndex: number; key: number; text: string } | null>(null);
@@ -283,6 +303,99 @@ export function PixelRoom() {
     }
   };
 
+  const unclaimed = Math.max(0, profile.balance_ovk - savedBalance);
+
+  const handleClaim = async () => {
+    if (claiming || unclaimed <= 0) return;
+    setClaiming(true);
+    const amount = unclaimed;
+    const ok = await claimEarnings();
+    setClaiming(false);
+    if (ok) {
+      sfx("block");
+      placement.notify(true, `Собрано ${formatOVKRate(amount)} OVK`);
+    } else {
+      sfx("error");
+      placement.notify(false, "Не удалось собрать — попробуйте ещё раз");
+    }
+  };
+
+  const getUpgradeInfo = (um: UserMiner): IMinerUpgradeInfo => {
+    const targetId = um.miner_id + MERGE_STEP;
+    const target = targetId <= MAX_MINER_ID ? miners.find((m) => m.id === targetId) ?? null : null;
+    const have = stats.inventoryMiners.filter((m) => m.miner_id === um.miner_id).length;
+    return { target, have, need: MERGE_COUNT - 1 };
+  };
+
+  const restoreMiner = async (userMinerId: string, slot: number) => {
+    await placeMiner(userMinerId, slot).catch(() => null);
+    await refreshMiners();
+    await refreshProfile();
+  };
+
+  const handleUpgrade = async (um: UserMiner) => {
+    const slot = um.slot_index;
+    const info = getUpgradeInfo(um);
+    if (slot === null || !info.target || info.have < info.need || minerBusyId) return;
+    setMinerBusyId(um.id);
+    try {
+      const removed = await placement.remove(um.id);
+      if (!removed) return;
+      const result = await mergeMiners(um.miner_id);
+      if (!result.success || !result.newUserMinerId) {
+        sfx("error");
+        placement.notify(false, result.message);
+        await restoreMiner(um.id, slot);
+        return;
+      }
+      const placed = await placeMiner(result.newUserMinerId, slot);
+      await refreshMiners();
+      await refreshProfile();
+      sfx("merge");
+      placement.notify(
+        true,
+        placed.success ? `Улучшено: ${info.target.name}` : `${info.target.name} в инвентаре: ${placed.message}`
+      );
+      setFocusedId(placed.success ? result.newUserMinerId : null);
+    } catch (err) {
+      console.error("Upgrade error:", err);
+      sfx("error");
+      placement.notify(false, "Ошибка соединения");
+      await refreshMiners();
+    } finally {
+      setMinerBusyId(null);
+    }
+  };
+
+  const handleSwap = async (um: UserMiner, replacementId: string) => {
+    const slot = um.slot_index;
+    if (slot === null || minerBusyId) return;
+    setMinerBusyId(um.id);
+    try {
+      const removed = await placement.remove(um.id);
+      if (!removed) return;
+      const result = await placeMiner(replacementId, slot);
+      if (!result.success) {
+        sfx("error");
+        placement.notify(false, result.message);
+        await restoreMiner(um.id, slot);
+        return;
+      }
+      await refreshMiners();
+      await refreshProfile();
+      sfx("equip");
+      placement.notify(true, "Майнер заменён");
+      setFocusedId(replacementId);
+    } catch (err) {
+      console.error("Swap error:", err);
+      sfx("error");
+      placement.notify(false, "Ошибка соединения");
+      await refreshMiners();
+    } finally {
+      setMinerBusyId(null);
+    }
+  };
+
   const handleArm = (userMinerId: string | null) => {
     setSelectedMinerSlot(null);
     setFocusedId(null);
@@ -473,13 +586,6 @@ export function PixelRoom() {
             )}
           </div>
 
-          {/* Силовой кабель: генераторы → стойка майнеров */}
-          <div
-            className="rc-dc-floor-cable"
-            data-live={settings.animations && stats.usedSlots > 0 ? "1" : "0"}
-            data-deficit={stats.isPowerDeficit ? "1" : "0"}
-          />
-
           <div className="rc-floor-gens-area">
             <div className="rc-gens-info">
               <Zap className="w-3 h-3 text-yellow-400" />
@@ -623,8 +729,16 @@ export function PixelRoom() {
           userMiner={focusedMiner}
           status={getMinerStatus(focusedMiner.id, stats.poweredMinerIds)}
           incomeMultiplier={stats.incomeMultiplier}
+          totalOvkPerMinute={stats.effectiveOvkPerMinute}
+          unclaimed={unclaimed}
+          isClaiming={claiming}
           isMoving={armedId === focusedMiner.id}
-          isPending={placement.pendingId === focusedMiner.id}
+          isPending={placement.pendingId === focusedMiner.id || minerBusyId === focusedMiner.id}
+          upgrade={getUpgradeInfo(focusedMiner)}
+          swapCandidates={stats.inventoryMiners.filter((m) => m.miner_id !== focusedMiner.miner_id)}
+          onClaim={() => void handleClaim()}
+          onUpgrade={() => void handleUpgrade(focusedMiner)}
+          onSwap={(id) => void handleSwap(focusedMiner, id)}
           onMove={() => {
             sfx("click");
             setSelectedMinerSlot(null);

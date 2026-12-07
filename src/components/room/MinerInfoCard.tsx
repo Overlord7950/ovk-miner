@@ -1,23 +1,39 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import type { Miner, UserMiner } from "@/types/game";
-import { cn, formatOVKRate, formatPower, getTierColor } from "@/lib/utils";
+import { calculateROI, cn, formatDuration, formatOVK, formatOVKRate, formatPower, getTierColor } from "@/lib/utils";
 import { MinerVisual } from "@/components/miners/MinerVisual";
 import { getSlotZone, type TMinerStatus } from "@/lib/game/placement";
 import { Button } from "@/components/ui/Button";
-import { Move, PackageOpen, X, Zap, ZapOff } from "lucide-react";
+import { ArrowUpCircle, Coins, Info, Move, PackageOpen, Repeat, X, Zap, ZapOff } from "lucide-react";
+
+export interface IMinerUpgradeInfo {
+  target: Miner | null;
+  have: number;
+  need: number;
+}
 
 interface MinerInfoCardProps {
   userMiner: UserMiner;
   status: TMinerStatus;
-  /** Общий множитель дохода (бусты аркады + декор) */
   incomeMultiplier: number;
+  totalOvkPerMinute: number;
+  unclaimed: number;
+  isClaiming: boolean;
   isMoving: boolean;
   isPending: boolean;
+  upgrade: IMinerUpgradeInfo;
+  swapCandidates: UserMiner[];
+  onClaim: () => void;
   onMove: () => void;
   onRemove: () => void;
+  onUpgrade: () => void;
+  onSwap: (userMinerId: string) => void;
   onClose: () => void;
 }
+
+type TCardView = "main" | "info" | "swap";
 
 const STATUS_VIEW: Record<TMinerStatus, { label: string; hint: string; className: string }> = {
   working: {
@@ -32,24 +48,45 @@ const STATUS_VIEW: Record<TMinerStatus, { label: string; hint: string; className
   },
 };
 
-/** Информация о майнере, выбранном на сцене офиса */
 export function MinerInfoCard({
   userMiner,
   status,
   incomeMultiplier,
+  totalOvkPerMinute,
+  unclaimed,
+  isClaiming,
   isMoving,
   isPending,
+  upgrade,
+  swapCandidates,
+  onClaim,
   onMove,
   onRemove,
+  onUpgrade,
+  onSwap,
   onClose,
 }: MinerInfoCardProps) {
+  const [view, setView] = useState<TCardView>("main");
+
+  useEffect(() => {
+    setView("main");
+  }, [userMiner.id]);
+
   const miner = userMiner.miner as Miner | undefined;
   if (!miner || userMiner.slot_index === null) return null;
 
   const slot = userMiner.slot_index;
   const zone = getSlotZone(slot) === "shelf" ? "Полка" : "Стойка";
-  const view = STATUS_VIEW[status];
+  const statusView = STATUS_VIEW[status];
   const income = status === "working" ? miner.ovk_per_minute * incomeMultiplier : 0;
+  const share = totalOvkPerMinute > 0 ? income / totalOvkPerMinute : 0;
+  const minerBuffer = Math.max(0, unclaimed * share);
+  const canClaim = unclaimed > 0 && !isClaiming;
+  const canUpgrade = Boolean(upgrade.target) && upgrade.have >= upgrade.need && !isPending;
+  const roi = calculateROI(miner.price_ovk, miner.ovk_per_minute);
+  const efficiency = miner.power_watts > 0 ? miner.ovk_per_minute / miner.power_watts : 0;
+
+  const toggle = (next: TCardView) => setView((prev) => (prev === next ? "main" : next));
 
   return (
     <div className="px-panel mt-4 miner-info-card" role="dialog" aria-label={`Майнер ${miner.name}`}>
@@ -76,9 +113,9 @@ export function MinerInfoCard({
 
         <dl className="miner-info-stats flex-1 min-w-0">
           <dt>Статус</dt>
-          <dd className={cn("flex items-center gap-1", view.className)} title={view.hint}>
+          <dd className={cn("flex items-center gap-1", statusView.className)} title={statusView.hint}>
             {status === "working" ? <Zap className="w-3 h-3" /> : <ZapOff className="w-3 h-3" />}
-            {view.label}
+            {statusView.label}
           </dd>
 
           <dt>Доход</dt>
@@ -92,25 +129,100 @@ export function MinerInfoCard({
           <dt>Мощность</dt>
           <dd className="text-yellow-400">{formatPower(miner.power_watts)}</dd>
 
-          <dt>Место</dt>
-          <dd>
-            {zone} · слот #{slot + 1}
+          <dt>Буфер</dt>
+          <dd className={minerBuffer > 0 ? "text-px-green" : "text-dark-muted"}>
+            {formatOVKRate(minerBuffer)} OVK
           </dd>
         </dl>
       </div>
 
-      {status === "no_power" && <p className="miner-info-hint">{view.hint}</p>}
+      {status === "no_power" && <p className="miner-info-hint">{statusView.hint}</p>}
 
-      <div className="flex gap-2 p-3 pt-0">
+      <div className="miner-claim-row">
+        <div className="min-w-0">
+          <div className="miner-claim-label">Накоплено в офисе</div>
+          <div className="miner-claim-value">{formatOVKRate(unclaimed)} OVK</div>
+        </div>
         <Button
           size="sm"
-          variant={isMoving ? "primary" : "secondary"}
-          onClick={onMove}
-          disabled={isPending}
-          className="flex-1 flex items-center justify-center gap-1"
+          variant="gold"
+          onClick={onClaim}
+          isLoading={isClaiming}
+          disabled={!canClaim}
+          className="flex items-center gap-1 shrink-0"
         >
-          <Move className="w-4 h-4" />
-          {isMoving ? "Выберите слот…" : "Переместить"}
+          <Coins className="w-4 h-4" />
+          Собрать
+        </Button>
+      </div>
+
+      {view === "info" && (
+        <dl className="miner-info-stats miner-info-details">
+          <dt>Модель</dt>
+          <dd>#{miner.id} · тир {miner.tier}</dd>
+          <dt>Базовый доход</dt>
+          <dd>{formatOVKRate(miner.ovk_per_minute)}/мин</dd>
+          <dt>В час</dt>
+          <dd>{formatOVKRate(income * 60)} OVK</dd>
+          <dt>Цена</dt>
+          <dd>{formatOVK(miner.price_ovk)} OVK</dd>
+          <dt>Окупаемость</dt>
+          <dd>{Number.isFinite(roi) ? formatDuration(roi) : "—"}</dd>
+          <dt>OVK/мин на W</dt>
+          <dd>{efficiency.toFixed(5)}</dd>
+          <dt>Место</dt>
+          <dd>{zone} · слот #{slot + 1}</dd>
+          <dt>Куплен</dt>
+          <dd>{new Date(userMiner.purchased_at).toLocaleDateString("ru-RU")}</dd>
+          {miner.description && (
+            <>
+              <dt>Описание</dt>
+              <dd>{miner.description}</dd>
+            </>
+          )}
+        </dl>
+      )}
+
+      {view === "swap" && (
+        <div className="miner-swap-list">
+          {swapCandidates.length === 0 ? (
+            <p className="miner-swap-empty">В инвентаре нет других майнеров</p>
+          ) : (
+            swapCandidates.map((um) => (
+              <button
+                key={um.id}
+                type="button"
+                className="miner-swap-item"
+                disabled={isPending}
+                onClick={() => onSwap(um.id)}
+              >
+                <span className={cn("inventory-item-tier !static", getTierColor(um.miner?.tier ?? 1))}>
+                  T{um.miner?.tier ?? "?"}
+                </span>
+                <span className="truncate flex-1 text-left">{um.miner?.name ?? "Майнер"}</span>
+                <span className="text-ovk-400">{formatOVKRate(um.miner?.ovk_per_minute ?? 0)}/м</span>
+                <span className="text-yellow-400">{formatPower(um.miner?.power_watts ?? 0)}</span>
+              </button>
+            ))
+          )}
+        </div>
+      )}
+
+      {view === "main" && upgrade.target && (
+        <p className="miner-upgrade-hint">
+          Улучшение → {upgrade.target.name}: нужно ещё {upgrade.need} таких же в инвентаре ({upgrade.have}/{upgrade.need})
+        </p>
+      )}
+
+      <div className="miner-action-grid">
+        <Button
+          size="sm"
+          variant={view === "info" ? "primary" : "secondary"}
+          onClick={() => toggle("info")}
+          className="flex items-center justify-center gap-1"
+        >
+          <Info className="w-4 h-4" />
+          Инфо
         </Button>
         <Button
           size="sm"
@@ -118,10 +230,41 @@ export function MinerInfoCard({
           onClick={onRemove}
           isLoading={isPending}
           disabled={isPending}
-          className="flex-1 flex items-center justify-center gap-1"
+          className="flex items-center justify-center gap-1"
         >
           <PackageOpen className="w-4 h-4" />
-          В инвентарь
+          Убрать
+        </Button>
+        <Button
+          size="sm"
+          variant="purple"
+          onClick={onUpgrade}
+          disabled={!canUpgrade}
+          title={upgrade.target ? `→ ${upgrade.target.name}` : "Максимальный уровень"}
+          className="flex items-center justify-center gap-1"
+        >
+          <ArrowUpCircle className="w-4 h-4" />
+          Улучшить
+        </Button>
+        <Button
+          size="sm"
+          variant={view === "swap" ? "primary" : "secondary"}
+          onClick={() => toggle("swap")}
+          disabled={isPending}
+          className="flex items-center justify-center gap-1"
+        >
+          <Repeat className="w-4 h-4" />
+          Поменять
+        </Button>
+        <Button
+          size="sm"
+          variant={isMoving ? "primary" : "ghost"}
+          onClick={onMove}
+          disabled={isPending}
+          className="col-span-2 flex items-center justify-center gap-1"
+        >
+          <Move className="w-4 h-4" />
+          {isMoving ? "Выберите слот…" : "Переместить"}
         </Button>
       </div>
     </div>

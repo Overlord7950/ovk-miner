@@ -560,43 +560,6 @@
     rgba(0,0,0,0.25) 2px, rgba(0,0,0,0.25) 3px);
 }
 
-/* --- Силовой кабель по полу: генераторы → стойка ------------------- */
-.rc-dc-floor-cable {
-  @apply absolute pointer-events-none overflow-hidden;
-  left: 52%;
-  right: 6%;
-  bottom: 1%;
-  height: 7px;
-  z-index: 12;
-  background: #1f2135;
-  border: 2px solid var(--px-outline);
-}
-
-.rc-dc-floor-cable::after {
-  content: "";
-  @apply absolute inset-0;
-  opacity: 0.35;
-  background: repeating-linear-gradient(90deg,
-    var(--px-yellow) 0px, var(--px-yellow) 4px,
-    transparent 4px, transparent 16px);
-}
-
-.rc-dc-floor-cable[data-deficit="1"]::after {
-  background: repeating-linear-gradient(90deg,
-    var(--px-red) 0px, var(--px-red) 4px,
-    transparent 4px, transparent 16px);
-}
-
-.rc-dc-floor-cable[data-live="1"]::after {
-  opacity: 0.9;
-  animation: rc-dc-flow 0.8s steps(4) infinite;
-}
-
-@keyframes rc-dc-flow {
-  from { background-position: 16px 0; }
-  to { background-position: 0 0; }
-}
-
 /* --- Стойка майнеров: металлический серверный рэк ------------------- */
 .rc-shelf {
   width: 84px;
@@ -750,14 +713,12 @@
     @apply justify-end flex-wrap;
   }
 
-  .rc-dc-floor-cable { right: 24%; }
 }
 
 /* Доступность: убираем декоративные анимации */
 @media (prefers-reduced-motion: reduce) {
   .rc-dc-spin .rc-dc-ac-blade,
   .rc-dc-airflow-on,
-  .rc-dc-floor-cable[data-live="1"]::after,
   .px-alert,
   .rc-warning {
     animation: none;
