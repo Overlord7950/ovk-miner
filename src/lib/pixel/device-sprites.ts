@@ -1,10 +1,10 @@
 import { PixelCanvas, toFrame, type IPixelFrame } from "./canvas";
-import { PX } from "./palette";
+import { PX, RGB_CYCLE } from "./palette";
 
-export const MINER_SPRITE_W = 24;
-export const MINER_SPRITE_H = 20;
-export const GENERATOR_SPRITE_W = 28;
-export const GENERATOR_SPRITE_H = 30;
+export const MINER_SPRITE_W = 32;
+export const MINER_SPRITE_H = 28;
+export const GENERATOR_SPRITE_W = 34;
+export const GENERATOR_SPRITE_H = 40;
 
 export const RARITY_ORDER = [
   "common",
@@ -80,7 +80,7 @@ function memo(key: string, build: () => IPixelFrame): IPixelFrame {
   const hit = cache.get(key);
   if (hit) return hit;
   const frame = build();
-  if (cache.size > 600) cache.clear();
+  if (cache.size > 4000) cache.clear();
   cache.set(key, frame);
   return frame;
 }
@@ -91,26 +91,59 @@ export function resolveSpriteRarity(rarity: string | null | undefined, minerId: 
   return minerId >= 100 ? "galactic" : RARITY_ORDER[index];
 }
 
-function drawFan(c: PixelCanvas, x: number, y: number, size: number, rim: string, blade: string, hub: string, frame: number) {
-  c.rect(x, y, size, size, PX.metal0);
-  c.frame(x, y, size, size, rim, true);
-  const mid = Math.floor(size / 2);
-  const r = mid - 1;
-  const diagonal = frame % 2 === 1;
-  for (let i = 1; i <= r; i++) {
-    if (diagonal) {
-      c.px(x + mid - i, y + mid - i, blade);
-      c.px(x + mid + i - 1, y + mid - i, blade);
-      c.px(x + mid - i, y + mid + i - 1, blade);
-      c.px(x + mid + i - 1, y + mid + i - 1, blade);
-    } else {
-      c.px(x + mid, y + mid - i, blade);
-      c.px(x + mid, y + mid + i - 1, blade);
-      c.px(x + mid - i, y + mid, blade);
-      c.px(x + mid + i - 1, y + mid, blade);
+export interface IFanStyle {
+  rim: string;
+  rimHi: string;
+  bed: string;
+  blade: string;
+  bladeHi: string;
+  bladeLo: string;
+  hub: string;
+  core: string;
+  guard: string | null;
+}
+
+export function drawRoundFan(c: PixelCanvas, x: number, y: number, d: number, style: IFanStyle, step: number, dir: 1 | -1, blades: number) {
+  const r = d / 2;
+  const cx = x + r;
+  const cy = y + r;
+  const sector = (Math.PI * 2) / blades;
+  const rot = dir * step * (sector / 4);
+  const hubR = Math.max(1, d * 0.13);
+  const thick = d >= 11;
+  for (let j = 0; j < d; j++) {
+    for (let i = 0; i < d; i++) {
+      const dx = x + i + 0.5 - cx;
+      const dy = y + j + 0.5 - cy;
+      const dist = Math.hypot(dx, dy);
+      if (dist > r) continue;
+      const px = x + i;
+      const py = y + j;
+      if (dist > r - 1) {
+        c.px(px, py, thick ? PX.outline : dy < 0 ? style.rimHi : style.rim);
+        continue;
+      }
+      if (thick && dist > r - 2) {
+        c.px(px, py, dy < -0.5 || dx < -r * 0.6 ? style.rimHi : style.rim);
+        continue;
+      }
+      if (dist <= hubR) {
+        c.px(px, py, dist <= hubR * 0.55 ? style.core : style.hub);
+        continue;
+      }
+      const a = Math.atan2(dy, dx);
+      const t = (((a - rot + dist * 0.45) % sector) + sector) % sector;
+      let color = style.bed;
+      if (t < sector * 0.5) color = t < sector * 0.14 ? style.bladeHi : t > sector * 0.38 ? style.bladeLo : style.blade;
+      if (style.guard && d >= 13 && dist > r - 2.6 && color === style.bed) color = style.guard;
+      c.px(px, py, color);
     }
   }
-  c.rect(x + mid - 1, y + mid - 1, 2, 2, hub);
+}
+
+function screw(c: PixelCanvas, x: number, y: number) {
+  c.px(x, y, PX.metal5);
+  c.px(x + 1, y, PX.metal2);
 }
 
 export interface IMinerSpriteOptions {
@@ -135,78 +168,169 @@ export function getMinerSpriteFrame(opts: IMinerSpriteOptions): IPixelFrame {
     const p = RARITY_PALETTE[rarity];
     const core = deficit ? PX.red : p.core;
     const c = new PixelCanvas(MINER_SPRITE_W, MINER_SPRITE_H);
-    const W = MINER_SPRITE_W;
-    const H = MINER_SPRITE_H;
+    const rgb = level >= 3;
+    const spin = deficit ? Math.floor(frame / 2) * 2 : frame;
 
-    c.rect(1, 1, W - 2, H - 2, p.body);
-    c.frame(0, 0, W, H, PX.outline, true);
-    c.rect(1, 1, W - 2, 3, p.trim);
-    c.hline(2, 1, W - 4, p.light);
-    c.rect(1, H - 4, W - 2, 3, p.dark);
-    c.hline(1, H - 4, W - 2, p.trim);
-    c.vline(1, 4, H - 8, p.light);
-    c.vline(W - 2, 4, H - 8, p.dark);
+    c.rect(3, 26, 4, 2, PX.outline);
+    c.hline(4, 26, 2, PX.metal3);
+    c.rect(25, 26, 4, 2, PX.outline);
+    c.hline(26, 26, 2, PX.metal3);
+
+    c.rect(2, 1, 28, 24, p.body);
+    c.frame(1, 0, 30, 26, PX.outline, true);
+
+    c.rect(2, 1, 28, 4, p.trim);
+    c.hline(3, 1, 26, p.light);
+    c.hline(2, 4, 28, rIndex >= 5 ? PX.gold1 : p.dark);
+    c.px(2, 1, p.trim);
+    c.px(29, 1, p.dark);
+
+    c.rect(3, 2, 10, 2, p.dark);
+    if (level > 0) {
+      for (let l = 0; l < level; l++) {
+        const lx = 4 + l * 3;
+        c.px(lx, 3, PX.gold2).px(lx + 1, 2, PX.gold2).px(lx + 2, 3, PX.gold1);
+      }
+    } else {
+      for (let vx = 4; vx < 12; vx += 2) c.px(vx, 2, PX.metal0).px(vx, 3, PX.metal3);
+    }
 
     const emblem = EMBLEMS[rIndex];
-    c.blit(Math.floor(W / 2) - 1, 1, emblem as string[], { "#": rIndex >= 5 ? PX.gold2 : p.light });
+    const emblemColor = rIndex >= 9 ? (frame % 2 === 0 ? p.light : core) : rIndex >= 5 ? PX.gold2 : p.light;
+    c.rect(14, 1, 5, 4, p.dark);
+    c.blit(15, 1, emblem as string[], { "#": emblemColor });
 
+    c.rect(19, 2, 11, 2, p.dark);
     for (let t = 0; t < tier; t++) {
       const col = t % 5;
       const row = Math.floor(t / 5);
-      c.px(W - 3 - col * 2, 1 + row * 2, PX.outline);
-    }
-
-    for (let l = 0; l < level; l++) {
-      c.px(2 + l * 2, 2, PX.gold2);
-      c.px(2 + l * 2, 1, PX.gold1);
-    }
-
-    const panelX = 3;
-    const panelY = 5;
-    const panelW = W - 6;
-    const panelH = 10;
-    c.rect(panelX, panelY, panelW, panelH, PX.metal1);
-    c.frame(panelX, panelY, panelW, panelH, PX.outline);
-
-    const fans = tier <= 3 ? 1 : tier <= 6 ? 2 : 3;
-    const size = fans === 1 ? 8 : fans === 2 ? 8 : 6;
-    const gap = fans === 3 ? 0 : 1;
-    const total = fans * size + (fans - 1) * gap;
-    const startX = panelX + Math.floor((panelW - total) / 2);
-    const fanY = panelY + Math.floor((panelH - size) / 2);
-    for (let f = 0; f < fans; f++) {
-      drawFan(c, startX + f * (size + gap), fanY, size, p.trim, deficit ? PX.metal3 : p.light, core, frame + f);
-    }
-
-    if (fans === 1) {
-      for (let v = 0; v < 3; v++) {
-        c.hline(panelX + 1, panelY + 2 + v * 3, 2, PX.metal3);
-        c.hline(panelX + panelW - 3, panelY + 2 + v * 3, 2, PX.metal3);
-      }
+      c.px(20 + col * 2, 2 + row, t >= 5 ? PX.gold2 : core);
     }
 
     if (rIndex >= 5) {
-      c.hline(3, H - 3, W - 6, core);
-      if (frame % 2 === 0) c.hline(5, H - 3, W - 10, p.light);
-    }
-    if (rIndex >= 7) {
-      c.vline(2, 5, 10, core);
-      c.vline(W - 3, 5, 10, core);
-    }
-    if (rIndex >= 10) {
-      c.px(1, 0, p.light);
-      c.px(W - 2, 0, p.light);
-      c.px(0, 1, p.light);
-      c.px(W - 1, 1, p.light);
+      const sx = 3 + ((frame * 7) % 26);
+      c.px(sx, 1, PX.white2);
+      c.px(sx + 1, 1, p.light);
     }
 
+    for (let y = 5; y <= 20; y++) {
+      const fin = y % 2 === 1;
+      c.hline(2, y, 3, fin ? p.trim : p.dark);
+      c.px(2, y, fin ? p.light : p.body);
+      c.hline(27, y, 3, fin ? p.body : p.dark);
+      c.px(29, y, fin ? p.trim : PX.outline);
+    }
+    if (rIndex >= 2) {
+      for (let y = 6; y <= 19; y += 4) {
+        c.px(4, y, core);
+        c.px(27, y, core);
+      }
+    }
+
+    for (let y = 5; y <= 20; y++) {
+      let sep: string = PX.outline;
+      if (rIndex >= 7) sep = (y + frame * 2) % 6 === 0 ? p.light : core;
+      c.px(5, y, sep);
+      c.px(26, y, sep);
+    }
+
+    const panelBg = rIndex >= 11 ? "#120726" : PX.metal1;
+    c.rect(6, 5, 20, 15, panelBg);
+    c.frame(6, 5, 20, 15, PX.outline);
+    c.hline(7, 6, 18, PX.metal2);
+    c.vline(7, 6, 13, PX.metal2);
+    c.hline(7, 18, 18, PX.metal0);
+
+    if (rIndex >= 11) {
+      const stars = [[9, 7], [22, 8], [12, 16], [20, 17], [16, 7], [8, 13]];
+      stars.forEach(([sx, sy], i) => c.px(sx, sy, (i + frame) % 3 === 0 ? PX.white2 : p.trim));
+    }
+
+    const fanStyle = (i: number): IFanStyle => ({
+      rim: rgb ? RGB_CYCLE[(i + frame) % RGB_CYCLE.length] : p.trim,
+      rimHi: rgb ? RGB_CYCLE[(i + frame + 1) % RGB_CYCLE.length] : p.light,
+      bed: PX.metal0,
+      blade: deficit ? PX.metal3 : PX.metal5,
+      bladeLo: deficit ? PX.metal2 : PX.metal4,
+      bladeHi: deficit ? PX.metal4 : PX.white1,
+      hub: PX.metal2,
+      core,
+      guard: PX.metal2,
+    });
+
+    if (tier <= 3) {
+      for (let vy = 8; vy <= 16; vy += 2) {
+        c.hline(8, vy, 2, PX.metal0);
+        c.hline(23, vy, 2, PX.metal0);
+      }
+      drawRoundFan(c, 10, 6, 13, fanStyle(0), spin, 1, 5);
+    } else if (tier <= 6) {
+      for (let vx = 8; vx <= 24; vx += 2) {
+        c.px(vx, 7, PX.metal0);
+        c.px(vx, 17, PX.metal0);
+      }
+      drawRoundFan(c, 7, 8, 9, fanStyle(0), spin, 1, 4);
+      drawRoundFan(c, 16, 8, 9, fanStyle(1), spin, -1, 4);
+    } else {
+      for (let f = 0; f < 3; f++) drawRoundFan(c, 6 + f * 6, 6, 7, fanStyle(f), spin + f, f % 2 === 0 ? 1 : -1, 3);
+      c.rect(8, 13, 16, 5, PX.screen0);
+      c.frame(8, 13, 16, 5, PX.outline);
+      for (let bx = 0; bx < 14; bx++) {
+        const h = deficit ? 1 : 1 + ((bx * 5 + frame * 3 + tier) % 3);
+        c.vline(9 + bx, 17 - h, h, bx % 2 === 0 ? core : p.trim);
+      }
+      if (!deficit && frame % 2 === 0) c.px(22, 14, PX.white2);
+    }
+
+    screw(c, 7, 6);
+    screw(c, 23, 6);
+    screw(c, 7, 18);
+    screw(c, 23, 18);
+
+    if (level >= 2) {
+      c.px(6, 5, PX.gold2).px(7, 5, PX.gold1).px(6, 6, PX.gold1);
+      c.px(25, 5, PX.gold2).px(24, 5, PX.gold1).px(25, 6, PX.gold1);
+      c.px(6, 19, PX.gold1).px(7, 19, PX.gold0).px(6, 18, PX.gold0);
+      c.px(25, 19, PX.gold1).px(24, 19, PX.gold0).px(25, 18, PX.gold0);
+    }
+
+    c.rect(2, 20, 28, 2, p.dark);
+    for (let vx = 3; vx <= 27; vx += 3) {
+      c.hline(vx, 20, 2, PX.outline);
+      c.hline(vx, 21, 2, p.body);
+    }
+
+    c.rect(2, 22, 28, 3, PX.metal1);
+    c.hline(2, 22, 28, PX.metal2);
     const leds = Math.min(4, 1 + Math.floor((tier - 1) / 3));
     for (let i = 0; i < leds; i++) {
       const on = deficit ? frame % 2 === 0 : (frame + i) % 3 !== 0;
-      c.px(3 + i * 2, H - 2, on ? (deficit ? PX.red : PX.green2) : PX.metal2);
+      const color = deficit ? (on ? PX.red : PX.redDim) : on ? (i === 0 ? PX.green2 : core) : PX.metal2;
+      c.px(4 + i * 2, 23, color);
     }
-    c.px(W - 4, H - 2, PX.metal4);
-    c.px(W - 3, H - 2, PX.metal4);
+    if (rgb) {
+      for (let x = 12; x <= 22; x++) c.px(x, 24, RGB_CYCLE[(x + frame) % RGB_CYCLE.length]);
+    }
+    c.hline(13, 23, 8, PX.metal3);
+    for (let bx = 13; bx < 21; bx += 2) c.px(bx, 23, PX.white0);
+    c.rect(24, 22, 4, 3, PX.metal0);
+    c.px(25, 23, PX.metal4).px(26, 23, PX.metal4);
+    c.px(28, 23, PX.outline).px(29, 23, PX.outline).px(30, 23, PX.outline);
+    c.px(28, 22, PX.metal2);
+    c.vline(31, 23, 5, PX.outline);
+    c.px(31, 24, PX.metal3);
+
+    if (rIndex >= 3) {
+      c.px(2, 1, p.light).px(29, 1, p.light);
+      c.px(2, 24, p.trim).px(29, 24, p.trim);
+    }
+
+    if (rIndex >= 10) {
+      const on = frame % 2 === 0;
+      c.px(0, on ? 2 : 4, p.light);
+      c.px(31, on ? 4 : 2, p.light);
+      if (frame === 1) c.px(16, 0, PX.white2);
+    }
 
     return toFrame(c);
   });
@@ -218,77 +342,149 @@ export function getGeneratorSpriteFrame(tier: number, frame: number, active = tr
   return memo(`g:${t}:${f}:${active ? 1 : 0}`, () => {
     const col = TIER_GEN[t];
     const W = GENERATOR_SPRITE_W;
-    const H = GENERATOR_SPRITE_H;
-    const c = new PixelCanvas(W, H);
+    const c = new PixelCanvas(W, GENERATOR_SPRITE_H);
     const core = active ? col.core : PX.metal3;
     const glow = active ? col.glow : PX.metal4;
 
-    c.rect(2, H - 5, W - 4, 4, col.body);
-    c.frame(1, H - 6, W - 2, 6, PX.outline);
-    c.hline(2, H - 5, W - 4, col.frame);
-    for (let x = 4; x < W - 4; x += 4) c.px(x, H - 3, PX.metal4);
-    c.rect(3, H - 1, 3, 1, PX.outline);
-    c.rect(W - 6, H - 1, 3, 1, PX.outline);
+    c.rect(3, 38, 5, 2, PX.outline);
+    c.hline(4, 38, 3, PX.metal3);
+    c.rect(26, 38, 5, 2, PX.outline);
+    c.hline(27, 38, 3, PX.metal3);
 
-    const cx = 9;
-    const cw = 10;
-    const cy = 6;
-    const ch = 17;
-    c.rect(cx, cy, cw, ch, PX.outline);
-    c.rect(cx + 1, cy + 1, cw - 2, ch - 2, active ? col.body : PX.metal1);
-    for (let y = cy + 2; y < cy + ch - 2; y++) {
-      const phase = (y + f * 2) % 6;
-      const width = phase < 3 ? 4 : 6;
-      const x0 = cx + Math.floor((cw - width) / 2);
-      c.hline(x0, y, width, core);
-      if (active && (phase === 1 || phase === 4)) c.px(cx + Math.floor(cw / 2) - 1 + (f % 2), y, glow);
+    c.rect(2, 33, 30, 5, col.body);
+    c.frame(1, 32, 32, 7, PX.outline);
+    c.hline(2, 33, 30, col.frame);
+    c.hline(2, 37, 30, PX.metal0);
+    for (let x = 4; x < W - 4; x += 5) {
+      c.px(x, 35, PX.metal5);
+      c.px(x + 1, 35, PX.metal2);
     }
-    c.vline(cx + 1, cy + 1, ch - 2, "rgba(255,255,255,0.28)");
-    c.hline(cx, cy + 4, cw, col.frame);
-    c.hline(cx, cy + ch - 5, cw, col.frame);
+    for (let i = 0; i < 4; i++) {
+      const on = active && (f + i) % 4 !== 0;
+      c.px(12 + i * 3, 36, on ? (i % 2 === 0 ? PX.green2 : core) : PX.metal2);
+    }
 
-    c.rect(cx - 1, cy - 3, cw + 2, 4, col.frame);
-    c.frame(cx - 1, cy - 3, cw + 2, 4, PX.outline);
-    c.hline(cx + 1, cy - 2, cw - 2, PX.metal5);
-    c.rect(cx + 3, cy - 5, 4, 2, col.frame);
-    c.frame(cx + 3, cy - 5, 4, 2, PX.outline);
-    if (active && f % 2 === 0) c.px(cx + 4, cy - 5, glow);
+    c.rect(5, 29, 24, 4, col.frame);
+    c.frame(4, 28, 26, 5, PX.outline);
+    c.hline(5, 29, 24, glow);
+    c.hline(5, 31, 24, col.body);
 
-    c.rect(cx - 1, cy + ch - 1, cw + 2, 3, col.frame);
-    c.frame(cx - 1, cy + ch - 1, cw + 2, 3, PX.outline);
+    c.rect(10, 19, 14, 10, col.body);
+    c.frame(9, 18, 16, 11, PX.outline);
+    c.vline(10, 19, 9, col.frame);
+    c.vline(23, 19, 9, PX.metal0);
 
-    const turbine = (x: number, phase: number) => {
-      const y = 13;
-      c.rect(x, y, 7, 7, PX.metal1);
-      c.frame(x, y, 7, 7, PX.outline, true);
-      c.frame(x + 1, y + 1, 5, 5, col.frame, true);
-      const diag = (f + phase) % 2 === 1;
-      if (diag) {
-        c.px(x + 2, y + 2, PX.metal5).px(x + 4, y + 2, PX.metal5).px(x + 2, y + 4, PX.metal5).px(x + 4, y + 4, PX.metal5);
-      } else {
-        c.px(x + 3, y + 2, PX.metal5).px(x + 3, y + 4, PX.metal5).px(x + 2, y + 3, PX.metal5).px(x + 4, y + 3, PX.metal5);
+    const gx = 13;
+    const gy = 20;
+    for (let j = 0; j < 7; j++) {
+      for (let i = 0; i < 7; i++) {
+        const d = Math.hypot(i + 0.5 - 3.5, j + 0.5 - 3.5);
+        if (d > 3.5) continue;
+        c.px(gx + i, gy + j, d > 2.6 ? PX.outline : j < 3 ? PX.paper1 : PX.paper0);
       }
-      c.px(x + 3, y + 3, core);
-    };
-    turbine(2, 0);
-    turbine(W - 9, 1);
+    }
+    const needles: [number, number][][] = [
+      [[-1, 0], [-2, -1]],
+      [[-1, -1], [-1, -2]],
+      [[0, -1], [1, -2]],
+      [[1, -1], [2, -1]],
+    ];
+    const needle = active ? needles[f] : needles[0];
+    c.px(gx + 3, gy + 3, PX.outline);
+    needle.forEach(([nx, ny]) => c.px(gx + 3 + nx, gy + 3 + ny, PX.red));
+    c.px(gx + 1, gy + 4, PX.green1).px(gx + 5, gy + 4, PX.red);
 
-    c.rect(4, 5, 2, 8, col.frame);
-    c.frame(3, 4, 4, 1, PX.outline);
-    c.vline(3, 5, 8, PX.outline);
-    c.vline(6, 5, 8, PX.outline);
-    c.rect(W - 6, 7, 2, 6, col.frame);
-    c.vline(W - 7, 7, 6, PX.outline);
-    c.vline(W - 4, 7, 6, PX.outline);
-    c.hline(W - 7, 6, 4, PX.outline);
-    if (t >= 6) {
-      c.rect(W - 5, 2, 1, 5, PX.metal4);
-      c.px(W - 5, 1, active && f % 2 === 1 ? PX.red : PX.redDim);
+    for (let vx = 11; vx <= 22; vx += 2) c.px(vx, 27, PX.metal0);
+
+    const turbineStyle: IFanStyle = {
+      rim: col.frame,
+      rimHi: glow,
+      bed: PX.metal0,
+      blade: active ? PX.metal5 : PX.metal3,
+      bladeLo: active ? PX.metal4 : PX.metal2,
+      bladeHi: active ? PX.white1 : PX.metal4,
+      hub: PX.metal2,
+      core,
+      guard: PX.metal2,
+    };
+    const step = active ? f : 0;
+    drawRoundFan(c, 0, 19, 11, turbineStyle, step, 1, 5);
+    drawRoundFan(c, 23, 19, 11, turbineStyle, step, -1, 5);
+
+    const pillar = (x: number, top: number) => {
+      c.rect(x, top, 4, 19 - top, col.frame);
+      c.frame(x - 1, top - 1, 6, 20 - top, PX.outline);
+      c.vline(x, top, 19 - top, glow);
+      c.vline(x + 3, top, 19 - top, col.body);
+      for (let y = top + 2; y < 18; y += 3) c.hline(x, y, 4, PX.outline);
+      c.rect(x, top - 3, 4, 2, PX.metal3);
+      c.frame(x - 1, top - 4, 6, 4, PX.outline);
+      c.hline(x, top - 3, 4, PX.metal5);
+      c.px(x + 1, top - 4, active && f % 2 === 0 ? glow : core);
+      c.px(x + 2, top - 4, core);
+    };
+    pillar(4, 10);
+    pillar(26, 12);
+
+    c.rect(8, 13, 4, 2, PX.metal3);
+    c.hline(8, 12, 4, PX.outline);
+    c.hline(8, 15, 4, PX.outline);
+    c.hline(8, 13, 4, PX.metal5);
+    c.rect(23, 15, 3, 2, PX.metal3);
+    c.hline(23, 14, 3, PX.outline);
+    c.hline(23, 17, 3, PX.outline);
+    c.hline(23, 15, 3, PX.metal5);
+
+    const gx0 = 11;
+    const gw = 12;
+    const gy0 = 6;
+    const gh = 13;
+    c.rect(gx0, gy0, gw, gh, PX.outline);
+    for (let y = gy0 + 1; y < gy0 + gh - 1; y++) {
+      for (let x = gx0 + 1; x < gx0 + gw - 1; x++) {
+        if (!active) {
+          c.px(x, y, (x + y) % 3 === 0 ? PX.metal2 : PX.metal1);
+          continue;
+        }
+        const s =
+          Math.sin(x * 0.9 + y * 0.55 + f * (Math.PI / 2)) +
+          Math.sin(y * 0.8 - x * 0.35 - f * (Math.PI / 2));
+        const color = s > 1.15 ? glow : s > 0.1 ? core : s > -0.8 ? col.frame : col.body;
+        c.px(x, y, color);
+      }
+    }
+    c.vline(gx0 + 1, gy0 + 1, gh - 2, "rgba(255,255,255,0.35)");
+    c.vline(gx0 + 2, gy0 + 2, 3, "rgba(255,255,255,0.5)");
+    c.vline(gx0 + gw - 2, gy0 + 1, gh - 2, "rgba(10,6,14,0.35)");
+    if (t >= 8) {
+      c.hline(gx0 + 1, gy0 + 4, gw - 2, PX.gold1);
+      c.hline(gx0 + 1, gy0 + 8, gw - 2, PX.gold1);
+      c.px(gx0 + 2 + ((f * 3) % 8), gy0 + 4, PX.gold2);
+      c.px(gx0 + 9 - ((f * 3) % 8), gy0 + 8, PX.gold2);
     }
 
-    for (let i = 0; i < 3; i++) {
-      const on = active && (f + i) % 3 !== 0;
-      c.px(11 + i * 3, H - 4, on ? PX.green2 : PX.metal2);
+    c.rect(10, 17, 14, 2, col.frame);
+    c.frame(9, 16, 16, 4, PX.outline);
+    c.hline(10, 17, 14, PX.metal5);
+    for (let x = 11; x < 23; x += 3) c.px(x, 18, PX.metal0);
+
+    c.rect(10, 3, 14, 3, col.frame);
+    c.frame(9, 2, 16, 5, PX.outline);
+    c.hline(10, 3, 14, PX.metal5);
+    c.hline(10, 5, 14, col.body);
+    for (let x = 11; x < 23; x += 2) c.px(x, 4, PX.metal0);
+    c.rect(14, 0, 6, 3, PX.metal3);
+    c.frame(14, 0, 6, 3, PX.outline);
+    c.hline(15, 1, 4, active && f % 2 === 0 ? glow : core);
+
+    if (t >= 6) {
+      c.vline(29, 2, 4, PX.metal4);
+      c.px(29, 1, active && f % 2 === 1 ? PX.red : PX.redDim);
+    }
+    if (t >= 10 && active) {
+      const sparks: [number, number][] = [[2, 6], [31, 8], [8, 1], [25, 3]];
+      const [sx, sy] = sparks[f];
+      c.px(sx, sy, glow);
     }
 
     return toFrame(c);

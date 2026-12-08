@@ -158,7 +158,7 @@ export function MinerVisual({ minerId, tier, isActive = false, isPowerDeficit = 
 
   return (
     <div
-      className={cn("pmv-wrapper pmv-pixel", sizeClass, deficit && "pmv-deficit", rgb && "pmv-rgb", rgb && settings.animations && "pmv-rgb-anim", className)}
+      className={cn("pmv-wrapper pmv-pixel", sizeClass, animate && "pmv-working", deficit && "pmv-deficit", rgb && "pmv-rgb", rgb && settings.animations && "pmv-rgb-anim", className)}
       style={{ "--pmv-frame": colors.frame, "--pmv-glow": deficit ? "rgba(239,68,68,0.5)" : colors.glow } as React.CSSProperties}
     >
       <PixelSprite
@@ -166,7 +166,7 @@ export function MinerVisual({ minerId, tier, isActive = false, isPowerDeficit = 
         scale={1}
         className="pmv-pixel-sprite"
       />
-      {animate && <div className="pmv-glow-fx" />}
+      {animate && <div className="pmv-underglow" />}
     </div>
   );
 }

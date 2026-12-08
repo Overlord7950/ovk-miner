@@ -1,5 +1,6 @@
 import { PixelCanvas, toFrame, type IPixelFrame, type TLegend } from "./canvas";
 import { PX, RGB_CYCLE } from "./palette";
+import { drawRoundFan, type IFanStyle } from "./device-sprites";
 
 export const ANIM_FRAMES = 4;
 
@@ -749,6 +750,15 @@ export function getClockFrame(frame: number): IPixelFrame {
 export const FLOOR_TILE_W = 32;
 export const FLOOR_TILE_H = 12;
 
+function toTileUri(c: PixelCanvas): string {
+  const { paths } = c.toLayer();
+  const body = paths.map((p) => `<path fill='${p.color}' d='${p.d}'/>`).join("");
+  const svg =
+    `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${c.w} ${c.h}' ` +
+    `shape-rendering='crispEdges'>${body}</svg>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+}
+
 export const FLOOR_TILE_URI: string = (() => {
   const c = new PixelCanvas(FLOOR_TILE_W, FLOOR_TILE_H);
   const rowH = 6;
@@ -757,21 +767,213 @@ export const FLOOR_TILE_URI: string = (() => {
     c.rect(0, y0, FLOOR_TILE_W, rowH, PX.floor2);
     c.hline(0, y0, FLOOR_TILE_W, PX.floor3);
     c.hline(0, y0 + rowH - 1, FLOOR_TILE_W, PX.floor0);
+    for (let y = y0 + 1; y < y0 + rowH - 1; y++) {
+      let x = 0;
+      while (x < FLOOR_TILE_W) {
+        const n = noise(x, y, 7 + row);
+        if (n > 0.82) {
+          const len = 2 + Math.floor(noise(y, x, 3) * 5);
+          c.hline(x, y, len, PX.floor1);
+          x += len + 1;
+        } else {
+          if (n < 0.05) c.px(x, y, PX.floor4);
+          else if (n < 0.12) c.px(x, y, PX.floor3);
+          x++;
+        }
+      }
+    }
     const seam = row === 0 ? 20 : 6;
     c.vline(seam, y0, rowH - 1, PX.floor0);
     c.vline(seam + 1, y0 + 1, rowH - 2, PX.floor3);
-    for (let x = 0; x < FLOOR_TILE_W; x++) {
-      for (let y = y0 + 1; y < y0 + rowH - 1; y++) {
-        const n = noise(x, y, 7);
-        if (n > 0.9) c.px(x, y, PX.floor1);
-        else if (n < 0.06) c.px(x, y, PX.floor4);
+    c.px(seam - 2, y0 + 1, PX.floor0).px(seam - 2, y0 + rowH - 2, PX.floor0);
+    c.px(seam + 3, y0 + 1, PX.floor0).px(seam + 3, y0 + rowH - 2, PX.floor0);
+    const knotX = row === 0 ? 9 : 25;
+    c.px(knotX, y0 + 2, PX.floor0).px(knotX + 1, y0 + 2, PX.floor1).px(knotX, y0 + 3, PX.floor1);
+  }
+  return toTileUri(c);
+})();
+
+export const WALL_TILE_W = 32;
+export const WALL_TILE_H = 24;
+
+const WALL = ["#2b3540", "#36424f", "#3f4c5a", "#4a5a6a", "#566879", "#63778a"] as const;
+
+export const WALL_TILE_URI: string = (() => {
+  const c = new PixelCanvas(WALL_TILE_W, WALL_TILE_H);
+  const rowH = 12;
+  for (let row = 0; row < 2; row++) {
+    const y0 = row * rowH;
+    c.rect(0, y0, WALL_TILE_W, rowH, WALL[3]);
+    for (let y = y0 + 1; y < y0 + rowH - 1; y++) {
+      for (let x = 0; x < WALL_TILE_W; x++) {
+        const n = noise(x, y, 11);
+        if (n > 0.93) c.px(x, y, WALL[2]);
+        else if (n < 0.04) c.px(x, y, WALL[4]);
       }
     }
+    c.hline(0, y0, WALL_TILE_W, WALL[4]);
+    c.hline(0, y0 + rowH - 1, WALL_TILE_W, WALL[1]);
+    c.hline(0, y0 + rowH - 2, WALL_TILE_W, WALL[2]);
+    const seam = row === 0 ? 0 : 16;
+    c.vline(seam, y0, rowH, WALL[1]);
+    c.vline(seam + 1, y0 + 1, rowH - 2, WALL[5]);
+    c.vline((seam + WALL_TILE_W - 1) % WALL_TILE_W, y0 + 1, rowH - 2, WALL[2]);
+    for (const [rx, ry] of [[seam + 3, y0 + 2], [seam + 3, y0 + rowH - 4], [seam + 28, y0 + 2], [seam + 28, y0 + rowH - 4]]) {
+      const x = rx % WALL_TILE_W;
+      c.px(x, ry, WALL[5]);
+      c.px(x, ry + 1, WALL[0]);
+    }
   }
-  const { paths } = c.toLayer();
-  const body = paths.map((p) => `<path fill='${p.color}' d='${p.d}'/>`).join("");
-  const svg =
-    `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${FLOOR_TILE_W} ${FLOOR_TILE_H}' ` +
-    `shape-rendering='crispEdges'>${body}</svg>`;
-  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+  return toTileUri(c);
 })();
+
+export const WALL_SHELF_W = 46;
+export const WALL_SHELF_H = 28;
+
+const TROPHY = [
+  "KKKKKKK",
+  "KyyGyoK",
+  "KyyGyoK",
+  ".KyyoK.",
+  "..KoK..",
+  "..KoK..",
+  ".KKKKK.",
+  ".KbbbK.",
+  ".KKKKK.",
+];
+
+const CACTUS = [
+  "..KK.",
+  ".KgdK",
+  "KKgdK",
+  "KgKgK",
+  ".KggK",
+  ".KgaK",
+  "KKKKK",
+  "KhhhK",
+  ".KmK.",
+];
+
+function drawBoard(c: PixelCanvas, y: number) {
+  c.rect(0, y, WALL_SHELF_W, 3, K);
+  c.hline(1, y, WALL_SHELF_W - 2, PX.wood4);
+  c.hline(1, y + 1, WALL_SHELF_W - 2, PX.wood2);
+  for (let x = 3; x < WALL_SHELF_W - 3; x += 7) c.px(x, y + 1, PX.wood1);
+  for (const bx of [4, WALL_SHELF_W - 6]) {
+    c.rect(bx, y + 3, 2, 1, K);
+    c.px(bx, y + 4, K).px(bx + 1, y + 4, PX.metal3);
+    c.px(bx, y + 3, PX.metal4);
+  }
+}
+
+export const WALL_SHELF_FRAME: IPixelFrame = (() => {
+  const shadow = new PixelCanvas(WALL_SHELF_W, WALL_SHELF_H);
+  shadow.rect(1, 13, WALL_SHELF_W - 2, 1, PX.shadowSoft);
+  shadow.rect(1, 26, WALL_SHELF_W - 2, 1, PX.shadowSoft);
+  const c = new PixelCanvas(WALL_SHELF_W, WALL_SHELF_H);
+
+  c.rect(1, 0, 11, 10, K);
+  const binders = [PX.accent1, "#2f6fb0", PX.green1];
+  binders.forEach((color, i) => {
+    const x = 2 + i * 3;
+    const top = i === 1 ? 2 : 1;
+    c.rect(x, top, 2, 10 - top, color);
+    c.px(x, top + 2, PX.paper1).px(x + 1, top + 2, PX.paper0);
+    c.px(x, 8, PX.white0);
+  });
+  c.px(1, 0, null).px(11, 0, null);
+
+  c.blit(14, 1, TROPHY, { K, y: PX.gold2, G: PX.white2, o: PX.gold1, b: PX.wood1 });
+
+  c.rect(23, 1, 9, 9, K);
+  c.rect(24, 2, 7, 7, PX.metal2);
+  drawRoundFan(
+    c,
+    24,
+    2,
+    7,
+    { rim: PX.metal4, rimHi: PX.metal5, bed: PX.metal0, blade: PX.metal5, bladeLo: PX.metal3, bladeHi: PX.white1, hub: PX.metal2, core: PX.cyan, guard: null },
+    0,
+    1,
+    3,
+  );
+  c.px(24, 2, PX.metal5).px(30, 2, PX.metal5).px(24, 8, PX.metal5).px(30, 8, PX.metal5);
+
+  c.blit(34, 1, CACTUS, { K, g: PX.leaf2, d: PX.leaf3, a: PX.leaf1, h: PX.clay2, m: PX.clay1 });
+
+  for (let i = 0; i < 4; i++) {
+    const y = 8 - i * 2;
+    c.rect(40, y, 5, 2, K);
+    c.hline(41, y, 3, i % 2 === 0 ? PX.gold2 : PX.gold1);
+    c.px(41, y + 1, PX.gold0).px(42, y + 1, PX.gold1).px(43, y + 1, PX.gold0);
+  }
+
+  drawBoard(c, 10);
+
+  c.rect(2, 15, 12, 8, K);
+  c.rect(3, 16, 10, 6, PX.card1);
+  c.hline(3, 16, 10, PX.card2);
+  c.vline(12, 17, 5, PX.card0);
+  c.vline(7, 16, 6, PX.paper0);
+  c.hline(4, 19, 2, PX.card0);
+  c.px(10, 18, PX.accent1).px(11, 18, PX.accent1);
+
+  c.rect(16, 17, 16, 6, K);
+  c.rect(17, 18, 14, 4, PX.metal2);
+  c.hline(17, 18, 14, PX.metal3);
+  c.hline(18, 22, 5, PX.gold1);
+  const gpuFan: IFanStyle = { rim: PX.metal4, rimHi: PX.metal5, bed: PX.metal0, blade: PX.metal4, bladeLo: PX.metal3, bladeHi: PX.metal5, hub: PX.metal1, core: PX.green2, guard: null };
+  drawRoundFan(c, 18, 18, 4, gpuFan, 0, 1, 3);
+  drawRoundFan(c, 24, 18, 4, gpuFan, 1, 1, 3);
+  c.px(29, 19, PX.green2).px(29, 20, PX.green1);
+
+  for (let j = 0; j < 7; j++) {
+    for (let i = 0; i < 8; i++) {
+      const d = Math.hypot(i + 0.5 - 4, j + 0.5 - 3.5);
+      if (d > 3.6 || d < 1.4) continue;
+      c.px(34 + i, 16 + j, d > 2.7 ? K : (i + j) % 2 === 0 ? PX.accent1 : PX.accent0);
+    }
+  }
+  c.px(41, 21, PX.accent1).px(42, 22, PX.accent1).px(43, 22, K);
+
+  drawBoard(c, 23);
+  return toFrame(shadow, c);
+})();
+
+export const WALL_AC_W = 30;
+export const WALL_AC_H = 22;
+
+const wallAcCache = memo((key) => {
+  const frame = Number(key);
+  const air = new PixelCanvas(WALL_AC_W, WALL_AC_H);
+  if (frame >= 0) {
+    const tint = "rgba(184,255,240,0.16)";
+    for (let i = 0; i < 4; i++) {
+      const y = 15 + ((i + frame) % 4) * 2;
+      const x0 = 4 + i * 6;
+      air.hline(x0, y, 3, tint);
+      air.px(x0 + 1, y + 1, tint);
+    }
+  }
+  const c = new PixelCanvas(WALL_AC_W, WALL_AC_H);
+  c.rect(0, 0, WALL_AC_W, 14, K);
+  c.rect(1, 1, WALL_AC_W - 2, 12, PX.white1);
+  c.hline(1, 1, WALL_AC_W - 2, PX.white2);
+  c.hline(1, 12, WALL_AC_W - 2, PX.white0);
+  c.vline(WALL_AC_W - 2, 2, 10, PX.white0);
+  for (let x = 3; x < WALL_AC_W - 8; x += 2) c.vline(x, 3, 4, PX.white0);
+  c.rect(WALL_AC_W - 7, 3, 4, 3, PX.metal1);
+  c.px(WALL_AC_W - 6, 4, frame >= 0 && frame % 2 === 0 ? PX.green3 : PX.green2);
+  c.px(WALL_AC_W - 5, 4, PX.cyan);
+  c.rect(2, 9, WALL_AC_W - 4, 3, PX.metal2);
+  c.hline(2, 9, WALL_AC_W - 4, PX.metal1);
+  const tilt = frame >= 0 ? frame % 2 : 0;
+  for (let x = 3; x < WALL_AC_W - 3; x += 3) c.px(x + tilt, 10, PX.metal4).px(x + tilt, 11, PX.metal3);
+  c.vline(WALL_AC_W - 4, 14, 3, K);
+  c.vline(WALL_AC_W - 3, 14, 3, PX.metal3);
+  return toFrame(air, c);
+});
+
+export function getWallAcFrame(frame: number | null): IPixelFrame {
+  return wallAcCache(String(frame === null ? -1 : frame % ANIM_FRAMES));
+}

@@ -55,19 +55,6 @@ export function MinerCard({ miner, canAfford }: MinerCardProps) {
     }
   };
 
-  const tierGradients: Record<number, string> = {
-    1: "from-slate-600/30 to-slate-800/30",
-    2: "from-blue-600/30 to-blue-800/30",
-    3: "from-purple-600/30 to-purple-800/30",
-    4: "from-orange-600/30 to-orange-800/30",
-    5: "from-red-600/30 to-red-800/30",
-    6: "from-pink-600/30 to-pink-800/30",
-    7: "from-teal-600/30 to-teal-800/30",
-    8: "from-amber-600/30 to-amber-800/30",
-    9: "from-cyan-600/30 to-cyan-800/30",
-    10: "from-yellow-500/40 to-yellow-700/30",
-  };
-
   return (
     <div
       className={cn(
@@ -78,11 +65,9 @@ export function MinerCard({ miner, canAfford }: MinerCardProps) {
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
-      <div className={cn(
-        "shop-card-2d-header bg-gradient-to-br",
-        tierGradients[miner.tier] || tierGradients[1]
-      )}>
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_30%,rgba(255,255,255,0.1),transparent_60%)]" />
+      <div className="shop-card-2d-header shop-card-stage" data-tier={miner.tier}>
+        <div className="shop-card-stage-grid" />
+        <div className="shop-card-stage-plinth" />
 
         <div className={cn(
           "shop-card-2d-tier-badge",
@@ -91,16 +76,13 @@ export function MinerCard({ miner, canAfford }: MinerCardProps) {
           T{miner.tier} · #{miner.id}
         </div>
 
-        <div className={cn(
-          "relative transition-transform duration-300",
-          isHovered && "scale-110"
-        )}>
+        <div className={cn("shop-card-stage-miner", isHovered && "shop-card-stage-miner-up")}>
           <MinerVisual
             minerId={miner.id}
             tier={miner.tier}
             imageUrl={miner.image_url}
             rarity={miner.rarity}
-            isActive={isHovered}
+            isActive
             size="lg"
           />
         </div>

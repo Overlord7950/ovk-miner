@@ -42,6 +42,11 @@ import {
   FLOOR_TILE_W,
   FLOOR_TILE_H,
   PLANT_FRAME,
+  WALL_TILE_URI,
+  WALL_TILE_W,
+  WALL_TILE_H,
+  WALL_SHELF_FRAME,
+  getWallAcFrame,
   getFloorLampFrame,
   getWorkstationFrame,
 } from "@/lib/pixel/office-sprites";
@@ -587,10 +592,16 @@ export function PixelRoom() {
             style={
               equippedDecor.wall?.image_url
                 ? { backgroundImage: `url("${equippedDecor.wall.image_url}")`, backgroundSize: "auto 100%" }
+                : !equippedDecor.wall && pxScale > 0
+                ? {
+                    backgroundImage: WALL_TILE_URI,
+                    backgroundSize: `${WALL_TILE_W * pxScale}px ${WALL_TILE_H * pxScale}px`,
+                  }
                 : undefined
             }
           >
-            <div className="rc-wall-grid" />
+            {(equippedDecor.wall || pxScale <= 0) && <div className="rc-wall-grid" />}
+            <div className="rc-wall-conduit" />
             <div className="rc-baseboard" />
           </div>
 
@@ -600,6 +611,16 @@ export function PixelRoom() {
               {formatOVKRate(stats.effectiveOvkPerMinute)}
             </span>
           </div>
+
+          {pxScale > 0 && <PixelSprite className="pxo-shelf" frame={WALL_SHELF_FRAME} scale={pxScale} />}
+
+          {pxScale > 0 && (
+            <PixelSprite
+              className="pxo-ac"
+              frame={getWallAcFrame(settings.animations ? animFrame : null)}
+              scale={pxScale}
+            />
+          )}
 
           {pxScale > 0 && (
             <PixelSprite

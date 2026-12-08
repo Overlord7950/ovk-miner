@@ -3,6 +3,9 @@
 import { useMemo } from "react";
 import { cn } from "@/lib/utils";
 import { useSettings } from "@/context/SettingsContext";
+import { PixelSprite } from "@/components/room/PixelSprite";
+import { getGeneratorSpriteFrame } from "@/lib/pixel/device-sprites";
+import { useAnimFrame } from "@/hooks/useAnimFrame";
 
 interface GeneratorVisualProps {
   generatorId: number;
@@ -41,17 +44,13 @@ export function GeneratorVisual({ generatorId, tier, iconKey, isActive = false, 
   const { settings } = useSettings();
   const colors = useMemo(() => getColorScheme(tier), [tier]);
   const animate = isActive && settings.animations;
+  const animFrame = useAnimFrame(animate && !imageUrl);
 
   const sizeClasses = {
     sm: "pgv-sm",
     md: "pgv-md",
     lg: "pgv-lg",
   };
-
-  const hasTurbines = tier >= 3;
-  const hasDoubleCore = tier >= 5;
-  const hasOrbital = tier >= 7;
-  const isUltimate = tier === 10;
 
   if (imageUrl) {
     return (
@@ -63,72 +62,11 @@ export function GeneratorVisual({ generatorId, tier, iconKey, isActive = false, 
 
   return (
     <div
-      className={cn("pgv-wrapper", sizeClasses[size], className)}
-      style={{
-        "--pgv-primary": colors.primary,
-        "--pgv-secondary": colors.secondary,
-        "--pgv-accent": colors.accent,
-        "--pgv-glow": colors.glow,
-        "--pgv-core": colors.core,
-        "--pgv-dark": colors.dark,
-      } as React.CSSProperties}
+      className={cn("pgv-wrapper pgv-pixel", sizeClasses[size], animate && "pgv-working", className)}
+      style={{ "--pgv-glow": colors.glow, "--pgv-core": colors.core } as React.CSSProperties}
     >
-      <div className={cn("pgv-gen", animate && "pgv-active")}>
-        <div className="pgv-frame">
-          <div className="pgv-frame-top" />
-          <div className="pgv-frame-side pgv-frame-left" />
-          <div className="pgv-frame-side pgv-frame-right" />
-        </div>
-
-        <div className="pgv-body">
-          <div className="pgv-top-section">
-            <div className="pgv-vent-row">
-              <div className="pgv-vent" />
-              <div className="pgv-vent" />
-              <div className="pgv-vent" />
-            </div>
-          </div>
-
-          <div className="pgv-core-section">
-            {hasOrbital && (
-              <div className={cn("pgv-orbital", animate && "pgv-orbital-spin")}>
-                <div className="pgv-orbital-ring" />
-                {isUltimate && <div className="pgv-orbital-ring pgv-orbital-ring-2" />}
-              </div>
-            )}
-
-            <div className={cn("pgv-core", animate && "pgv-core-pulse")}>
-              <div className="pgv-core-inner" />
-              {hasDoubleCore && <div className="pgv-core-ring" />}
-            </div>
-
-            {hasTurbines && (
-              <div className="pgv-turbines">
-                <div className={cn("pgv-turbine pgv-turbine-l", animate && "pgv-turbine-spin")} />
-                <div className={cn("pgv-turbine pgv-turbine-r", animate && "pgv-turbine-spin-rev")} />
-              </div>
-            )}
-          </div>
-
-          <div className="pgv-bottom-section">
-            <div className="pgv-panel">
-              <div className="pgv-panel-vent" />
-            </div>
-            <div className="pgv-wheels">
-              <div className="pgv-wheel" />
-              <div className="pgv-wheel" />
-            </div>
-          </div>
-        </div>
-
-        <div className="pgv-led-strip">
-          <div className={cn("pgv-led", animate && "pgv-led-blink")} />
-          <div className={cn("pgv-led", animate && "pgv-led-blink-alt")} />
-          <div className={cn("pgv-led", animate && "pgv-led-blink")} />
-        </div>
-
-        {animate && <div className="pgv-glow-fx" />}
-      </div>
+      <PixelSprite frame={getGeneratorSpriteFrame(tier, animFrame, true)} scale={1} className="pgv-pixel-sprite" />
+      {animate && <div className="pgv-underglow" />}
     </div>
   );
 }

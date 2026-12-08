@@ -11,7 +11,11 @@ import {
   getClockFrame,
   getFloorLampFrame,
   getWorkstationFrame,
+  WALL_SHELF_FRAME,
+  WALL_TILE_URI,
+  getWallAcFrame,
 } from "@/lib/pixel/office-sprites";
+import { getGeneratorSpriteFrame, getMinerSpriteFrame } from "@/lib/pixel/device-sprites";
 
 function runs(frame: IPixelFrame) {
   const out: { x: number; y: number; w: number; color: string }[] = [];
@@ -74,6 +78,11 @@ describe("office sprites", () => {
     ["clock", getClockFrame(2)],
     ...Array.from({ length: ANIM_FRAMES }, (_, f) => [`workstation ${f}`, getWorkstationFrame(f, false)] as [string, IPixelFrame]),
     ["workstation alert", getWorkstationFrame(1, true)],
+    ["wall shelf", WALL_SHELF_FRAME],
+    ["wall ac", getWallAcFrame(2)],
+    ["wall ac idle", getWallAcFrame(null)],
+    ...[1, 15, 45, 72, 100].map((id) => [`miner ${id}`, getMinerSpriteFrame({ minerId: id, tier: Math.ceil(id / 10), frame: 1, upgradeLevel: 3 })] as [string, IPixelFrame]),
+    ...[1, 6, 10].map((t) => [`generator ${t}`, getGeneratorSpriteFrame(t, 3, true)] as [string, IPixelFrame]),
   ];
 
   for (const [name, frame] of frames) {
@@ -103,6 +112,17 @@ describe("office sprites", () => {
   it("power deficit turns the screen chart red", () => {
     const colors = (fr: IPixelFrame) => new Set(fr.layers.flatMap((l) => l.paths.map((p) => p.color)));
     assert.ok(colors(getWorkstationFrame(0, true)).has("#ef4444"));
+  });
+
+  it("miner fans spin between frames and deficit tints the core red", () => {
+    const base = { minerId: 5, tier: 1 };
+    assert.notDeepEqual(getMinerSpriteFrame({ ...base, frame: 0 }), getMinerSpriteFrame({ ...base, frame: 1 }));
+    const colors = (fr: IPixelFrame) => new Set(fr.layers.flatMap((l) => l.paths.map((p) => p.color)));
+    assert.ok(colors(getMinerSpriteFrame({ ...base, frame: 0, deficit: true })).has("#ef4444"));
+  });
+
+  it("wall tile is a self-contained SVG data URI", () => {
+    assert.match(WALL_TILE_URI, /^url\("data:image\/svg\+xml,/);
   });
 
   it("floor tile is a self-contained SVG data URI", () => {
