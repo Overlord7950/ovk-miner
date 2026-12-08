@@ -245,24 +245,40 @@ export async function getPlayers(page: number = 1, search: string = "") {
   const pageSize = 20;
   const offset = (page - 1) * pageSize;
 
-  let query = serviceSupabase
-    .from("profiles")
-    .select("id, username, balance_ovk, office_slots, role, is_banned, banned_at, ban_reason, created_at, updated_at", { count: "exact" });
+  const baseColumns = "id, username, balance_ovk, office_slots, role, is_banned, banned_at, ban_reason, created_at, updated_at";
+  const term = String(search ?? "").trim().slice(0, 64).replace(/[,()%*\\]/g, "");
+  const isId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(term);
 
-  if (search) {
-    query = query.or(`username.ilike.%${search}%,id.eq.${search}`);
-  }
+  const runQuery = (columns: string) => {
+    let query = serviceSupabase.from("profiles").select(columns, { count: "exact" });
+    if (term) {
+      query = isId ? query.or(`username.ilike.%${term}%,id.eq.${term}`) : query.ilike("username", `%${term}%`);
+    }
+    return query.order("created_at", { ascending: false }).range(offset, offset + pageSize - 1);
+  };
 
-  const { data, error, count } = await query
-    .order("created_at", { ascending: false })
-    .range(offset, offset + pageSize - 1);
+  const extended = await runQuery(`${baseColumns}, player_level, exp`);
+  const { data, error, count } = extended.error ? await runQuery(baseColumns) : extended;
 
   if (error) {
     throw new Error("Failed to fetch players");
   }
 
   return {
-    players: data || [],
+    players: ((data ?? []) as unknown as Array<{
+      id: string;
+      username: string | null;
+      balance_ovk: number;
+      office_slots: number;
+      role: string;
+      is_banned: boolean;
+      banned_at: string | null;
+      ban_reason: string | null;
+      created_at: string;
+      updated_at: string;
+      player_level?: number | null;
+      exp?: number | null;
+    }>),
     total: count || 0,
     page,
     pageSize,

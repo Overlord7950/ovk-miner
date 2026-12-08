@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import type { Miner, UserMiner } from "@/types/game";
 import { calculateROI, cn, formatDuration, formatOVK, formatOVKRate, formatPower, getTierColor } from "@/lib/utils";
-import { MinerVisual } from "@/components/miners/MinerVisual";
+import { MinerVisual, getRarityLabel, resolveRarity } from "@/components/miners/MinerVisual";
 import { getRackIndex, type TMinerStatus } from "@/lib/game/placement";
 import { Button } from "@/components/ui/Button";
 import { useGame } from "@/context/GameContext";
@@ -12,6 +12,8 @@ import { DEFICIT_INCOME_FACTOR, getMinerSellPrice } from "@/lib/game/economy";
 import { MinerSellConfirm } from "./MinerSellConfirm";
 import { UpgradeBadge } from "@/components/miners/UpgradeBadge";
 import { MERGE_COUNT, type IMergePlan } from "@/lib/game/merge";
+import { getMinerBufferCap, getMinerReleaseExp, type IMinerBufferProjection } from "@/lib/game/buffer";
+import { InspectStage } from "./InspectStage";
 import {
   MAX_UPGRADE_LEVEL,
   MINER_UPGRADE_INCOME,
@@ -31,6 +33,9 @@ interface MinerInfoCardProps {
   bufferFill: number;
   claimExp: number;
   canClaimBuffer: boolean;
+  minerBuffer?: IMinerBufferProjection;
+  onRelease: () => void;
+  isReleasing: boolean;
   isClaiming: boolean;
   isMoving: boolean;
   isPending: boolean;
@@ -74,6 +79,9 @@ export function MinerInfoCard({
   bufferFill,
   claimExp,
   canClaimBuffer,
+  minerBuffer,
+  onRelease,
+  isReleasing,
   isClaiming,
   isMoving,
   isPending,
@@ -122,8 +130,15 @@ export function MinerInfoCard({
       : `найдено: в инвентаре ${mergePlan.inventoryCount}, в слотах ${mergePlan.placedCount}`;
   const income = levelIncome * incomeMultiplier * (status === "working" ? 1 : DEFICIT_INCOME_FACTOR);
   const share = totalOvkPerMinute > 0 ? income / totalOvkPerMinute : 0;
-  const minerBuffer = Math.max(0, unclaimed * share);
-  const canClaim = canClaimBuffer && !isClaiming;
+  const legacyBuffer = Math.max(0, unclaimed * share);
+  const perMiner = Boolean(minerBuffer);
+  const ownAmount = minerBuffer ? minerBuffer.amount : legacyBuffer;
+  const ownFill = minerBuffer ? minerBuffer.fill : bufferFill;
+  const ownCap = minerBuffer ? minerBuffer.cap : getMinerBufferCap(levelIncome);
+  const ownExp = minerBuffer ? minerBuffer.expGain : claimExp;
+  const expFull = minerBuffer ? minerBuffer.expFull : getMinerReleaseExp(miner.tier, level);
+  const canClaim = perMiner ? Boolean(minerBuffer?.claimable) && !isReleasing && !isClaiming : canClaimBuffer && !isClaiming;
+  const rarity = getRarityLabel(resolveRarity(miner.id, miner.rarity));
   const roi = calculateROI(miner.price_ovk, levelIncome);
   const efficiency = miner.power_watts > 0 ? levelIncome / miner.power_watts : 0;
 
@@ -146,71 +161,95 @@ export function MinerInfoCard({
         </button>
       </div>
 
-      <div className="flex gap-3 p-3">
-        <div className="miner-info-visual">
-          <MinerVisual
-            minerId={miner.id}
-            tier={miner.tier}
-            imageUrl={miner.image_url}
-            rarity={miner.rarity}
-            upgradeLevel={level}
-            isActive={status === "working"}
-            isPowerDeficit={status === "no_power"}
-            size="md"
-          />
-        </div>
+      <InspectStage
+        caption={`#${miner.id} · ${rarity} · T${miner.tier}${level > 0 ? ` · +${level}` : ""}`}
+        tone={status === "working" ? "ok" : "warn"}
+      >
+        <MinerVisual
+          minerId={miner.id}
+          tier={miner.tier}
+          imageUrl={miner.image_url}
+          rarity={miner.rarity}
+          upgradeLevel={level}
+          isActive={status === "working" || status === "no_power"}
+          isPowerDeficit={status === "no_power"}
+          size="xl"
+        />
+      </InspectStage>
 
-        <dl className="miner-info-stats flex-1 min-w-0">
-          <dt>Статус</dt>
-          <dd className={cn("flex items-center gap-1", statusView.className)} title={statusView.hint}>
-            {status === "working" ? <Zap className="w-3 h-3" /> : <ZapOff className="w-3 h-3" />}
-            {statusView.label}
-          </dd>
+      <dl className="miner-info-stats miner-info-grid">
+        <dt>Статус</dt>
+        <dd className={cn("flex items-center gap-1", statusView.className)} title={statusView.hint}>
+          {status === "working" ? <Zap className="w-3 h-3" /> : <ZapOff className="w-3 h-3" />}
+          {statusView.label}
+        </dd>
 
-          <dt>Доход</dt>
-          <dd className="text-ovk-400">
-            {formatOVKRate(income)}/мин
-            {incomeMultiplier > 1 && status === "working" && (
-              <span className="text-dark-muted"> (×{incomeMultiplier.toFixed(2)})</span>
-            )}
-          </dd>
+        <dt>Модель</dt>
+        <dd>
+          №{miner.id} · {rarity} · тир {miner.tier}
+        </dd>
 
-          <dt>Мощность</dt>
-          <dd className="text-yellow-400">{formatPower(miner.power_watts)}</dd>
+        <dt>Прокачка</dt>
+        <dd className="text-px-yellow">
+          +{level} / +{MAX_UPGRADE_LEVEL}
+        </dd>
 
-          <dt>Буфер</dt>
-          <dd className={minerBuffer > 0 ? "text-px-green" : "text-dark-muted"}>
-            {formatOVKRate(minerBuffer)} OVK
-          </dd>
-        </dl>
-      </div>
+        <dt>Доход</dt>
+        <dd className="text-ovk-400">
+          {formatOVKRate(income)}/мин
+          {incomeMultiplier > 1 && status === "working" && (
+            <span className="text-dark-muted"> (×{incomeMultiplier.toFixed(2)})</span>
+          )}
+        </dd>
+
+        <dt>Мощность</dt>
+        <dd className="text-yellow-400">{formatPower(miner.power_watts)}</dd>
+
+        <dt>Буфер</dt>
+        <dd className={ownAmount > 0 ? "text-px-green" : "text-dark-muted"}>
+          {formatOVKRate(ownAmount)} / {formatOVKRate(ownCap)} OVK
+        </dd>
+
+        <dt>EXP</dt>
+        <dd className="text-px-purple">
+          +{ownExp} сейчас · {expFull} при полном буфере
+        </dd>
+      </dl>
 
       {status === "no_power" && <p className="miner-info-hint">{statusView.hint}</p>}
 
       <div className="miner-claim-row">
-        <div className="min-w-0">
-          <div className="miner-claim-label">Накоплено в офисе</div>
-          <div className="miner-claim-value">{formatOVKRate(unclaimed)} OVK</div>
-          <div className="miner-buffer-bar" aria-label={`Буфер заполнен на ${Math.round(bufferFill * 100)}%`}>
+        <div className="min-w-0 flex-1">
+          <div className="miner-claim-label">{perMiner ? "Буфер майнера" : "Накоплено в офисе"}</div>
+          <div className="miner-claim-value">{formatOVKRate(perMiner ? ownAmount : unclaimed)} OVK</div>
+          <div className="miner-buffer-bar" aria-label={`Буфер заполнен на ${Math.round(ownFill * 100)}%`}>
             <span
-              className={cn("miner-buffer-fill", bufferFill >= 0.999 && "miner-buffer-full")}
-              style={{ width: `${Math.round(bufferFill * 100)}%` }}
+              className={cn("miner-buffer-fill", ownFill >= 0.999 && "miner-buffer-full")}
+              style={{ width: `${Math.round(ownFill * 100)}%` }}
             />
           </div>
           <div className="miner-claim-label">
-            {Math.round(bufferFill * 100)}%{claimExp > 0 ? ` · +${claimExp} EXP` : ""}
+            {ownFill >= 0.999 ? "Заполнен — майнер простаивает" : `${Math.round(ownFill * 100)}%`}
+            {ownExp > 0 ? ` · +${ownExp} EXP` : ""}
           </div>
         </div>
         <Button
           size="sm"
           variant="gold"
-          onClick={onClaim}
-          isLoading={isClaiming}
+          onClick={perMiner ? onRelease : onClaim}
+          isLoading={perMiner ? isReleasing : isClaiming}
           disabled={!canClaim}
+          title={
+            perMiner
+              ? canClaim
+                ? `Освободить ${formatOVKRate(ownAmount)} OVK и получить +${ownExp} EXP`
+                : "Буфер майнера пуст"
+              : undefined
+          }
           className="flex items-center gap-1 shrink-0"
         >
           <Coins className="w-4 h-4" />
-          Собрать
+          {perMiner ? "Освободить" : "Собрать"}
         </Button>
       </div>
 

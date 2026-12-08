@@ -38,6 +38,7 @@ import {
   activateBoost,
   claimBuffer,
   getOfficeState,
+  releaseMinerBuffer,
   type IBoostResult,
   type IClaimBufferResult,
 } from "@/actions/economy";
@@ -48,6 +49,9 @@ import {
   getBufferCap,
   getClaimExpPreview,
   isBufferClaimable,
+  projectMinerBuffer,
+  type IMinerBufferProjection,
+  type IMinerBufferSnapshot,
   getBufferFill,
   isBufferFull,
   projectBuffer,
@@ -67,6 +71,8 @@ interface IOfficeSnapshot {
   lastClaimAt: string | null;
   lastClaimMs: number | null;
   ready: boolean;
+  pool: number;
+  miners: IMinerBufferSnapshot[] | null;
 }
 
 const EMPTY_OFFICE: IOfficeSnapshot = {
@@ -77,6 +83,8 @@ const EMPTY_OFFICE: IOfficeSnapshot = {
   lastClaimAt: null,
   lastClaimMs: null,
   ready: false,
+  pool: 0,
+  miners: null,
 };
 
 function toClientTime(value: string | null | undefined, offset: number): number | null {
@@ -94,7 +102,9 @@ interface GameContextValue extends GameState {
   offlineReport: OfflineReport | null;
   lastSavedAt: number | null;
   buffer: IBufferView;
+  minerBuffers: Record<string, IMinerBufferProjection>;
   claimEarnings: () => Promise<IClaimBufferResult>;
+  releaseMiner: (userMinerId: string) => Promise<IClaimBufferResult>;
   activateMiningBoost: () => Promise<IBoostResult>;
   refreshOfficeState: () => Promise<void>;
   sellUserMiner: (userMinerId: string) => Promise<SellMinerResult>;
@@ -166,6 +176,8 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const applyOfficeState = useCallback((data: {
+    pool: number;
+    miners: IMinerBufferSnapshot[] | null;
     amount: number;
     balance: number;
     boostUntil: string | null;
@@ -183,6 +195,8 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       lastClaimAt: data.lastClaimAt,
       lastClaimMs: toClientTime(data.lastClaimAt, offset),
       ready: true,
+      pool: data.pool,
+      miners: data.miners,
     });
     setLastSavedAt(Date.now());
     setProfile((prev) => (prev ? { ...prev, balance_ovk: data.balance } : prev));
@@ -196,6 +210,8 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     } catch {
     }
   }, [applyOfficeState]);
+  const refreshOfficeStateRef = useRef(refreshOfficeState);
+  refreshOfficeStateRef.current = refreshOfficeState;
 
   const fetchBoosts = useCallback(async (_userId: string): Promise<void> => {
     setBoosts([]);
@@ -569,10 +585,12 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     rateRef.current = baseRate;
     if (prevRate === baseRate) return;
     setOffice((prev) => {
-      if (!prev.ready) return prev;
+      if (!prev.ready || prev.miners) return prev;
       const at = Date.now();
       return { ...prev, amount: projectBuffer(prev, prevRate, at), at };
     });
+    const id = setTimeout(() => void refreshOfficeStateRef.current(), 600);
+    return () => clearTimeout(id);
   }, [baseRate]);
 
   useEffect(() => {
@@ -603,22 +621,56 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       .filter((um) => um.slot_index !== null && um.slot_index < minerCapacity)
       .map((um) => um.miner?.tier ?? 1)
   );
-  const bufferClaimable = office.ready && isBufferClaimable(bufferAmount);
+  const minerBuffers: Record<string, IMinerBufferProjection> = {};
+  let minerTotal = 0;
+  let minerCap = 0;
+  let minerRate = 0;
+  let minerExp = 0;
+  let fullMiners = 0;
+  let activeMiners = 0;
+  if (office.ready && office.miners) {
+    for (const snap of office.miners) {
+      const view = projectMinerBuffer(snap, office.at, now, office.boostUntil);
+      minerBuffers[snap.userMinerId] = view;
+      minerTotal += view.amount;
+      minerRate += view.rate;
+      minerExp += view.expGain;
+      if (view.rate > 0) {
+        activeMiners += 1;
+        minerCap += view.cap;
+        if (view.isFull) fullMiners += 1;
+      } else {
+        minerCap += view.amount;
+      }
+    }
+  }
+  const perMiner = office.ready && office.miners !== null;
+  const officeAmount = perMiner ? office.pool + minerTotal : bufferAmount;
+  const officeCap = perMiner ? office.pool + minerCap : bufferCap;
+  const bufferClaimable = office.ready && isBufferClaimable(officeAmount);
   const buffer: IBufferView = {
-    amount: bufferAmount,
-    cap: bufferCap,
-    rate: baseRate * (boostActive ? 1 + BOOST_PERCENT / 100 : 1),
-    fill: getBufferFill(bufferAmount, bufferCap),
-    isFull: isBufferFull(bufferAmount, bufferCap),
+    amount: officeAmount,
+    cap: officeCap,
+    rate: (perMiner ? minerRate : baseRate) * (boostActive ? 1 + BOOST_PERCENT / 100 : 1),
+    fill: getBufferFill(officeAmount, officeCap),
+    isFull: perMiner ? activeMiners > 0 && fullMiners === activeMiners : isBufferFull(officeAmount, officeCap),
     ready: office.ready,
     boostActive,
     boostUntil: office.boostUntil,
     boostReadyAt: office.boostReadyAt,
     lastClaimAt: office.lastClaimAt,
     claimable: bufferClaimable,
-    claimExp: bufferClaimable ? getClaimExpPreview(bufferAmount, bufferAvgTier, office.lastClaimMs, now) : 0,
+    claimExp: !bufferClaimable
+      ? 0
+      : perMiner
+      ? minerExp
+      : getClaimExpPreview(officeAmount, bufferAvgTier, office.lastClaimMs, now),
     avgTier: bufferAvgTier,
+    perMiner,
+    pool: perMiner ? office.pool : 0,
+    fullMiners,
   };
+
 
   const claimEarnings = useCallback(async (): Promise<IClaimBufferResult> => {
     if (!userIdRef.current) return { success: false, message: "Необходимо войти в аккаунт" };
@@ -628,7 +680,56 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       const result = await claimBuffer();
       if (result.success) {
         const at = Date.now();
-        setOffice((prev) => ({ ...prev, amount: 0, at, lastClaimAt: new Date().toISOString(), lastClaimMs: at }));
+        const stamp = new Date().toISOString();
+        setOffice((prev) => ({
+          ...prev,
+          amount: 0,
+          at,
+          pool: 0,
+          lastClaimAt: stamp,
+          lastClaimMs: at,
+          miners: prev.miners
+            ? prev.miners.map((m) => {
+                const projected = projectMinerBuffer(m, prev.at, at, prev.boostUntil);
+                return { ...m, amount: 0, rate: projected.rate, lastReleaseAt: stamp };
+              })
+            : null,
+        }));
+        if (result.newBalance !== undefined) {
+          const nb = result.newBalance;
+          setProfile((prev) => (prev ? { ...prev, balance_ovk: nb } : prev));
+        }
+        applyLevel(result.exp, result.level);
+        setLastSavedAt(at);
+        void refreshOfficeState();
+      }
+      return result;
+    } catch {
+      return { success: false, message: "Ошибка соединения" };
+    } finally {
+      busyRef.current = false;
+    }
+  }, [applyLevel, refreshOfficeState]);
+
+  const releaseMiner = useCallback(async (userMinerId: string): Promise<IClaimBufferResult> => {
+    if (!userIdRef.current) return { success: false, message: "Необходимо войти в аккаунт" };
+    if (busyRef.current) return { success: false, message: "Операция уже выполняется" };
+    busyRef.current = true;
+    try {
+      const result = await releaseMinerBuffer(userMinerId);
+      if (result.success) {
+        const at = Date.now();
+        const stamp = new Date().toISOString();
+        setOffice((prev) => {
+          if (!prev.miners) return prev;
+          const miners = prev.miners.map((m) => {
+            const projected = projectMinerBuffer(m, prev.at, at, prev.boostUntil);
+            return m.userMinerId === userMinerId
+              ? { ...m, amount: 0, lastReleaseAt: stamp }
+              : { ...m, amount: projected.amount };
+          });
+          return { ...prev, miners, at };
+        });
         if (result.newBalance !== undefined) {
           const nb = result.newBalance;
           setProfile((prev) => (prev ? { ...prev, balance_ovk: nb } : prev));
@@ -914,7 +1015,9 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     offlineReport,
     lastSavedAt,
     buffer,
+    minerBuffers,
     claimEarnings,
+    releaseMiner,
     activateMiningBoost,
     refreshOfficeState,
     sellUserMiner,

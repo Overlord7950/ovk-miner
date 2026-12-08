@@ -87,6 +87,9 @@ export interface IBufferView {
   claimable: boolean;
   claimExp: number;
   avgTier: number;
+  perMiner: boolean;
+  pool: number;
+  fullMiners: number;
 }
 
 export interface GameState {

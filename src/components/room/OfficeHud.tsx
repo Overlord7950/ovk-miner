@@ -59,7 +59,7 @@ export function OfficeHud({ stats, buffer, now, isBoosting, onBoost, onClaim, is
           !buffer.ready
             ? "Буфер синхронизируется…"
             : buffer.claimable
-            ? `Собрать ${formatOVKRate(buffer.amount)} OVK${buffer.claimExp > 0 ? ` · +${buffer.claimExp} EXP` : ""}`
+            ? `${buffer.perMiner ? "Собрать всё" : "Собрать"} ${formatOVKRate(buffer.amount)} OVK${buffer.claimExp > 0 ? ` · +${buffer.claimExp} EXP` : ""}${buffer.fullMiners > 0 ? ` · полных буферов: ${buffer.fullMiners}` : ""}`
             : "Буфер пуст"
         }
       >
@@ -70,7 +70,7 @@ export function OfficeHud({ stats, buffer, now, isBoosting, onBoost, onClaim, is
             <i key={i} className={cn("ohud-seg", on && (buffer.isFull ? "ohud-seg-gold" : "ohud-seg-ok"))} />
           ))}
         </span>
-        <span className="ohud-value">{buffer.isFull ? "FULL" : `${bufferPct}%`}</span>
+        <span className="ohud-value">{buffer.isFull ? "FULL" : buffer.fullMiners > 0 ? `${buffer.fullMiners}!` : `${bufferPct}%`}</span>
       </button>
 
       <button

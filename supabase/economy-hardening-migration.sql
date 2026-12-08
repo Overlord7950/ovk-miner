@@ -98,50 +98,212 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public;
 
-CREATE OR REPLACE FUNCTION public.office_buffer(p_user UUID)
-RETURNS TABLE (amount NUMERIC, rate NUMERIC, cap NUMERIC, accrued_from TIMESTAMPTZ) AS $$
+DO $$
+BEGIN
+    IF to_regclass('public.miner_buffers') IS NULL THEN
+        UPDATE public.profiles p
+        SET buffer_ovk = GREATEST(
+                GREATEST(0, COALESCE(p.buffer_ovk, 0)),
+                LEAST(
+                    r.rate * 360,
+                    GREATEST(0, COALESCE(p.buffer_ovk, 0))
+                        + r.rate * GREATEST(0, EXTRACT(EPOCH FROM (NOW() - LEAST(COALESCE(p.buffer_at, NOW()), NOW()))) / 60)
+                )
+            ),
+            buffer_at = NOW()
+        FROM (SELECT pr.id, public.player_rate(pr.id) AS rate FROM public.profiles pr) r
+        WHERE r.id = p.id;
+
+        CREATE TABLE public.miner_buffers (
+            user_miner_id UUID PRIMARY KEY,
+            user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+            buffer_ovk NUMERIC(30, 8) NOT NULL DEFAULT 0 CHECK (buffer_ovk >= 0),
+            buffer_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            last_release_at TIMESTAMPTZ
+        );
+    END IF;
+END $$;
+
+CREATE INDEX IF NOT EXISTS miner_buffers_user_idx ON public.miner_buffers (user_id);
+
+INSERT INTO public.miner_buffers (user_miner_id, user_id)
+SELECT um.id, um.user_id FROM public.user_miners um
+ON CONFLICT (user_miner_id) DO NOTHING;
+
+DELETE FROM public.miner_buffers mb
+WHERE NOT EXISTS (SELECT 1 FROM public.user_miners um WHERE um.id = mb.user_miner_id);
+
+ALTER TABLE public.miner_buffers ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Users can view own miner buffers" ON public.miner_buffers;
+CREATE POLICY "Users can view own miner buffers"
+    ON public.miner_buffers FOR SELECT
+    TO authenticated
+    USING (auth.uid() = user_id);
+REVOKE ALL ON public.miner_buffers FROM anon;
+REVOKE INSERT, UPDATE, DELETE ON public.miner_buffers FROM authenticated;
+GRANT SELECT ON public.miner_buffers TO authenticated;
+GRANT ALL ON public.miner_buffers TO service_role;
+
+CREATE OR REPLACE FUNCTION public.miner_buffer_cap(p_income NUMERIC)
+RETURNS NUMERIC AS $$
+    SELECT GREATEST(0, COALESCE(p_income, 0)) * 500;
+$$ LANGUAGE sql IMMUTABLE;
+
+CREATE OR REPLACE FUNCTION public.miner_release_exp(p_tier INTEGER, p_level INTEGER)
+RETURNS INTEGER AS $$
+    SELECT ROUND(50 * (1 + (GREATEST(1, COALESCE(p_tier, 1)) - 1) * 0.5) * (1 + 0.25 * LEAST(3, GREATEST(0, COALESCE(p_level, 0)))))::INTEGER;
+$$ LANGUAGE sql IMMUTABLE;
+
+CREATE OR REPLACE FUNCTION public.miner_buffer_state(p_user UUID)
+RETURNS TABLE (
+    user_miner_id UUID,
+    miner_id INTEGER,
+    tier INTEGER,
+    upgrade_level INTEGER,
+    slot_index INTEGER,
+    powered BOOLEAN,
+    rate NUMERIC,
+    cap NUMERIC,
+    amount NUMERIC,
+    exp_full INTEGER,
+    last_release_at TIMESTAMPTZ
+) AS $$
+#variable_conflict use_column
 DECLARE
+    v_gen_slots INTEGER;
+    v_capacity INTEGER;
+    v_boost TIMESTAMPTZ;
+    v_power_avail NUMERIC := 0;
+    v_power_used NUMERIC := 0;
+    v_decor NUMERIC := 0;
+    v_mult NUMERIC;
+    v_rate NUMERIC;
+    v_powered BOOLEAN;
     v_buf NUMERIC;
     v_at TIMESTAMPTZ;
-    v_boost TIMESTAMPTZ;
-    v_rate NUMERIC;
-    v_cap NUMERIC;
     v_minutes NUMERIC;
-    v_overlap NUMERIC := 0;
+    v_overlap NUMERIC;
+    v_cap NUMERIC;
+    rec RECORD;
 BEGIN
-    SELECT GREATEST(0, COALESCE(p.buffer_ovk, 0)), LEAST(COALESCE(p.buffer_at, NOW()), NOW()), p.boost_until
-    INTO v_buf, v_at, v_boost
+    SELECT LEAST(4, GREATEST(1, COALESCE(p.unlocked_gen_slots, 1))),
+           LEAST(48, GREATEST(0, COALESCE(p.office_slots, 6))),
+           p.boost_until
+    INTO v_gen_slots, v_capacity, v_boost
     FROM profiles p WHERE p.id = p_user;
     IF NOT FOUND THEN
         RETURN;
     END IF;
 
-    v_rate := public.player_rate(p_user);
-    v_cap := v_rate * 360;
-    v_minutes := GREATEST(0, EXTRACT(EPOCH FROM (NOW() - v_at)) / 60);
-    IF v_boost IS NOT NULL THEN
-        v_overlap := GREATEST(0, EXTRACT(EPOCH FROM (LEAST(v_boost, NOW()) - GREATEST(v_boost - INTERVAL '2 minutes', v_at))) / 60);
+    SELECT COALESCE(SUM(ROUND(g.power_output_watts * public.generator_upgrade_mult(ug.upgrade_level))), 0)
+    INTO v_power_avail
+    FROM user_generators ug
+    JOIN generators g ON g.id = ug.generator_id
+    WHERE ug.user_id = p_user
+      AND ug.slot_index BETWEEN 1 AND v_gen_slots;
+
+    BEGIN
+        SELECT LEAST(COALESCE(SUM(di.bonus_percent), 0), 10) INTO v_decor
+        FROM user_decor ud JOIN decor_items di ON di.key = ud.decor_key
+        WHERE ud.user_id = p_user AND ud.equipped;
+    EXCEPTION WHEN undefined_table THEN
+        v_decor := 0;
+    END;
+    v_mult := 1 + COALESCE(v_decor, 0) / 100;
+
+    FOR rec IN
+        SELECT um.id AS um_id,
+               um.miner_id AS m_id,
+               m.tier AS m_tier,
+               LEAST(3, GREATEST(0, COALESCE(um.upgrade_level, 0))) AS lvl,
+               um.slot_index AS slot,
+               m.ovk_per_minute * public.miner_upgrade_mult(um.upgrade_level) AS income,
+               m.power_watts AS watts,
+               mb.buffer_ovk AS buf,
+               mb.buffer_at AS buf_at,
+               mb.last_release_at AS released_at
+        FROM user_miners um
+        JOIN miners m ON m.id = um.miner_id
+        LEFT JOIN miner_buffers mb ON mb.user_miner_id = um.id
+        WHERE um.user_id = p_user
+        ORDER BY um.slot_index NULLS LAST, um.id
+    LOOP
+        v_rate := 0;
+        v_powered := false;
+        IF rec.slot IS NOT NULL AND rec.slot < v_capacity THEN
+            IF v_power_used + rec.watts <= v_power_avail THEN
+                v_power_used := v_power_used + rec.watts;
+                v_powered := true;
+                v_rate := rec.income * v_mult;
+            ELSE
+                v_rate := rec.income * 0.5 * v_mult;
+            END IF;
+        END IF;
+
+        v_buf := GREATEST(0, COALESCE(rec.buf, 0));
+        v_at := LEAST(COALESCE(rec.buf_at, NOW()), NOW());
+        v_minutes := GREATEST(0, EXTRACT(EPOCH FROM (NOW() - v_at)) / 60);
+        v_overlap := 0;
+        IF v_boost IS NOT NULL THEN
+            v_overlap := GREATEST(0, EXTRACT(EPOCH FROM (LEAST(v_boost, NOW()) - GREATEST(v_boost - INTERVAL '2 minutes', v_at))) / 60);
+        END IF;
+        v_cap := public.miner_buffer_cap(rec.income);
+
+        user_miner_id := rec.um_id;
+        miner_id := rec.m_id;
+        tier := rec.m_tier;
+        upgrade_level := rec.lvl;
+        slot_index := rec.slot;
+        powered := v_powered;
+        rate := v_rate;
+        cap := v_cap;
+        amount := GREATEST(v_buf, LEAST(v_cap, v_buf + v_rate * (v_minutes + 0.5 * v_overlap)));
+        exp_full := public.miner_release_exp(rec.m_tier, rec.lvl);
+        last_release_at := rec.released_at;
+        RETURN NEXT;
+    END LOOP;
+END;
+$$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public;
+
+CREATE OR REPLACE FUNCTION public.office_buffer(p_user UUID)
+RETURNS TABLE (amount NUMERIC, rate NUMERIC, cap NUMERIC, accrued_from TIMESTAMPTZ) AS $$
+DECLARE
+    v_pool NUMERIC;
+    v_at TIMESTAMPTZ;
+    v_amount NUMERIC;
+    v_rate NUMERIC;
+    v_cap NUMERIC;
+BEGIN
+    SELECT GREATEST(0, COALESCE(p.buffer_ovk, 0)), LEAST(COALESCE(p.buffer_at, NOW()), NOW())
+    INTO v_pool, v_at
+    FROM profiles p WHERE p.id = p_user;
+    IF NOT FOUND THEN
+        RETURN;
     END IF;
 
-    RETURN QUERY SELECT
-        GREATEST(v_buf, LEAST(v_cap, v_buf + v_rate * (v_minutes + 0.5 * v_overlap))),
-        v_rate,
-        v_cap,
-        v_at;
+    SELECT COALESCE(SUM(s.amount), 0),
+           COALESCE(SUM(s.rate), 0),
+           COALESCE(SUM(CASE WHEN s.rate > 0 THEN s.cap ELSE s.amount END), 0)
+    INTO v_amount, v_rate, v_cap
+    FROM public.miner_buffer_state(p_user) s;
+
+    RETURN QUERY SELECT v_pool + v_amount, v_rate, v_pool + v_cap, v_at;
 END;
 $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public;
 
 CREATE OR REPLACE FUNCTION public.settle_buffer(p_user UUID)
 RETURNS VOID AS $$
-DECLARE
-    v_amount NUMERIC;
 BEGIN
     PERFORM 1 FROM profiles WHERE id = p_user FOR UPDATE;
     IF NOT FOUND THEN
         RETURN;
     END IF;
-    SELECT b.amount INTO v_amount FROM public.office_buffer(p_user) b;
-    UPDATE profiles SET buffer_ovk = COALESCE(v_amount, 0), buffer_at = NOW() WHERE id = p_user;
+    INSERT INTO miner_buffers (user_miner_id, user_id, buffer_ovk, buffer_at)
+    SELECT s.user_miner_id, p_user, s.amount, NOW()
+    FROM public.miner_buffer_state(p_user) s
+    ON CONFLICT (user_miner_id) DO UPDATE
+    SET buffer_ovk = EXCLUDED.buffer_ovk,
+        buffer_at = EXCLUDED.buffer_at;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 
@@ -149,6 +311,7 @@ CREATE OR REPLACE FUNCTION public.settle_buffer_on_change()
 RETURNS TRIGGER AS $$
 DECLARE
     v_user UUID;
+    v_amount NUMERIC;
 BEGIN
     IF TG_OP = 'DELETE' THEN
         v_user := OLD.user_id;
@@ -173,6 +336,20 @@ BEGIN
             END IF;
         ELSE
             PERFORM public.settle_buffer(v_user);
+        END IF;
+    END IF;
+
+    IF TG_TABLE_NAME = 'user_miners' THEN
+        IF TG_OP = 'INSERT' THEN
+            INSERT INTO miner_buffers (user_miner_id, user_id, buffer_ovk, buffer_at)
+            VALUES (NEW.id, NEW.user_id, 0, NOW())
+            ON CONFLICT (user_miner_id) DO UPDATE SET buffer_ovk = 0, buffer_at = NOW(), last_release_at = NULL;
+        ELSIF TG_OP = 'DELETE' THEN
+            SELECT s.amount INTO v_amount FROM public.miner_buffer_state(v_user) s WHERE s.user_miner_id = OLD.id;
+            IF COALESCE(v_amount, 0) > 0 THEN
+                UPDATE profiles SET buffer_ovk = GREATEST(0, COALESCE(buffer_ovk, 0)) + v_amount WHERE id = v_user;
+            END IF;
+            DELETE FROM miner_buffers WHERE user_miner_id = OLD.id;
         END IF;
     END IF;
 
@@ -417,10 +594,9 @@ CREATE OR REPLACE FUNCTION public.claim_buffer()
 RETURNS TABLE (amount NUMERIC, new_balance NUMERIC, exp_gained INTEGER, new_exp BIGINT, new_level INTEGER) AS $$
 DECLARE
     v_uid UUID := auth.uid();
+    v_pool NUMERIC;
+    v_miners NUMERIC := 0;
     v_amount NUMERIC;
-    v_last TIMESTAMPTZ;
-    v_tier NUMERIC;
-    v_capacity INTEGER;
     v_gain INTEGER := 0;
     v_balance NUMERIC;
     v_exp BIGINT;
@@ -428,23 +604,26 @@ DECLARE
 BEGIN
     PERFORM public.lock_active_profile(v_uid);
 
-    SELECT b.amount INTO v_amount FROM public.office_buffer(v_uid) b;
-    v_amount := FLOOR(COALESCE(v_amount, 0) * 100000000) / 100000000;
+    SELECT GREATEST(0, COALESCE(p.buffer_ovk, 0)), p.exp, p.player_level INTO v_pool, v_exp, v_level
+    FROM profiles p WHERE p.id = v_uid;
+
+    SELECT COALESCE(SUM(FLOOR(s.amount * 100000000) / 100000000), 0),
+           COALESCE(SUM(CASE WHEN s.cap > 0 THEN FLOOR(s.exp_full * LEAST(1, s.amount / s.cap)) ELSE 0 END), 0)
+    INTO v_miners, v_gain
+    FROM public.miner_buffer_state(v_uid) s;
+
+    v_amount := FLOOR((v_pool + v_miners) * 100000000) / 100000000;
     IF v_amount <= 0 THEN
         RAISE EXCEPTION 'Буфер пуст — нечего собирать';
     END IF;
 
-    SELECT p.last_claim_at, p.exp, p.player_level, LEAST(48, GREATEST(0, COALESCE(p.office_slots, 6)))
-    INTO v_last, v_exp, v_level, v_capacity
-    FROM profiles p WHERE p.id = v_uid;
+    UPDATE miner_buffers
+    SET buffer_ovk = 0, buffer_at = NOW(), last_release_at = NOW()
+    WHERE user_id = v_uid;
 
-    SELECT COALESCE(AVG(m.tier), 1) INTO v_tier
-    FROM user_miners um JOIN miners m ON m.id = um.miner_id
-    WHERE um.user_id = v_uid AND um.slot_index IS NOT NULL AND um.slot_index < v_capacity;
-
-    IF v_last IS NULL OR v_last < NOW() - INTERVAL '30 seconds' THEN
-        v_gain := LEAST(500, 5 + FLOOR(LOG(v_amount + 1) * 5) + ROUND(v_tier * 3))::INTEGER;
-    END IF;
+    INSERT INTO miner_buffers (user_miner_id, user_id, buffer_ovk, buffer_at, last_release_at)
+    SELECT um.id, v_uid, 0, NOW(), NOW() FROM user_miners um WHERE um.user_id = v_uid
+    ON CONFLICT (user_miner_id) DO NOTHING;
 
     UPDATE profiles
     SET balance_ovk = balance_ovk + v_amount,
@@ -465,6 +644,82 @@ BEGIN
     RETURN QUERY SELECT v_amount, v_balance, v_gain, v_exp, v_level;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
+
+CREATE OR REPLACE FUNCTION public.release_miner(p_user_miner_id UUID)
+RETURNS TABLE (amount NUMERIC, new_balance NUMERIC, exp_gained INTEGER, new_exp BIGINT, new_level INTEGER) AS $$
+DECLARE
+    v_uid UUID := auth.uid();
+    v_amount NUMERIC;
+    v_cap NUMERIC;
+    v_exp_full INTEGER;
+    v_gain INTEGER := 0;
+    v_balance NUMERIC;
+    v_exp BIGINT;
+    v_level INTEGER;
+BEGIN
+    PERFORM public.lock_active_profile(v_uid);
+
+    IF NOT EXISTS (SELECT 1 FROM user_miners um WHERE um.id = p_user_miner_id AND um.user_id = v_uid) THEN
+        RAISE EXCEPTION 'Майнер не найден';
+    END IF;
+
+    SELECT s.amount, s.cap, s.exp_full INTO v_amount, v_cap, v_exp_full
+    FROM public.miner_buffer_state(v_uid) s
+    WHERE s.user_miner_id = p_user_miner_id;
+
+    v_amount := FLOOR(COALESCE(v_amount, 0) * 100000000) / 100000000;
+    IF v_amount <= 0 THEN
+        RAISE EXCEPTION 'Буфер майнера пуст — освобождать нечего';
+    END IF;
+
+    IF v_cap > 0 THEN
+        v_gain := FLOOR(v_exp_full * LEAST(1, v_amount / v_cap))::INTEGER;
+    END IF;
+
+    INSERT INTO miner_buffers (user_miner_id, user_id, buffer_ovk, buffer_at, last_release_at)
+    VALUES (p_user_miner_id, v_uid, 0, NOW(), NOW())
+    ON CONFLICT (user_miner_id) DO UPDATE
+    SET buffer_ovk = 0, buffer_at = NOW(), last_release_at = NOW();
+
+    UPDATE profiles
+    SET balance_ovk = balance_ovk + v_amount,
+        last_sync_at = NOW(),
+        updated_at = NOW()
+    WHERE id = v_uid
+    RETURNING balance_ovk, exp, player_level INTO v_balance, v_exp, v_level;
+
+    PERFORM public.bump_counter(v_uid, 'earned', v_amount);
+    IF v_gain > 0 THEN
+        PERFORM public.bump_counter(v_uid, 'claim', 1);
+        SELECT g.new_exp, g.new_level INTO v_exp, v_level FROM public.grant_exp(v_uid, v_gain) g;
+    END IF;
+
+    RETURN QUERY SELECT v_amount, v_balance, v_gain, v_exp, v_level;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
+
+CREATE OR REPLACE FUNCTION public.get_miner_buffers()
+RETURNS TABLE (
+    user_miner_id UUID,
+    powered BOOLEAN,
+    rate NUMERIC,
+    cap NUMERIC,
+    amount NUMERIC,
+    exp_full INTEGER,
+    last_release_at TIMESTAMPTZ,
+    server_now TIMESTAMPTZ
+) AS $$
+DECLARE
+    v_uid UUID := auth.uid();
+BEGIN
+    IF v_uid IS NULL THEN
+        RAISE EXCEPTION 'Необходимо войти в аккаунт';
+    END IF;
+    RETURN QUERY
+    SELECT s.user_miner_id, s.powered, s.rate, s.cap, s.amount, s.exp_full, s.last_release_at, NOW()
+    FROM public.miner_buffer_state(v_uid) s;
+END;
+$$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public;
 
 CREATE OR REPLACE FUNCTION public.activate_boost()
 RETURNS TABLE (boost_until TIMESTAMPTZ, boost_ready_at TIMESTAMPTZ) AS $$
@@ -756,6 +1011,9 @@ END $$;
 REVOKE ALL ON FUNCTION public.player_rate(UUID) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.office_buffer(UUID) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.settle_buffer(UUID) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.miner_buffer_state(UUID) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.release_miner(UUID) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.get_miner_buffers() FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.calculate_offline_earnings(UUID) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.sync_player_state(UUID) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.get_office_state() FROM PUBLIC, anon;
@@ -770,10 +1028,87 @@ GRANT EXECUTE ON FUNCTION public.calculate_offline_earnings(UUID) TO authenticat
 GRANT EXECUTE ON FUNCTION public.sync_player_state(UUID) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.get_office_state() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.claim_buffer() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.release_miner(UUID) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.get_miner_buffers() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.activate_boost() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.buy_miner(INTEGER) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.buy_generator(INTEGER, INTEGER) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.unlock_gen_slot() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.unlock_room(INTEGER) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.admin_set_progress(p_user UUID, p_level INTEGER, p_exp BIGINT)
+RETURNS TABLE (new_level INTEGER, new_exp BIGINT) AS $$
+BEGIN
+    IF p_level IS NULL OR p_level < 1 OR p_level > 1000 THEN
+        RAISE EXCEPTION 'Уровень должен быть от 1 до 1000';
+    END IF;
+    IF p_exp IS NULL OR p_exp < 0 THEN
+        RAISE EXCEPTION 'EXP не может быть отрицательным';
+    END IF;
+    UPDATE profiles
+    SET player_level = p_level,
+        exp = p_exp,
+        updated_at = NOW()
+    WHERE id = p_user;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Профиль не найден';
+    END IF;
+    RETURN QUERY SELECT p_level, p_exp;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
+
+CREATE OR REPLACE FUNCTION public.admin_reset_buffers(p_user UUID, p_credit BOOLEAN)
+RETURNS TABLE (amount NUMERIC, new_balance NUMERIC) AS $$
+DECLARE
+    v_pool NUMERIC;
+    v_miners NUMERIC;
+    v_amount NUMERIC;
+    v_balance NUMERIC;
+BEGIN
+    SELECT GREATEST(0, COALESCE(p.buffer_ovk, 0)) INTO v_pool FROM profiles p WHERE p.id = p_user FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Профиль не найден';
+    END IF;
+    SELECT COALESCE(SUM(s.amount), 0) INTO v_miners FROM public.miner_buffer_state(p_user) s;
+    v_amount := FLOOR((v_pool + v_miners) * 100000000) / 100000000;
+
+    UPDATE miner_buffers SET buffer_ovk = 0, buffer_at = NOW(), last_release_at = NOW() WHERE user_id = p_user;
+    UPDATE profiles
+    SET balance_ovk = balance_ovk + CASE WHEN p_credit THEN v_amount ELSE 0 END,
+        buffer_ovk = 0,
+        buffer_at = NOW(),
+        updated_at = NOW()
+    WHERE id = p_user
+    RETURNING balance_ovk INTO v_balance;
+
+    RETURN QUERY SELECT v_amount, v_balance;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
+
+CREATE OR REPLACE FUNCTION public.admin_grant_miner(p_user UUID, p_miner_id INTEGER, p_count INTEGER)
+RETURNS INTEGER AS $$
+BEGIN
+    IF p_count IS NULL OR p_count < 1 OR p_count > 20 THEN
+        RAISE EXCEPTION 'Количество должно быть от 1 до 20';
+    END IF;
+    PERFORM 1 FROM profiles WHERE id = p_user FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Профиль не найден';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM miners WHERE id = p_miner_id) THEN
+        RAISE EXCEPTION 'Майнер не найден в каталоге';
+    END IF;
+    INSERT INTO user_miners (user_id, miner_id, slot_index)
+    SELECT p_user, p_miner_id, NULL FROM generate_series(1, p_count);
+    RETURN p_count;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
+
+REVOKE ALL ON FUNCTION public.admin_set_progress(UUID, INTEGER, BIGINT) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.admin_reset_buffers(UUID, BOOLEAN) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.admin_grant_miner(UUID, INTEGER, INTEGER) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.admin_set_progress(UUID, INTEGER, BIGINT) TO service_role;
+GRANT EXECUTE ON FUNCTION public.admin_reset_buffers(UUID, BOOLEAN) TO service_role;
+GRANT EXECUTE ON FUNCTION public.admin_grant_miner(UUID, INTEGER, INTEGER) TO service_role;
 
 NOTIFY pgrst, 'reload schema';

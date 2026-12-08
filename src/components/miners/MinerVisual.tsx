@@ -13,7 +13,7 @@ interface MinerVisualProps {
   tier: number;
   isActive?: boolean;
   isPowerDeficit?: boolean;
-  size?: "xs" | "sm" | "md" | "lg";
+  size?: "xs" | "sm" | "md" | "lg" | "xl";
   className?: string;
   imageUrl?: string | null;
   rarity?: string | null;
@@ -143,6 +143,7 @@ export function MinerVisual({ minerId, tier, isActive = false, isPowerDeficit = 
     sm: "pmv-sm",
     md: "pmv-md",
     lg: "pmv-lg",
+    xl: "pmv-xl",
   }[size];
 
   if (imageUrl) {

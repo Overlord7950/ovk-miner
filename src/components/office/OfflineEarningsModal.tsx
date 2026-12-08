@@ -5,7 +5,7 @@ import { useSettings } from "@/context/SettingsContext";
 import { useSfx } from "@/hooks/useSfx";
 import { formatOVK } from "@/lib/utils";
 import { formatOfflineTime } from "@/lib/game/offline";
-import { BUFFER_CAP_MINUTES } from "@/lib/game/buffer";
+import { BUFFER_CAP_MINUTES, MINER_BUFFER_MINUTES } from "@/lib/game/buffer";
 import { Moon } from "lucide-react";
 import { useState } from "react";
 
@@ -58,7 +58,9 @@ export function OfflineEarningsModal() {
             <span className="px-label">OVK</span>
           </div>
           <p className="text-[11px] text-dark-muted">
-            Буфер вмещает до {BUFFER_CAP_MINUTES / 60} часов добычи. Сбор начисляет EXP по тиру майнеров.
+            {buffer.perMiner
+              ? `У каждого майнера свой буфер (~${Math.round(MINER_BUFFER_MINUTES / 6) / 10} ч добычи). Освобождение даёт EXP по тиру и прокачке.`
+              : `Буфер вмещает до ${BUFFER_CAP_MINUTES / 60} часов добычи. Сбор начисляет EXP по тиру майнеров.`}
           </p>
           <p className="text-[11px] text-dark-muted" aria-live="polite">
             {!buffer.ready
@@ -66,7 +68,11 @@ export function OfflineEarningsModal() {
               : buffer.claimable
               ? `В буфере: ${formatOVK(buffer.amount)} OVK (${Math.round(buffer.fill * 100)}%) · ${
                   buffer.claimExp > 0
-                    ? `+${buffer.claimExp} EXP (средний тир ${buffer.avgTier.toFixed(1)})`
+                    ? buffer.perMiner
+                      ? `+${buffer.claimExp} EXP`
+                      : `+${buffer.claimExp} EXP (средний тир ${buffer.avgTier.toFixed(1)})`
+                    : buffer.perMiner
+                    ? "EXP растёт с заполнением буферов"
                     : "EXP начисляется не чаще раза в 30 сек"
                 }`
               : "Буфер пуст — собирать пока нечего."}
@@ -77,7 +83,7 @@ export function OfflineEarningsModal() {
             onClick={() => void claim()}
             disabled={claiming || !buffer.claimable}
           >
-            {claiming ? "Сбор..." : "Собрать из буфера"}
+            {claiming ? "Сбор..." : buffer.perMiner ? "Собрать всё" : "Собрать из буфера"}
           </button>
           <button className="px-btn px-btn-md w-full" onClick={close}>
             Позже

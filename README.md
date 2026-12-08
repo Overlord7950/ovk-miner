@@ -22,7 +22,7 @@ npm install
    6. `admin-catalog-migration.sql` — генераторы, `user_generators`, `rack_items`, поля для контента из /admin
    7. `sell-miner-migration.sql` — атомарная продажа майнеров
    8. `progression-migration.sql` — прокачка +3, миссии, достижения, уровни и рейтинг
-   9. `economy-hardening-migration.sql` — **последней**: серверный буфер добычи, мини-буст, штраф 50% при дефиците мощности, атомарные покупки и защита баланса
+   9. `economy-hardening-migration.sql` — **последней**: серверный буфер добычи, мини-буст, штраф 50% при дефиците мощности, атомарные покупки и защита баланса. Создаёт таблицу `miner_buffers` (свой буфер у каждого майнера: ёмкость = доход × 500 мин, №1 вмещает 5 OVK и даёт 50 EXP), RPC `release_miner` / `get_miner_buffers` и админские RPC `admin_set_progress`, `admin_reset_buffers`, `admin_grant_miner`. Старый общий буфер переносится автоматически и забирается кнопкой «Собрать всё». Файл можно выполнять повторно
 
    Если какой-то шаг пропущен, игра покажет, какой именно файл нужно выполнить (например «Таблица user_generators не найдена. Выполните supabase/admin-catalog-migration.sql»).
 3. Скопируйте `.env.local.example` в `.env.local`:

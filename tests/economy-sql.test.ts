@@ -3,7 +3,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { SHOWCASE_MINER_IDS } from "../src/lib/game/showcase";
-import { BOOST_COOLDOWN_MS, BOOST_DURATION_MS, BOOST_PERCENT, BUFFER_CAP_MINUTES } from "../src/lib/game/buffer";
+import {
+  BOOST_COOLDOWN_MS,
+  BOOST_DURATION_MS,
+  BOOST_PERCENT,
+  MINER_BUFFER_MINUTES,
+  MINER_RELEASE_BASE_EXP,
+} from "../src/lib/game/buffer";
 import { DEFICIT_INCOME_FACTOR, getGeneratorSlotUpgradeCost } from "../src/lib/game/economy";
 
 const sql = readFileSync(join(process.cwd(), "supabase", "economy-hardening-migration.sql"), "utf8");
@@ -35,10 +41,12 @@ describe("economy hardening migration", () => {
   });
 
   it("keeps buffer and boost constants in sync with the client", () => {
-    const buffer = fnBody("office_buffer");
-    assert.ok(buffer.includes(`v_rate * ${BUFFER_CAP_MINUTES}`));
-    assert.ok(buffer.includes(`INTERVAL '${BOOST_DURATION_MS / 60_000} minutes'`));
-    assert.ok(buffer.includes(`${BOOST_PERCENT / 100} * v_overlap`));
+    const state = fnBody("miner_buffer_state");
+    assert.ok(state.includes(`INTERVAL '${BOOST_DURATION_MS / 60_000} minutes'`));
+    assert.ok(state.includes(`${BOOST_PERCENT / 100} * v_overlap`));
+    assert.ok(fnBody("miner_buffer_cap").includes(`* ${MINER_BUFFER_MINUTES}`));
+    assert.ok(fnBody("miner_release_exp").includes(`ROUND(${MINER_RELEASE_BASE_EXP} *`));
+    assert.ok(fnBody("office_buffer").includes("miner_buffer_state(p_user)"));
     const boost = fnBody("activate_boost");
     assert.ok(boost.includes(`INTERVAL '${BOOST_DURATION_MS / 60_000} minutes'`));
     assert.ok(boost.includes(`INTERVAL '${BOOST_COOLDOWN_MS / 60_000} minutes'`));
@@ -82,17 +90,45 @@ describe("economy hardening migration", () => {
     assert.ok(fnBody("settle_buffer_on_change").includes("pg_trigger_depth() <= 1"));
   });
 
-  it("rate-limits claim exp", () => {
+  it("collects every miner buffer and the legacy pool in claim_buffer", () => {
     const claim = fnBody("claim_buffer");
-    assert.ok(claim.includes("INTERVAL '30 seconds'"));
+    assert.ok(claim.includes("lock_active_profile(v_uid)"));
+    assert.ok(claim.includes("miner_buffer_state(v_uid)"));
+    assert.ok(claim.includes("FLOOR((v_pool + v_miners) * 100000000) / 100000000"));
     assert.ok(claim.includes("buffer_ovk = 0"));
-    assert.ok(claim.includes("LEAST(500"));
+    assert.ok(claim.includes("LEAST(1, s.amount / s.cap)"));
   });
 
-  it("averages claim tier only over miners that actually mine", () => {
-    const claim = fnBody("claim_buffer");
-    assert.ok(claim.includes("um.slot_index < v_capacity"));
-    assert.ok(claim.includes("LEAST(48, GREATEST(0, COALESCE(p.office_slots, 6)))"));
-    assert.ok(claim.includes("FLOOR(COALESCE(v_amount, 0) * 100000000) / 100000000"));
+  it("releases a single owned miner atomically", () => {
+    const release = fnBody("release_miner");
+    assert.ok(release.includes("lock_active_profile(v_uid)"));
+    assert.ok(release.includes("um.user_id = v_uid"));
+    assert.ok(release.includes("FLOOR(COALESCE(v_amount, 0) * 100000000) / 100000000"));
+    assert.ok(release.includes("LEAST(1, v_amount / v_cap)"));
+    assert.ok(release.includes("grant_exp(v_uid, v_gain)"));
+    assert.ok(sql.includes("GRANT EXECUTE ON FUNCTION public.release_miner(UUID) TO authenticated;"));
+  });
+
+  it("only mines into buffers of placed miners inside the capacity", () => {
+    const state = fnBody("miner_buffer_state");
+    assert.ok(state.includes("rec.slot < v_capacity"));
+    assert.ok(state.includes("LEAST(48, GREATEST(0, COALESCE(p.office_slots, 6)))"));
+    assert.ok(state.includes("rec.income * 0.5 * v_mult"));
+    assert.ok(state.includes("LEAST(v_cap, v_buf + v_rate"));
+  });
+
+  it("keeps buffered OVK when a miner is deleted and migrates the old pool once", () => {
+    const trigger = fnBody("settle_buffer_on_change");
+    assert.ok(trigger.includes("buffer_ovk = GREATEST(0, COALESCE(buffer_ovk, 0)) + v_amount"));
+    assert.ok(trigger.includes("DELETE FROM miner_buffers WHERE user_miner_id = OLD.id"));
+    assert.ok(sql.includes("IF to_regclass('public.miner_buffers') IS NULL THEN"));
+    assert.ok(sql.includes("ON public.miner_buffers FOR SELECT"));
+  });
+
+  it("restricts admin RPCs to the service role", () => {
+    for (const sig of ["admin_set_progress(UUID, INTEGER, BIGINT)", "admin_reset_buffers(UUID, BOOLEAN)", "admin_grant_miner(UUID, INTEGER, INTEGER)"]) {
+      assert.ok(sql.includes(`REVOKE ALL ON FUNCTION public.${sig} FROM PUBLIC, anon, authenticated;`), sig);
+      assert.ok(sql.includes(`GRANT EXECUTE ON FUNCTION public.${sig} TO service_role;`), sig);
+    }
   });
 });

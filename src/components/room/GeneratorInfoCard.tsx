@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { GeneratorVisual } from "@/components/generators/GeneratorVisual";
 import { UpgradeBadge } from "@/components/miners/UpgradeBadge";
 import { MinerSellConfirm } from "./MinerSellConfirm";
+import { InspectStage } from "./InspectStage";
 import { getMinerSellPrice } from "@/lib/game/economy";
 import {
   GENERATOR_UPGRADE_OUTPUT,
@@ -91,32 +92,45 @@ export function GeneratorInfoCard({
         </button>
       </div>
 
-      <div className="flex gap-3 p-3">
-        <div className="miner-info-visual">
-          <GeneratorVisual
-            generatorId={generator.id}
-            tier={generator.tier}
-            iconKey={generator.icon_key}
-            imageUrl={generator.image_url}
-            isActive={isSlotActive}
-            size="md"
-          />
-        </div>
+      <InspectStage
+        caption={`#${generator.id} · T${generator.tier} · слот ${userGenerator.slot_index}${level > 0 ? ` · +${level}` : ""}`}
+        tone={!isSlotActive ? "off" : offMiners > 0 ? "warn" : "ok"}
+      >
+        <GeneratorVisual
+          generatorId={generator.id}
+          tier={generator.tier}
+          iconKey={generator.icon_key}
+          imageUrl={generator.image_url}
+          isActive={isSlotActive}
+          size="xl"
+        />
+      </InspectStage>
 
-        <dl className="miner-info-stats flex-1 min-w-0">
-          <dt>Статус</dt>
-          <dd className={cn("flex items-center gap-1", isSlotActive ? "text-px-green" : "text-px-red")}>
-            {isSlotActive ? <Zap className="w-3 h-3" /> : <ZapOff className="w-3 h-3" />}
-            {isSlotActive ? "Работает" : "Слот закрыт"}
-          </dd>
-          <dt>Слот</dt>
-          <dd>#{userGenerator.slot_index}</dd>
-          <dt>Выработка</dt>
-          <dd className="text-yellow-400">{formatPower(output)}</dd>
-          <dt>Цена</dt>
-          <dd className="text-ovk-400">{formatOVK(generator.price_ovk)} OVK</dd>
-        </dl>
-      </div>
+      <dl className="miner-info-stats miner-info-grid">
+        <dt>Статус</dt>
+        <dd className={cn("flex items-center gap-1", isSlotActive ? "text-px-green" : "text-px-red")}>
+          {isSlotActive ? <Zap className="w-3 h-3" /> : <ZapOff className="w-3 h-3" />}
+          {isSlotActive ? "Работает" : "Слот закрыт — не выдаёт мощность"}
+        </dd>
+        <dt>Модель</dt>
+        <dd>
+          №{generator.id} · тир {generator.tier} · +{level}/+{MAX_UPGRADE_LEVEL}
+        </dd>
+        <dt>Слот</dt>
+        <dd>#{userGenerator.slot_index}</dd>
+        <dt>Выработка</dt>
+        <dd className="text-yellow-400">{formatPower(output)}</dd>
+        <dt>Доля сети</dt>
+        <dd>{(share * 100).toFixed(1)}% от {formatPower(availablePower)}</dd>
+        <dt>Баланс</dt>
+        <dd className={availablePower >= demandPower ? "text-px-green" : "text-px-red"}>
+          {availablePower >= demandPower
+            ? `запас ${formatPower(availablePower - demandPower)}`
+            : `дефицит ${formatPower(demandPower - availablePower)} · −50% у ${offMiners} майн.`}
+        </dd>
+        <dt>Цена</dt>
+        <dd className="text-ovk-400">{formatOVK(generator.price_ovk)} OVK</dd>
+      </dl>
 
       <div className="gen-load-row">
         <div className="flex items-center justify-between gap-2">
@@ -137,7 +151,7 @@ export function GeneratorInfoCard({
         {offMiners > 0 && (
           <p className="miner-info-hint !mx-0 !mb-0 mt-2 flex items-start gap-1">
             <AlertTriangle className="w-3 h-3 shrink-0 mt-0.5" />
-            Дефицит мощности: {offMiners} майнер(ов) отключены и не приносят доход. Прокачайте или купите генератор.
+            Дефицит мощности: {offMiners} майнер(ов) без питания добывают только 50%. Прокачайте или купите генератор.
           </p>
         )}
       </div>

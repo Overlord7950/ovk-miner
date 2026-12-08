@@ -340,13 +340,20 @@ function drawKeyboard(c: PixelCanvas, frame: number) {
   c.hline(x0 + 1, 43, w - 2, K);
   c.vline(x0, 44, 3, K);
   c.vline(x0 + w - 1, 44, 3, K);
-  c.rect(x0 + 1, 44, w - 2, 3, PX.metal2);
-  for (let x = x0 + 2; x < x0 + w - 2; x++) {
-    if (x % 2 === 0) c.px(x, 44, PX.metal5);
-    if (x % 2 === 1) c.px(x, 45, PX.metal4);
+  c.rect(x0 + 1, 44, w - 2, 3, PX.metal1);
+  for (let row = 0; row < 2; row++) {
+    const y = 44 + row;
+    const offset = row;
+    for (let x = x0 + 2 + offset; x < x0 + w - 2; x += 2) {
+      const rgb = RGB_CYCLE[(Math.floor((x - x0) / 4) + frame + row) % RGB_CYCLE.length];
+      c.px(x, y, row === 0 ? PX.metal5 : PX.metal4);
+      if ((x + frame) % 7 === 0) c.px(x, y, withAlpha(rgb, 0.9));
+    }
   }
-  c.hline(x0 + 10, 46, 13, PX.metal4);
-  c.hline(x0 + 1, 47, w - 2, PX.metal1);
+  c.hline(x0 + 9, 46, 15, PX.metal4);
+  c.px(x0 + 2, 46, PX.metal3);
+  c.px(x0 + w - 3, 46, PX.metal3);
+  c.hline(x0 + 1, 47, w - 2, PX.metal0);
   const pressed = [
     [x0 + 4, 44],
     [x0 + 27, 45],
@@ -354,6 +361,21 @@ function drawKeyboard(c: PixelCanvas, frame: number) {
     [x0 + 28, 44],
   ][frame % ANIM_FRAMES];
   c.px(pressed[0], pressed[1], PX.green3);
+  c.px(pressed[0], pressed[1] + 1, PX.green1);
+}
+
+function drawLamp(c: PixelCanvas, on: boolean) {
+  const bx = 24;
+  c.rect(bx, 39, 8, 2, K);
+  c.hline(bx + 1, 39, 6, PX.metal3);
+  c.vline(bx + 3, 28, 11, K);
+  c.vline(bx + 4, 28, 11, PX.metal4);
+  c.hline(bx + 4, 27, 6, K);
+  c.hline(bx + 4, 28, 5, PX.metal3);
+  c.rect(bx + 8, 26, 6, 4, K);
+  c.rect(bx + 9, 26, 4, 3, PX.accent1);
+  c.hline(bx + 9, 26, 4, "#ff7a8a");
+  c.hline(bx + 9, 30, 4, on ? PX.gold2 : PX.metal3);
 }
 
 function drawChair(c: PixelCanvas) {
@@ -381,6 +403,10 @@ function drawChair(c: PixelCanvas) {
   c.rect(bx + 1, by, bw - 2, bh, K);
   c.rect(bx, by + 1, bw, bh - 1, K);
   c.rect(bx + 1, by + 1, bw - 2, bh - 1, PX.chair2);
+  c.rect(bx + 6, by - 4, bw - 12, 4, K);
+  c.rect(bx + 7, by - 3, bw - 14, 3, PX.chair2);
+  c.hline(bx + 7, by - 3, bw - 14, PX.chair3);
+  c.hline(bx + 9, by - 2, bw - 18, PX.accent1);
   c.hline(bx + 2, by + 1, bw - 4, PX.chair3);
   c.vline(bx + 1, by + 2, bh - 3, PX.chair3);
   c.vline(bx + bw - 2, by + 2, bh - 3, PX.chair1);
@@ -476,6 +502,9 @@ function drawAmbient(c: PixelCanvas, frame: number, alert: boolean) {
   c.dither(42, 4, 2, 38, glowEdge, frame % 2);
   c.dither(101, 4, 2, 38, glowEdge, frame % 2);
 
+  if (!alert || frame % 2 === 0) {
+    c.dither(32, 37, 7, 4, "rgba(255,216,77,0.35)", frame % 2);
+  }
   c.rect(12, 63, 65, 22, PX.shadowSoft);
   c.rect(3, 85, 105, 2, PX.shadow);
   c.dither(3, 87, 105, 1, PX.shadow);
@@ -532,9 +561,11 @@ function buildWorkstation(frame: number, alert: boolean): IPixelFrame {
   base.blit(98, 30, SPEAKER, SPEAKER_LEGEND);
   base.blit(9, 35, MUG, MUG_LEGEND);
   base.blit(20, 41, PAPERS, PAPERS_LEGEND);
+  drawLamp(base, !alert || frame % 2 === 0);
   drawKeyboard(base, frame);
-  base.rect(70, 44, 12, 4, PX.metal0);
-  base.hline(70, 47, 12, K);
+  base.rect(69, 44, 14, 4, PX.metal0);
+  base.hline(69, 44, 14, withAlpha(RGB_CYCLE[frame % RGB_CYCLE.length], 0.55));
+  base.hline(69, 47, 14, K);
   const mouseShift = [0, 0, 1, 1][frame % ANIM_FRAMES];
   base.blit(73 + mouseShift, 42, MOUSE, MOUSE_LEGEND);
   base.px(77 + mouseShift, 43, frame % 2 === 0 ? PX.green2 : PX.white0);

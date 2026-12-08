@@ -69,6 +69,8 @@ export function PixelRoom() {
     decorCatalog,
     buffer,
     claimEarnings,
+    releaseMiner,
+    minerBuffers,
     activateMiningBoost,
     refreshMiners,
     refreshProfile,
@@ -88,6 +90,7 @@ export function PixelRoom() {
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [roomSwitching, setRoomSwitching] = useState(false);
   const [claiming, setClaiming] = useState(false);
+  const [releasingId, setReleasingId] = useState<string | null>(null);
   const [boosting, setBoosting] = useState(false);
   const [minerBusyId, setMinerBusyId] = useState<string | null>(null);
   const [sellingId, setSellingId] = useState<string | null>(null);
@@ -330,6 +333,27 @@ export function PixelRoom() {
     } else {
       sfx("error");
       placement.notify(false, result.message || "Не удалось собрать — попробуйте ещё раз");
+    }
+  };
+
+  const handleRelease = async (um: UserMiner) => {
+    if (releasingId) return;
+    const view = minerBuffers[um.id];
+    if (!view?.claimable) {
+      sfx("error");
+      placement.notify(false, "Буфер майнера пуст — он ещё не накопил OVK");
+      return;
+    }
+    setReleasingId(um.id);
+    const result = await releaseMiner(um.id);
+    setReleasingId(null);
+    if (result.success) {
+      sfx("block");
+      const exp = result.expGained ? ` · +${result.expGained} EXP` : "";
+      placement.notify(true, `Освобождено ${formatOVKRate(result.amount ?? 0)} OVK${exp}`);
+    } else {
+      sfx("error");
+      placement.notify(false, result.message || "Не удалось освободить буфер майнера");
     }
   };
 
@@ -602,7 +626,6 @@ export function PixelRoom() {
             }
           >
             {(equippedDecor.wall || pxScale <= 0) && <div className="rc-wall-grid" />}
-            <div className="rc-wall-conduit" />
             <div className="rc-baseboard" />
           </div>
 
@@ -882,6 +905,9 @@ export function PixelRoom() {
           bufferFill={buffer.fill}
           claimExp={claimExp}
           canClaimBuffer={buffer.claimable}
+          minerBuffer={minerBuffers[focusedMiner.id]}
+          onRelease={() => void handleRelease(focusedMiner)}
+          isReleasing={releasingId === focusedMiner.id}
           isClaiming={claiming}
           isMoving={armedId === focusedMiner.id}
           isPending={placement.pendingId === focusedMiner.id || minerBusyId === focusedMiner.id}

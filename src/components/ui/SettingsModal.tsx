@@ -5,7 +5,7 @@ import { useSettings } from "@/context/SettingsContext";
 import { useMusic, MusicPreset } from "@/context/MusicContext";
 import { useGame } from "@/context/GameContext";
 import { changeUsername } from "@/actions/miners";
-import { X, Volume2, VolumeX, Sparkles, Eye, Grid3X3, Hash, Bell, RotateCcw, Music, Music2, User, Check, Loader2 } from "lucide-react";
+import { X, Volume2, VolumeX, Sparkles, Eye, Grid3X3, Hash, Bell, BellRing, Gauge, MonitorSmartphone, RotateCcw, Music, Music2, User, Check, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface ToggleProps {
@@ -212,6 +212,14 @@ export function SettingsModal() {
               iconOn={<Sparkles className="w-5 h-5 text-yellow-400" />}
               iconOff={<Sparkles className="w-5 h-5 text-gray-500" />}
             />
+            <Toggle
+              enabled={settings.lowEffects}
+              onChange={(v) => updateSetting("lowEffects", v)}
+              label="Экономия ресурсов"
+              description="Без подсветки и фоновых эффектов — для слабых телефонов"
+              iconOn={<Gauge className="w-5 h-5 text-orange-400" />}
+              iconOff={<Gauge className="w-5 h-5 text-gray-500" />}
+            />
           </div>
 
           <div className="settings-section">
@@ -251,6 +259,28 @@ export function SettingsModal() {
               description="Показывать заработок за время отсутствия"
               iconOn={<Bell className="w-5 h-5 text-green-400" />}
               iconOff={<Bell className="w-5 h-5 text-gray-500" />}
+            />
+            <Toggle
+              enabled={settings.bufferAlerts}
+              onChange={(v) => updateSetting("bufferAlerts", v)}
+              label="Полный буфер"
+              description="Сообщать, когда майнер заполнил буфер и ждёт освобождения"
+              iconOn={<BellRing className="w-5 h-5 text-yellow-400" />}
+              iconOff={<BellRing className="w-5 h-5 text-gray-500" />}
+            />
+            <Toggle
+              enabled={settings.systemNotifications}
+              onChange={(v) => {
+                if (v && typeof window !== "undefined" && "Notification" in window && Notification.permission === "default") {
+                  void Notification.requestPermission().then((perm) => updateSetting("systemNotifications", perm === "granted"));
+                  return;
+                }
+                updateSetting("systemNotifications", v);
+              }}
+              label="Системные уведомления"
+              description="Уведомления браузера, когда вкладка свернута"
+              iconOn={<MonitorSmartphone className="w-5 h-5 text-cyan-400" />}
+              iconOff={<MonitorSmartphone className="w-5 h-5 text-gray-500" />}
             />
           </div>
         </div>

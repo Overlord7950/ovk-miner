@@ -17,6 +17,8 @@ import {
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { AdminContentCreator } from "@/components/admin/AdminContentCreator";
+import { AdminGameTools } from "@/components/admin/AdminGameTools";
+import { AdminPlayerTools } from "@/components/admin/AdminPlayerTools";
 import {
   Shield,
   Users,
@@ -48,6 +50,8 @@ interface Player {
   ban_reason: string | null;
   created_at: string;
   updated_at: string;
+  player_level?: number | null;
+  exp?: number | null;
 }
 
 interface EditState {
@@ -270,6 +274,8 @@ export default function AdminPage() {
 
       <main className="max-w-7xl mx-auto px-4 py-8">
         <AdminContentCreator />
+
+        <AdminGameTools />
 
         <div className="mb-8 px-panel p-6">
           <div className="flex items-center gap-3 mb-4">
@@ -665,6 +671,14 @@ export default function AdminPage() {
                   </div>
                 )}
               </div>
+
+              <AdminPlayerTools
+                key={selectedPlayer.id}
+                playerId={selectedPlayer.id}
+                level={selectedPlayer.player_level}
+                exp={selectedPlayer.exp}
+                onChanged={() => void loadPlayers()}
+              />
 
               {error && (
                 <div className="p-3 bg-red-500/10 border border-red-500/30 rounded-lg text-red-400 text-sm">

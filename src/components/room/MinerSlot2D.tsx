@@ -69,7 +69,7 @@ export function MinerSlot2D({
   const [isRemoving, setIsRemoving] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
-  const { updateUserMiner, refreshProfile } = useGame();
+  const { updateUserMiner, refreshProfile, minerBuffers } = useGame();
   const { settings } = useSettings();
   const sfx = useSfx();
 
@@ -149,6 +149,7 @@ export function MinerSlot2D({
     );
   }
 
+  const minerBuffer = minerBuffers[userMiner.id];
   const rarityStyle = RARITY_COLORS[rarity];
   const animate = settings.animations;
   const draggable = Boolean(onDragStartMiner) && !isPending;
@@ -210,8 +211,12 @@ export function MinerSlot2D({
         )}
       </button>
 
-      <span className="pxs-status-led" aria-hidden />
       <UpgradeBadge level={userMiner.upgrade_level} className="pxs-upgrade-badge" />
+      {minerBuffer?.isFull && (
+        <span className="pxs-full-flag" title="Буфер майнера заполнен — освободите OVK" aria-label="Буфер заполнен">
+          !
+        </span>
+      )}
 
       <MinerVisual
         minerId={miner.id}
@@ -223,6 +228,11 @@ export function MinerSlot2D({
         isPowerDeficit={isPowerDeficit}
         size="sm"
       />
+      {minerBuffer && (
+        <span className={cn("pxs-fillbar", minerBuffer.isFull && "pxs-fillbar-full")} aria-hidden>
+          <i style={{ width: `${Math.round(minerBuffer.fill * 100)}%` }} />
+        </span>
+      )}
     </div>
   );
 }

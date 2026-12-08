@@ -82,3 +82,76 @@ export function bufferAlertKey(userId: string): string {
 export function bufferCycleId(lastClaimAt: string | null): string {
   return lastClaimAt ?? "initial";
 }
+
+export const MINER_BUFFER_MINUTES = 500;
+export const MINER_RELEASE_BASE_EXP = 50;
+
+export interface IMinerBufferSnapshot {
+  userMinerId: string;
+  powered: boolean;
+  rate: number;
+  cap: number;
+  amount: number;
+  expFull: number;
+  lastReleaseAt: string | null;
+}
+
+export interface IMinerBufferProjection {
+  amount: number;
+  cap: number;
+  rate: number;
+  fill: number;
+  isFull: boolean;
+  claimable: boolean;
+  expFull: number;
+  expGain: number;
+  powered: boolean;
+  lastReleaseAt: string | null;
+}
+
+export function getMinerBufferCap(income: number): number {
+  if (!Number.isFinite(income) || income <= 0) return 0;
+  return income * MINER_BUFFER_MINUTES;
+}
+
+export function getMinerReleaseExp(tier: number, upgradeLevel: number): number {
+  const t = Number.isFinite(tier) ? Math.max(1, Math.floor(tier)) : 1;
+  const l = Number.isFinite(upgradeLevel) ? Math.min(3, Math.max(0, Math.floor(upgradeLevel))) : 0;
+  return Math.round(MINER_RELEASE_BASE_EXP * (1 + (t - 1) * 0.5) * (1 + 0.25 * l));
+}
+
+export function getMinerReleaseGain(expFull: number, amount: number, cap: number): number {
+  const claimable = getClaimableAmount(amount);
+  if (!Number.isFinite(cap) || cap <= 0 || claimable <= 0 || !Number.isFinite(expFull) || expFull <= 0) return 0;
+  return Math.floor(expFull * Math.min(1, claimable / cap));
+}
+
+export function projectMinerBuffer(snapshot: IMinerBufferSnapshot, at: number, now: number, boostUntil: number | null): IMinerBufferProjection {
+  const base = Math.max(0, Number.isFinite(snapshot.amount) ? snapshot.amount : 0);
+  const cap = Math.max(0, Number.isFinite(snapshot.cap) ? snapshot.cap : 0);
+  const rate = Math.max(0, Number.isFinite(snapshot.rate) ? snapshot.rate : 0);
+  const minutes = Math.max(0, now - at) / 60_000;
+  const overlap = getBoostOverlapMinutes(at, now, boostUntil);
+  const amount = rate > 0 ? Math.max(base, Math.min(cap, base + rate * (minutes + (BOOST_PERCENT / 100) * overlap))) : base;
+  const fill = cap > 0 ? Math.min(1, amount / cap) : amount > 0 ? 1 : 0;
+  return {
+    amount,
+    cap,
+    rate,
+    fill,
+    isFull: cap > 0 && amount >= cap * 0.999,
+    claimable: isBufferClaimable(amount),
+    expFull: snapshot.expFull,
+    expGain: getMinerReleaseGain(snapshot.expFull, amount, cap),
+    powered: snapshot.powered,
+    lastReleaseAt: snapshot.lastReleaseAt,
+  };
+}
+
+export function minerAlertKey(userId: string): string {
+  return `ovk-miner-full:${userId}`;
+}
+
+export function minerCycleId(userMinerId: string, lastReleaseAt: string | null): string {
+  return `${userMinerId}@${lastReleaseAt ?? "initial"}`;
+}

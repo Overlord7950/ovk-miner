@@ -9,6 +9,9 @@ export interface UserSettings {
   showGrid: boolean;
   compactNumbers: boolean;
   offlineNotifications: boolean;
+  bufferAlerts: boolean;
+  systemNotifications: boolean;
+  lowEffects: boolean;
 }
 
 const DEFAULT_SETTINGS: UserSettings = {
@@ -18,6 +21,9 @@ const DEFAULT_SETTINGS: UserSettings = {
   showGrid: false,
   compactNumbers: false,
   offlineNotifications: true,
+  bufferAlerts: true,
+  systemNotifications: false,
+  lowEffects: false,
 };
 
 const STORAGE_KEY = "ovk_miner_settings";
@@ -38,8 +44,14 @@ function loadSettings(): UserSettings {
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
     if (stored) {
-      const parsed = JSON.parse(stored);
-      return { ...DEFAULT_SETTINGS, ...parsed };
+      const parsed: unknown = JSON.parse(stored);
+      if (!parsed || typeof parsed !== "object") return DEFAULT_SETTINGS;
+      const next: UserSettings = { ...DEFAULT_SETTINGS };
+      for (const key of Object.keys(DEFAULT_SETTINGS) as Array<keyof UserSettings>) {
+        const value = (parsed as Record<string, unknown>)[key];
+        if (typeof value === "boolean") next[key] = value;
+      }
+      return next;
     }
   } catch {}
   return DEFAULT_SETTINGS;
@@ -67,6 +79,13 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
       saveSettings(settings);
     }
   }, [settings, isHydrated]);
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const root = document.documentElement;
+    root.dataset.motion = settings.animations ? "on" : "off";
+    root.dataset.effects = settings.lowEffects ? "low" : "full";
+  }, [settings.animations, settings.lowEffects]);
 
   const updateSetting = useCallback(<K extends keyof UserSettings>(key: K, value: UserSettings[K]) => {
     setSettings(prev => ({ ...prev, [key]: value }));

@@ -12,7 +12,7 @@ interface GeneratorVisualProps {
   tier: number;
   iconKey: string;
   isActive?: boolean;
-  size?: "sm" | "md" | "lg";
+  size?: "sm" | "md" | "lg" | "xl";
   className?: string;
   imageUrl?: string | null;
 }
@@ -50,6 +50,7 @@ export function GeneratorVisual({ generatorId, tier, iconKey, isActive = false, 
     sm: "pgv-sm",
     md: "pgv-md",
     lg: "pgv-lg",
+    xl: "pgv-xl",
   };
 
   if (imageUrl) {

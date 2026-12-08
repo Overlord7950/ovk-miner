@@ -18,7 +18,19 @@ async function authed() {
   return { supabase, user };
 }
 
+export interface IMinerBufferRow {
+  userMinerId: string;
+  powered: boolean;
+  rate: number;
+  cap: number;
+  amount: number;
+  expFull: number;
+  lastReleaseAt: string | null;
+}
+
 export interface IOfficeState {
+  pool: number;
+  miners: IMinerBufferRow[] | null;
   amount: number;
   rate: number;
   cap: number;
@@ -54,7 +66,12 @@ function first<T>(data: unknown): T | undefined {
 export async function getOfficeState(): Promise<{ data?: IOfficeState; error?: string }> {
   const { supabase, user } = await authed();
   if (!user) return { error: "Необходимо войти в аккаунт" };
-  const { data, error } = await supabase.rpc("get_office_state");
+  const [office, minerRes, poolRes] = await Promise.all([
+    supabase.rpc("get_office_state"),
+    supabase.rpc("get_miner_buffers"),
+    supabase.from("profiles").select("buffer_ovk").eq("id", user.id).maybeSingle(),
+  ]);
+  const { data, error } = office;
   if (error) return { error: isMissing(error) ? MIGRATION_HINT : rpcErrorMessage(error, "Не удалось получить состояние офиса") };
   const row = first<{
     amount: number | string;
@@ -67,8 +84,30 @@ export async function getOfficeState(): Promise<{ data?: IOfficeState; error?: s
     server_now: string;
   }>(data);
   if (!row) return { error: "Профиль не найден" };
+  const minerRows = minerRes.error
+    ? null
+    : ((minerRes.data ?? []) as Array<{
+        user_miner_id: string;
+        powered: boolean;
+        rate: number | string;
+        cap: number | string;
+        amount: number | string;
+        exp_full: number | string;
+        last_release_at: string | null;
+      }>).map((m) => ({
+        userMinerId: m.user_miner_id,
+        powered: Boolean(m.powered),
+        rate: Number(m.rate) || 0,
+        cap: Number(m.cap) || 0,
+        amount: Math.max(0, Number(m.amount) || 0),
+        expFull: Number(m.exp_full) || 0,
+        lastReleaseAt: m.last_release_at,
+      }));
+  const pool = minerRows && !poolRes.error ? Math.max(0, Number(poolRes.data?.buffer_ovk) || 0) : 0;
   return {
     data: {
+      pool,
+      miners: minerRows,
       amount: Number(row.amount) || 0,
       rate: Number(row.rate) || 0,
       cap: Number(row.cap) || 0,
@@ -94,6 +133,30 @@ export async function claimBuffer(): Promise<IClaimBufferResult> {
   return {
     success: true,
     message: "OVK собран",
+    amount: Number(row.amount),
+    newBalance: Number(row.new_balance),
+    expGained: Number(row.exp_gained) || 0,
+    exp: Number(row.new_exp),
+    level: Number(row.new_level),
+  };
+}
+
+export async function releaseMinerBuffer(userMinerId: string): Promise<IClaimBufferResult> {
+  if (typeof userMinerId !== "string" || !/^[0-9a-f-]{36}$/i.test(userMinerId)) {
+    return { success: false, message: "Некорректный майнер" };
+  }
+  const { supabase, user } = await authed();
+  if (!user) return { success: false, message: "Необходимо войти в аккаунт" };
+  const { data, error } = await supabase.rpc("release_miner", { p_user_miner_id: userMinerId });
+  if (error) {
+    return { success: false, message: isMissing(error) ? MIGRATION_HINT : rpcErrorMessage(error, "Не удалось освободить буфер майнера") };
+  }
+  const row = first<{ amount: number | string; new_balance: number | string; exp_gained: number; new_exp: number | string; new_level: number }>(data);
+  if (!row) return { success: false, message: "Не удалось освободить буфер майнера" };
+  revalidatePath("/office");
+  return {
+    success: true,
+    message: "Буфер майнера освобождён",
     amount: Number(row.amount),
     newBalance: Number(row.new_balance),
     expGained: Number(row.exp_gained) || 0,
