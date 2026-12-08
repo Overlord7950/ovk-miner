@@ -3,8 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { getAdminSession } from "@/lib/admin/session";
 import { getServiceSupabase } from "@/lib/admin/service";
+import { CATALOG_TABLES, isCatalogKind, validateCatalogId } from "@/lib/admin/tools";
+import { MAX_SHEET_FRAMES, withFramesHint } from "@/lib/pixel/sprite-sheet";
 import {
   makeDecorKey,
+  parseSprite,
   validateDecorDraft,
   validateGeneratorDraft,
   validateMinerDraft,
@@ -221,4 +224,30 @@ export async function createRackItem(draft: IRackDraft): Promise<IAdminCreateRes
 
   revalidateGame();
   return { success: true, message: `Стеллаж «${parsed.value.name}» (${parsed.value.capacity} мест) добавлен` };
+}
+
+export async function adminSetSpriteFrames(kind: unknown, rawId: unknown, rawFrames: unknown): Promise<IAdminCreateResult> {
+  const session = await getAdminSession();
+  if (!session) return { success: false, error: "Unauthorized" };
+  if (!isCatalogKind(kind)) return { success: false, error: "Неизвестный тип позиции" };
+  const id = validateCatalogId(kind, rawId);
+  if (!id.ok) return { success: false, error: id.error };
+  const frames = rawFrames === null || rawFrames === "" ? null : Number(rawFrames);
+  if (frames !== null && (!Number.isInteger(frames) || frames < 1 || frames > MAX_SHEET_FRAMES)) {
+    return { success: false, error: `Кадров: от 1 до ${MAX_SHEET_FRAMES} или авто` };
+  }
+  const { table, idColumn } = CATALOG_TABLES[kind];
+  const supabase = getServiceSupabase();
+  const { data, error } = await supabase.from(table).select("image_url").eq(idColumn, id.value).maybeSingle();
+  if (error) return { success: false, error: describeDbError(error) };
+  if (!data) return { success: false, error: "Позиция не найдена" };
+  const current = String((data as { image_url?: string | null }).image_url ?? "");
+  if (!current) return { success: false, error: "У позиции нет спрайта" };
+  const next = withFramesHint(current, frames);
+  const checked = parseSprite(next);
+  if (!checked.ok) return { success: false, error: checked.error };
+  const { error: updateError } = await supabase.from(table).update({ image_url: checked.value }).eq(idColumn, id.value);
+  if (updateError) return { success: false, error: describeDbError(updateError) };
+  revalidateGame();
+  return { success: true, message: frames === null ? "Кадры: автоопределение" : `Кадров в спрайт-листе: ${frames}` };
 }

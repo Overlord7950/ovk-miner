@@ -11,8 +11,16 @@ export const SHEET_FRAME_MS = 120;
 export const MAX_SHEET_FRAMES = 32;
 const MIN_SHEET_RATIO = 1.75;
 
+const DATA_FRAMES = /#frames=(\d{1,2})$/i;
+
 export function parseFramesHint(src: string | null | undefined): number | null {
-  if (!src || src.startsWith("data:")) return null;
+  if (!src) return null;
+  if (src.startsWith("data:")) {
+    const m = DATA_FRAMES.exec(src);
+    if (!m) return null;
+    const n = Number(m[1]);
+    return Number.isInteger(n) && n >= 1 && n <= MAX_SHEET_FRAMES ? n : null;
+  }
   const query = /[?#&]frames=(\d{1,2})\b/i.exec(src);
   const strip = /[_-]strip(\d{1,2})(?=\.[a-z0-9]+(?:[?#]|$))/i.exec(src);
   const raw = query?.[1] ?? strip?.[1];
@@ -68,6 +76,24 @@ export function resolveSpriteUrl(raw: string | null | undefined): string | null 
     return /\.[a-z0-9]{2,5}$/i.test(path) ? `/${path}` : `/${path}.png`;
   }
   return null;
+}
+
+export function stripFramesHint(src: string): string {
+  if (src.startsWith("data:")) return src.replace(/#.*$/, "");
+  return src
+    .replace(/#frames=\d{1,2}$/i, "")
+    .replace(/([?&])frames=\d{1,2}(&|$)/i, (_m: string, lead: string, tail: string) => (tail ? lead : ""))
+    .replace(/[?&]$/, "");
+}
+
+export function withFramesHint(src: string, frames: number | null): string {
+  const base = stripFramesHint(src.trim());
+  if (!base || frames === null || !Number.isInteger(frames) || frames < 1 || frames > MAX_SHEET_FRAMES) return base;
+  return `${base}#frames=${frames}`;
+}
+
+export function spriteLoadUrl(src: string): string {
+  return src.startsWith("data:") ? src.replace(/#.*$/, "") : src;
 }
 
 export function sheetFrameIndex(tick: number, frames: number): number {
@@ -398,7 +424,14 @@ export function analyzeSpriteSheet(
   const hint = options.hint ?? null;
   const cropFor = (frames: number): ISpriteCrop =>
     usable && data ? findContentCrop(data, w, h, frames) : { x: 0, y: 0, w: Math.max(1, Math.floor(w / frames)), h };
-  if (hint && hint > 1 && w >= hint) return finish(hint, w, h, cropFor(hint), "hint");
+  if (hint === 1) return finish(1, w, h, cropFor(1), "hint");
+  if (hint && hint > 1 && w >= hint) {
+    if (usable && data) {
+      const rects = segmentFrameRects(data, w, h);
+      if (rects && rects.length === hint) return finish(hint, w, h, rects[0], "hint", rects);
+    }
+    return finish(hint, w, h, cropFor(hint), "hint");
+  }
   if (options.mode === "off") return finish(1, w, h, { x: 0, y: 0, w, h }, "single");
   if (usable && data) {
     const rects = segmentFrameRects(data, w, h);

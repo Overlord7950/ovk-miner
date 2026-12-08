@@ -9,6 +9,7 @@ import {
   prepareSprite,
   resolveSpriteUrl,
   sheetFrameIndex,
+  spriteLoadUrl,
   type ISheetAnalysis,
   type ISheetLayout,
   type TSheetMode,
@@ -81,7 +82,8 @@ function readCanvas(image: HTMLImageElement): { canvas: HTMLCanvasElement; data:
   }
 }
 
-async function buildAsset(url: string, mode: TSheetMode, hint: number | null): Promise<ISpriteAsset> {
+async function buildAsset(raw: string, mode: TSheetMode, hint: number | null): Promise<ISpriteAsset> {
+  const url = spriteLoadUrl(raw);
   let image: HTMLImageElement;
   if (isCrossOrigin(url)) {
     try {

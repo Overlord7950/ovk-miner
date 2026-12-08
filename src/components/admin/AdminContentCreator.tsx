@@ -10,6 +10,7 @@ import {
   createGeneratorItem,
   createMinerItem,
   createRackItem,
+  adminSetSpriteFrames,
   getAdminCatalog,
   type IAdminCatalog,
   type IAdminCatalogRow,
@@ -21,6 +22,7 @@ import { calculateROI, formatDuration, formatOVKRate } from "@/lib/utils";
 import { DECOR_KINDS, DECOR_KIND_LABELS } from "@/lib/game/decor";
 import { MAX_RACK_CAPACITY, MIN_RACK_CAPACITY } from "@/lib/game/placement";
 import { SpriteImage } from "@/components/ui/SpriteImage";
+import { parseFramesHint, withFramesHint } from "@/lib/pixel/sprite-sheet";
 
 type TSection = "miners" | "generators" | "decor" | "racks";
 
@@ -49,6 +51,28 @@ function PxField({ label, children }: { label: string; children: React.ReactNode
 
 const inputClass = "adm-input";
 
+const FRAME_OPTIONS = Array.from({ length: 12 }, (_, i) => i + 1);
+
+function FramesSelect({ value, onChange, disabled }: { value: number | null; onChange: (v: number | null) => void; disabled?: boolean }) {
+  return (
+    <select
+      className="adm-input adm-frames"
+      value={value === null ? "" : String(value)}
+      disabled={disabled}
+      onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))}
+      title="Сколько кадров в спрайт-листе"
+      aria-label="Кадров в спрайт-листе"
+    >
+      <option value="">Кадры: авто</option>
+      {FRAME_OPTIONS.map((n) => (
+        <option key={n} value={n}>
+          {n === 1 ? "1 кадр" : `${n} кадр.`}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 function SpriteField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const [fileError, setFileError] = useState("");
   const [sheetInfo, setSheetInfo] = useState("");
@@ -65,7 +89,7 @@ function SpriteField({ value, onChange }: { value: string; onChange: (v: string)
       return;
     }
     const reader = new FileReader();
-    reader.onload = () => onChange(String(reader.result ?? ""));
+    reader.onload = () => onChange(withFramesHint(String(reader.result ?? ""), parseFramesHint(value)));
     reader.onerror = () => setFileError("Не удалось прочитать файл");
     reader.readAsDataURL(file);
   };
@@ -108,6 +132,7 @@ function SpriteField({ value, onChange }: { value: string; onChange: (v: string)
               Убрать
             </button>
           )}
+          {value && <FramesSelect value={parseFramesHint(value)} onChange={(n) => onChange(withFramesHint(value, n))} />}
           {value.startsWith("data:") && <span className="px-label">файл загружен</span>}
         </div>
         {value && sheetInfo && <span className="text-[10px] text-[var(--px-muted)]">{sheetInfo}</span>}
@@ -122,11 +147,15 @@ function CatalogList({
   empty,
   onDuplicate,
   onDelete,
+  onFrames,
+  busyId,
 }: {
   rows: IAdminCatalogRow[];
   empty: string;
   onDuplicate?: (row: IAdminCatalogRow) => void;
   onDelete?: (row: IAdminCatalogRow) => void;
+  onFrames?: (row: IAdminCatalogRow, frames: number | null) => void;
+  busyId?: string | null;
 }) {
   if (rows.length === 0) {
     return <p className="px-label p-3">{empty}</p>;
@@ -149,6 +178,9 @@ function CatalogList({
             </div>
             <div className="text-[10px] text-[var(--px-muted)] truncate">{row.detail}</div>
           </div>
+          {onFrames && row.image_url && (
+            <FramesSelect value={parseFramesHint(row.image_url)} disabled={busyId === row.id} onChange={(n) => onFrames(row, n)} />
+          )}
           <span className="adm-price">{formatOVK(row.price)}</span>
           {onDuplicate && row.fields && (
             <button
@@ -184,6 +216,7 @@ export function AdminContentCreator() {
   const [catalog, setCatalog] = useState<IAdminCatalog | null>(null);
   const [saving, setSaving] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [framesBusy, setFramesBusy] = useState<string | null>(null);
 
   const loadCatalog = useCallback(async () => {
     try {
@@ -460,6 +493,19 @@ export function AdminContentCreator() {
             empty="Пока пусто"
             onDuplicate={section === "miners" ? handleDuplicate : undefined}
             onDelete={(row) => setDeleting({ kind: section, row })}
+            busyId={framesBusy}
+            onFrames={async (row, frames) => {
+              setFramesBusy(row.id);
+              try {
+                const res = await adminSetSpriteFrames(section, row.id, frames);
+                setResult({ ok: res.success, text: res.success ? `${row.name}: ${res.message ?? ""}` : res.error ?? "Ошибка" });
+                if (res.success) await loadCatalog();
+              } catch {
+                setResult({ ok: false, text: "Не удалось сохранить кадры" });
+              } finally {
+                setFramesBusy(null);
+              }
+            }}
           />
           {deleting && (
             <CatalogDeleteDialog
