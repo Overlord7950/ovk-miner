@@ -113,9 +113,9 @@ export default function OfficePage() {
             <PixelRoom />
           </main>
 
-          <aside className="office-side" aria-label="Инвентарь и показатели">
-            <InventoryDock />
+          <aside className="office-side" aria-label="Показатели и инвентарь">
             <StatsPanel2D className="office-side-stats" />
+            <InventoryDock />
           </aside>
         </div>
       </div>
