@@ -4,10 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { useSettings } from "@/context/SettingsContext";
 import {
-  detectSheetLayout,
+  analyzeSpriteSheet,
   parseFramesHint,
   resolveSpriteUrl,
   sheetFrameIndex,
+  type ISheetAnalysis,
   type ISheetLayout,
   type TSheetMode,
 } from "@/lib/pixel/sprite-sheet";
@@ -30,7 +31,26 @@ interface SpriteImageProps {
 type TLoadState =
   | { status: "loading"; url: string | null }
   | { status: "error"; url: string | null }
-  | { status: "ready"; url: string; image: HTMLImageElement; layout: ISheetLayout };
+  | { status: "ready"; url: string; image: HTMLImageElement; layout: ISheetAnalysis; pixels: boolean };
+
+const MAX_ANALYZE_PIXELS = 4_000_000;
+
+function readPixels(image: HTMLImageElement): Uint8ClampedArray | null {
+  const w = image.naturalWidth;
+  const h = image.naturalHeight;
+  if (w <= 0 || h <= 0 || w * h > MAX_ANALYZE_PIXELS) return null;
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return null;
+    ctx.drawImage(image, 0, 0);
+    return ctx.getImageData(0, 0, w, h).data;
+  } catch {
+    return null;
+  }
+}
 
 function usePrefersReducedMotion(): boolean {
   const [reduced, setReduced] = useState(false);
@@ -80,12 +100,13 @@ export function SpriteImage({
     image.decoding = "async";
     image.onload = () => {
       if (cancelled) return;
-      const layout = detectSheetLayout(image.naturalWidth, image.naturalHeight, {
+      const data = sheet === "off" ? null : readPixels(image);
+      const layout = analyzeSpriteSheet(data, image.naturalWidth, image.naturalHeight, {
         mode: sheet,
         hint: frames ?? parseFramesHint(url),
         expectedAspect,
       });
-      setState({ status: "ready", url, image, layout });
+      setState({ status: "ready", url, image, layout, pixels: data !== null });
       callbacks.current.onLayout?.(layout);
     };
     image.onerror = () => {
@@ -115,23 +136,25 @@ export function SpriteImage({
     return () => window.clearInterval(interval);
   }, [playing, fps]);
 
+  const useCanvas = Boolean(ready && (ready.layout.frames > 1 || ready.pixels));
+
   useEffect(() => {
-    if (!ready || ready.layout.frames <= 1) return;
+    if (!ready || !useCanvas) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    const { frameWidth, frameHeight } = ready.layout;
+    const { frameWidth, crop } = ready.layout;
     const index = sheetFrameIndex(tick, ready.layout.frames);
     ctx.imageSmoothingEnabled = false;
-    ctx.clearRect(0, 0, frameWidth, frameHeight);
-    ctx.drawImage(ready.image, index * frameWidth, 0, frameWidth, frameHeight, 0, 0, frameWidth, frameHeight);
-  }, [ready, tick]);
+    ctx.clearRect(0, 0, crop.w, crop.h);
+    ctx.drawImage(ready.image, index * frameWidth + crop.x, crop.y, crop.w, crop.h, 0, 0, crop.w, crop.h);
+  }, [ready, tick, useCanvas]);
 
   if (state.status === "error" && state.url === url) return <>{fallback}</>;
   if (!ready) return <span className={cn("px-sprite-img px-sprite-loading", className)} aria-hidden />;
 
-  if (ready.layout.frames <= 1) {
+  if (!useCanvas) {
     return (
       <img
         src={ready.url}
@@ -145,12 +168,12 @@ export function SpriteImage({
   return (
     <canvas
       ref={canvasRef}
-      width={ready.layout.frameWidth}
-      height={ready.layout.frameHeight}
+      width={ready.layout.crop.w}
+      height={ready.layout.crop.h}
       role={alt ? "img" : undefined}
       aria-label={alt || undefined}
       aria-hidden={alt ? undefined : true}
-      className={cn("px-sprite-img px-sprite-sheet", className)}
+      className={cn("px-sprite-img px-sprite-sheet", bob && motion && ready.layout.frames <= 1 && "px-sprite-bob", className)}
       data-frames={ready.layout.frames}
     />
   );

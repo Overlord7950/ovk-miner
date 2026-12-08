@@ -1069,3 +1069,23 @@ html[data-motion="on"] .dc-modal {
     animation: none !important;
   }
 }
+
+.shop-card-stage-miner .pmv-sprite {
+  width: 112px;
+  height: 108px;
+}
+
+@media (min-width: 768px) {
+  .shop-card-stage-miner .pmv-sprite {
+    width: 128px;
+    height: 124px;
+  }
+}
+
+.shop-card-stage-miner .pmv-sprite > .px-sprite-img {
+  filter: drop-shadow(0 3px 0 rgba(10, 6, 14, 0.5));
+}
+
+.pmv-sprite.pmv-deficit > .px-sprite-img {
+  filter: grayscale(0.7) brightness(0.7);
+}
