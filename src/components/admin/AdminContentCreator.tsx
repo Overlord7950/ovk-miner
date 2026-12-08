@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Cpu, ImagePlus, Loader2, PackagePlus, Server, Sparkles, Zap } from "lucide-react";
+import { Copy, Cpu, ImagePlus, Loader2, PackagePlus, Server, Sparkles, Zap } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { cn, formatOVK } from "@/lib/utils";
 import {
@@ -14,8 +14,9 @@ import {
   type IAdminCatalogRow,
   type IAdminCreateResult,
 } from "@/actions/admin-catalog";
-import { MAX_SPRITE_BYTES, MINER_RARITIES } from "@/lib/admin/catalog";
-import { getRarityLabel, type RarityClass } from "@/components/miners/MinerVisual";
+import { MAX_SPRITE_BYTES, MINER_RARITIES, rarityToTier, validateMinerDraft, type TMinerRarity } from "@/lib/admin/catalog";
+import { MinerVisual, getRarityLabel, type RarityClass } from "@/components/miners/MinerVisual";
+import { calculateROI, formatDuration, formatOVKRate } from "@/lib/utils";
 import { DECOR_KINDS, DECOR_KIND_LABELS } from "@/lib/game/decor";
 import { MAX_RACK_CAPACITY, MIN_RACK_CAPACITY } from "@/lib/game/placement";
 
@@ -106,7 +107,7 @@ function SpriteField({ value, onChange }: { value: string; onChange: (v: string)
   );
 }
 
-function CatalogList({ rows, empty }: { rows: IAdminCatalogRow[]; empty: string }) {
+function CatalogList({ rows, empty, onDuplicate }: { rows: IAdminCatalogRow[]; empty: string; onDuplicate?: (row: IAdminCatalogRow) => void }) {
   if (rows.length === 0) {
     return <p className="px-label p-3">{empty}</p>;
   }
@@ -126,6 +127,16 @@ function CatalogList({ rows, empty }: { rows: IAdminCatalogRow[]; empty: string 
             <div className="text-[10px] text-[var(--px-muted)] truncate">{row.detail}</div>
           </div>
           <span className="adm-price">{formatOVK(row.price)}</span>
+          {onDuplicate && row.fields && (
+            <button
+              type="button"
+              className="px-btn px-btn-sm px-btn-ghost"
+              onClick={() => onDuplicate(row)}
+              title="Дублировать в форму как новую позицию"
+            >
+              <Copy className="w-3 h-3" />
+            </button>
+          )}
         </li>
       ))}
     </ul>
@@ -212,6 +223,31 @@ export function AdminContentCreator() {
   };
 
   const rows = catalog ? catalog[section] : [];
+  const minerCheck =
+    section === "miners"
+      ? validateMinerDraft({
+          name: forms.miners.name,
+          rarity: forms.miners.rarity,
+          number: forms.miners.number,
+          powerWatts: forms.miners.powerWatts,
+          ovkPerMinute: forms.miners.ovkPerMinute,
+          price: forms.miners.price,
+          sprite: forms.miners.sprite,
+        })
+      : null;
+  const previewNumber = Number(forms.miners.number) || catalog?.nextMinerId || 101;
+  const numberTaken =
+    section === "miners" &&
+    forms.miners.number.trim() !== "" &&
+    rows.some((r) => r.id === String(Number(forms.miners.number)));
+  const handleDuplicate = (row: IAdminCatalogRow) => {
+    if (!row.fields) return;
+    setResult({ ok: true, text: `Скопировано из #${row.id} — проверьте и нажмите «Создать»` });
+    setForms((prev) => ({
+      ...prev,
+      miners: { ...EMPTY_FORMS.miners, ...row.fields, name: `${row.fields?.name ?? ""} II`.slice(0, 48), number: "" },
+    }));
+  };
   const active = SECTIONS.find((s) => s.key === section)!;
 
   return (
@@ -331,6 +367,40 @@ export function AdminContentCreator() {
 
           <SpriteField value={form.sprite} onChange={(v) => set("sprite", v)} />
 
+          {section === "miners" && (
+            <div className="adm-miner-preview">
+              <div className="adm-miner-preview-stage">
+                <MinerVisual
+                  minerId={previewNumber}
+                  tier={rarityToTier((MINER_RARITIES as readonly string[]).includes(form.rarity) ? (form.rarity as TMinerRarity) : "common")}
+                  rarity={form.rarity}
+                  imageUrl={form.sprite && (form.sprite.startsWith("data:") || form.sprite.startsWith("https://") || form.sprite.startsWith("/")) ? form.sprite : null}
+                  isActive
+                  size="lg"
+                />
+              </div>
+              <div className="flex-1 min-w-0 text-[11px] flex flex-col gap-1">
+                <span className="px-label">Предпросмотр #{previewNumber}</span>
+                {minerCheck && !minerCheck.ok && <span className="text-[var(--px-yellow)]">{minerCheck.error}</span>}
+                {numberTaken && <span className="text-[var(--px-red)]">Номер #{forms.miners.number} уже занят</span>}
+                {minerCheck && minerCheck.ok && (
+                  <>
+                    <span className="text-[var(--px-green)]">
+                      OK · {getRarityLabel(minerCheck.value.rarity as RarityClass)} · T{minerCheck.value.tier}
+                    </span>
+                    <span className="text-[var(--px-muted)]">
+                      {formatOVKRate(minerCheck.value.ovk_per_minute)}/мин · {minerCheck.value.power_watts}W · окупаемость{" "}
+                      {minerCheck.value.ovk_per_minute > 0 ? formatDuration(calculateROI(minerCheck.value.price_ovk, minerCheck.value.ovk_per_minute)) : "—"}
+                    </span>
+                    <span className="text-[var(--px-muted)]">
+                      Буфер {formatOVKRate(minerCheck.value.ovk_per_minute * 500)} OVK · {(minerCheck.value.ovk_per_minute / Math.max(1, minerCheck.value.power_watts)).toFixed(6)} OVK/мин на W
+                    </span>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+
           {result && (
             <div className={cn("px-panel p-3 text-xs", result.ok ? "text-[var(--px-green)]" : "text-[var(--px-red)]")} role={result.ok ? "status" : "alert"}>
               {result.text}
@@ -338,7 +408,7 @@ export function AdminContentCreator() {
           )}
 
           <div className="flex justify-end">
-            <Button type="submit" variant="gold" disabled={saving}>
+            <Button type="submit" variant="gold" disabled={saving || numberTaken || (minerCheck !== null && !minerCheck.ok)}>
               {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <PackagePlus className="w-4 h-4" />}
               Создать
             </Button>
@@ -350,7 +420,7 @@ export function AdminContentCreator() {
             {section === "miners" ? "Добавленные майнеры (#101+)" : `Каталог: ${active.label.toLowerCase()}`}
           </div>
           {catalog?.error && <p className="p-3 text-[11px] text-[var(--px-yellow)]">{catalog.error}</p>}
-          <CatalogList rows={rows} empty="Пока пусто" />
+          <CatalogList rows={rows} empty="Пока пусто" onDuplicate={section === "miners" ? handleDuplicate : undefined} />
         </div>
       </div>
     </section>

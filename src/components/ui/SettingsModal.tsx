@@ -282,6 +282,22 @@ export function SettingsModal() {
               iconOn={<MonitorSmartphone className="w-5 h-5 text-cyan-400" />}
               iconOff={<MonitorSmartphone className="w-5 h-5 text-gray-500" />}
             />
+            <Toggle
+              enabled={settings.roomEvents}
+              onChange={(v) => updateSetting("roomEvents", v)}
+              label="События в комнате"
+              description="Кликабельные подсказки: полные буферы, перегрев, дефицит W, буст"
+              iconOn={<BellRing className="w-5 h-5 text-px-cyan" />}
+              iconOff={<BellRing className="w-5 h-5 text-gray-500" />}
+            />
+            <Toggle
+              enabled={settings.missionToasts}
+              onChange={(v) => updateSetting("missionToasts", v)}
+              label="Тосты миссий"
+              description="Всплывающее сообщение, когда миссия или достижение готовы к получению"
+              iconOn={<Bell className="w-5 h-5 text-px-purple" />}
+              iconOff={<Bell className="w-5 h-5 text-gray-500" />}
+            />
           </div>
         </div>
 

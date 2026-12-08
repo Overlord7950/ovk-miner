@@ -3,6 +3,8 @@
 import { OfficeHud } from "./OfficeHud";
 import { useState, useRef, useEffect, useCallback } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { getHeatState } from "@/lib/game/systems";
 import { useGame } from "@/context/GameContext";
 import { useSettings } from "@/context/SettingsContext";
 import { RoomInventory } from "./RoomInventory";
@@ -13,11 +15,13 @@ import { MinerInfoCard } from "./MinerInfoCard";
 import { MergeConfirmDialog, type IMergePreview } from "./MergeConfirmDialog";
 import { GeneratorInfoCard } from "./GeneratorInfoCard";
 import { cn } from "@/lib/utils";
-import { formatPower, formatOVKRate } from "@/lib/utils";
+import { formatOVK, formatPower, formatOVKRate } from "@/lib/utils";
 import type { UserMiner } from "@/types/game";
 import { AlertTriangle, ShoppingBag, ChevronLeft, ChevronRight, Lock, Zap, X, CheckCircle2 } from "lucide-react";
 import { FloorGenerator } from "@/components/generators/FloorGenerator";
 import { placeMiner, switchRoom, unlockRoom } from "@/actions/miners";
+import { upgradeGeneratorSlots } from "@/actions/generators";
+import { getGeneratorSlotUpgradeCost } from "@/lib/game/economy";
 import { getMergePlan, type IMergePlan } from "@/lib/game/merge";
 import { getDecorBonusPercent, getEquippedDecor } from "@/lib/game/decor";
 import { getOfficeStats } from "@/lib/game/economy";
@@ -80,7 +84,13 @@ export function PixelRoom() {
     upgradeUserGenerator,
     sellUserGenerator,
     mergeUserMiner,
+    systems,
+    releaseFullBuffers,
+    autoFillOffice,
+    upgradeUserMinerWithParts,
   } = useGame();
+  const router = useRouter();
+  const [eventBusy, setEventBusy] = useState<string | null>(null);
   const { settings } = useSettings();
   const sfx = useSfx();
   const placement = useMinerPlacement();
@@ -387,6 +397,7 @@ export function PixelRoom() {
     const next = getOfficeStats(after, miners, usableSlots, userGenerators, generators, profile.unlocked_gen_slots, {
       boostPercent: 0,
       decorPercent,
+      systemMultiplier: stats.systemMultiplier,
     });
     return {
       rateBefore: stats.effectiveOvkPerMinute,
@@ -549,6 +560,91 @@ export function PixelRoom() {
     } finally {
       setGenBusy(false);
     }
+  };
+
+  const scrollToSystems = () => {
+    document.getElementById("office-systems")?.scrollIntoView({ behavior: settings.animations ? "smooth" : "auto", block: "start" });
+  };
+
+  const runEvent = async (key: string, op: () => Promise<{ success: boolean; message: string }>) => {
+    if (eventBusy) return;
+    setEventBusy(key);
+    try {
+      const result = await op();
+      sfx(result.success ? "block" : "error");
+      placement.notify(result.success, result.message);
+    } finally {
+      setEventBusy(null);
+    }
+  };
+
+  const heatState = getHeatState(systems.temp);
+  const inventoryCount = stats.inventoryMiners.length;
+  const boostReadyNow =
+    buffer.ready && !buffer.boostActive && (buffer.boostReadyAt === null || buffer.boostReadyAt <= Date.now()) && stats.usedSlots > 0;
+  const roomEvents: Array<{ key: string; tone: "gold" | "red" | "cyan" | "green"; text: string; onClick: () => void }> = [];
+  if (buffer.fullMiners > 0) {
+    roomEvents.push({
+      key: "full",
+      tone: "gold",
+      text: `Буферы полны: ${buffer.fullMiners}`,
+      onClick: () =>
+        void runEvent("full", async () => {
+          const r = await releaseFullBuffers();
+          return r.success
+            ? { success: true, message: `Освобождено ${r.releasedCount ?? 0} · +${formatOVKRate(r.amount ?? 0)} OVK · +${r.expGained ?? 0} EXP` }
+            : r;
+        }),
+    });
+  }
+  if (heatState === "hot" || heatState === "critical") {
+    roomEvents.push({ key: "heat", tone: "red", text: `Перегрев ${systems.temp.toFixed(0)}°C`, onClick: scrollToSystems });
+  }
+  if (stats.isPowerDeficit) {
+    roomEvents.push({ key: "power", tone: "red", text: "Дефицит W — нужен генератор", onClick: () => router.push("/shop") });
+  }
+  if (freeSlots.length > 0 && inventoryCount > 0) {
+    roomEvents.push({
+      key: "fill",
+      tone: "green",
+      text: `Свободно слотов: ${freeSlots.length}`,
+      onClick: () => void runEvent("fill", autoFillOffice),
+    });
+  }
+  if (boostReadyNow) {
+    roomEvents.push({ key: "boost", tone: "cyan", text: "Буст готов!", onClick: () => void handleBoost() });
+  }
+
+  const handlePartsUpgrade = async (um: UserMiner) => {
+    if (levelingId || sellingId || minerBusyId) return;
+    setLevelingId(um.id);
+    try {
+      const result = await upgradeUserMinerWithParts(um.id);
+      sfx(result.success ? "merge" : "error");
+      placement.notify(result.success, result.message);
+    } finally {
+      setLevelingId(null);
+    }
+  };
+
+  const genSlotCost = getGeneratorSlotUpgradeCost(unlockedGenSlots);
+  const handleUnlockGenSlot = () => {
+    if (genBusy) return;
+    if (profile.balance_ovk < genSlotCost) {
+      sfx("error");
+      placement.notify(false, `Нужно ${formatOVK(genSlotCost)} OVK для слота генератора #${unlockedGenSlots + 1}`);
+      return;
+    }
+    setGenBusy(true);
+    void runBalanceOp(upgradeGeneratorSlots)
+      .then((result) => {
+        sfx(result.success ? "buy" : "error");
+        placement.notify(result.success, result.message);
+        if (result.success && "newGenSlots" in result && result.newGenSlots !== undefined) {
+          updateProfile({ unlocked_gen_slots: result.newGenSlots });
+        }
+      })
+      .finally(() => setGenBusy(false));
   };
 
   const handleArm = (userMinerId: string | null) => {
@@ -723,6 +819,8 @@ export function PixelRoom() {
                     }
                     animFrame={animFrame}
                     animate={settings.animations}
+                    onUnlock={!isUnlocked && slotIndex === unlockedGenSlots + 1 ? handleUnlockGenSlot : undefined}
+                    unlockLabel={!isUnlocked && slotIndex === unlockedGenSlots + 1 ? formatOVK(genSlotCost) : undefined}
                   />
                   <div className="rc-gen-shadow" />
                 </div>
@@ -745,7 +843,25 @@ export function PixelRoom() {
             onBoost={() => void handleBoost()}
             onClaim={() => void handleClaim()}
             isClaiming={claiming}
+            systems={systems}
+            onHeat={scrollToSystems}
           />
+
+          {settings.roomEvents && roomEvents.length > 0 && (
+            <div className="rc-events" onClick={(e) => e.stopPropagation()}>
+              {roomEvents.slice(0, 3).map((ev) => (
+                <button
+                  key={ev.key}
+                  type="button"
+                  className={cn("rc-event", `rc-event-${ev.tone}`, settings.animations && "rc-event-anim")}
+                  disabled={eventBusy !== null}
+                  onClick={ev.onClick}
+                >
+                  {eventBusy === ev.key ? "…" : "!"} {ev.text}
+                </button>
+              ))}
+            </div>
+          )}
 
           <div className="rc-room-nav">
             <button
@@ -918,6 +1034,10 @@ export function PixelRoom() {
           onSwap={(id) => void handleSwap(focusedMiner, id)}
           onSell={() => void handleSell(focusedMiner)}
           onLevelUp={() => void handleLevelUp(focusedMiner)}
+          parts={systems.parts}
+          onPartsUpgrade={() => void handlePartsUpgrade(focusedMiner)}
+          officeTemp={systems.temp}
+          poolMode={systems.poolMode}
           isLevelingUp={levelingId === focusedMiner.id}
           balance={profile.balance_ovk}
           isSelling={sellingId === focusedMiner.id}

@@ -49,6 +49,8 @@ export interface IClaimBufferResult {
   expGained?: number;
   exp?: number;
   level?: number;
+  partsGained?: number;
+  releasedCount?: number;
 }
 
 export interface IBoostResult {
@@ -127,7 +129,7 @@ export async function claimBuffer(): Promise<IClaimBufferResult> {
   if (error) {
     return { success: false, message: isMissing(error) ? MIGRATION_HINT : rpcErrorMessage(error, "Не удалось собрать OVK") };
   }
-  const row = first<{ amount: number | string; new_balance: number | string; exp_gained: number; new_exp: number | string; new_level: number }>(data);
+  const row = first<{ amount: number | string; new_balance: number | string; exp_gained: number; new_exp: number | string; new_level: number; parts_gained?: number; released_count?: number }>(data);
   if (!row) return { success: false, message: "Не удалось собрать OVK" };
   revalidatePath("/office");
   return {
@@ -138,6 +140,8 @@ export async function claimBuffer(): Promise<IClaimBufferResult> {
     expGained: Number(row.exp_gained) || 0,
     exp: Number(row.new_exp),
     level: Number(row.new_level),
+    partsGained: Number(row.parts_gained) || 0,
+    releasedCount: Number(row.released_count) || 0,
   };
 }
 
@@ -151,7 +155,7 @@ export async function releaseMinerBuffer(userMinerId: string): Promise<IClaimBuf
   if (error) {
     return { success: false, message: isMissing(error) ? MIGRATION_HINT : rpcErrorMessage(error, "Не удалось освободить буфер майнера") };
   }
-  const row = first<{ amount: number | string; new_balance: number | string; exp_gained: number; new_exp: number | string; new_level: number }>(data);
+  const row = first<{ amount: number | string; new_balance: number | string; exp_gained: number; new_exp: number | string; new_level: number; parts_gained?: number; released_count?: number }>(data);
   if (!row) return { success: false, message: "Не удалось освободить буфер майнера" };
   revalidatePath("/office");
   return {
@@ -162,6 +166,8 @@ export async function releaseMinerBuffer(userMinerId: string): Promise<IClaimBuf
     expGained: Number(row.exp_gained) || 0,
     exp: Number(row.new_exp),
     level: Number(row.new_level),
+    partsGained: Number(row.parts_gained) || 0,
+    releasedCount: Number(row.released_count) || 0,
   };
 }
 
@@ -180,5 +186,31 @@ export async function activateBoost(): Promise<IBoostResult> {
     boostUntil: row.boost_until,
     boostReadyAt: row.boost_ready_at,
     serverNow: new Date().toISOString(),
+  };
+}
+
+export async function releaseFullMiners(): Promise<IClaimBufferResult> {
+  const { supabase, user } = await authed();
+  if (!user) return { success: false, message: "Необходимо войти в аккаунт" };
+  const { data, error } = await supabase.rpc("release_full_miners");
+  if (error) {
+    return {
+      success: false,
+      message: isMissing(error) ? "Выполните supabase/office-systems-migration.sql" : rpcErrorMessage(error, "Не удалось собрать заполненные буферы"),
+    };
+  }
+  const row = first<{ amount: number | string; new_balance: number | string; exp_gained: number; new_exp: number | string; new_level: number; parts_gained?: number; released_count?: number }>(data);
+  if (!row) return { success: false, message: "Не удалось собрать заполненные буферы" };
+  revalidatePath("/office");
+  return {
+    success: true,
+    message: "Заполненные буферы освобождены",
+    amount: Number(row.amount),
+    newBalance: Number(row.new_balance),
+    expGained: Number(row.exp_gained) || 0,
+    exp: Number(row.new_exp),
+    level: Number(row.new_level),
+    partsGained: Number(row.parts_gained) || 0,
+    releasedCount: Number(row.released_count) || 0,
   };
 }

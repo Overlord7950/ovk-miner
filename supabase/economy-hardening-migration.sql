@@ -590,6 +590,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public;
 
+DROP FUNCTION IF EXISTS public.claim_buffer();
 CREATE OR REPLACE FUNCTION public.claim_buffer()
 RETURNS TABLE (amount NUMERIC, new_balance NUMERIC, exp_gained INTEGER, new_exp BIGINT, new_level INTEGER) AS $$
 DECLARE
@@ -645,6 +646,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 
+DROP FUNCTION IF EXISTS public.release_miner(UUID);
 CREATE OR REPLACE FUNCTION public.release_miner(p_user_miner_id UUID)
 RETURNS TABLE (amount NUMERIC, new_balance NUMERIC, exp_gained INTEGER, new_exp BIGINT, new_level INTEGER) AS $$
 DECLARE

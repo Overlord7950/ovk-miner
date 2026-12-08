@@ -22,6 +22,7 @@ import {
   getUpgradeBonusPercent,
   getUpgradeCost,
 } from "@/lib/game/upgrades";
+import { getMinerTemperature, getPartsUpgradeCost, getReleaseParts, POOL_MODE_INFO, type TPoolMode } from "@/lib/game/systems";
 
 
 interface MinerInfoCardProps {
@@ -53,6 +54,10 @@ interface MinerInfoCardProps {
   isSelling: boolean;
   sellError?: string | null;
   onClose: () => void;
+  parts?: number;
+  onPartsUpgrade?: () => void;
+  officeTemp?: number;
+  poolMode?: TPoolMode;
 }
 
 type TCardView = "main" | "info" | "swap" | "sell";
@@ -99,6 +104,10 @@ export function MinerInfoCard({
   isSelling,
   sellError,
   onClose,
+  parts = 0,
+  onPartsUpgrade,
+  officeTemp = 30,
+  poolMode = "ovk",
 }: MinerInfoCardProps) {
   const { profile } = useGame();
   const [view, setView] = useState<TCardView>("main");
@@ -147,6 +156,11 @@ export function MinerInfoCard({
     setView((prev) => (prev === next ? "main" : next));
   };
   const sellPrice = getMinerSellPrice(miner.price_ovk);
+  const partsCost = getPartsUpgradeCost(miner.tier, level);
+  const canPartsUpgrade = partsCost !== null && parts >= partsCost && !busy && Boolean(onPartsUpgrade);
+  const temp = getMinerTemperature(officeTemp, miner.tier, status === "working", 1);
+  const poolInfo = POOL_MODE_INFO[poolMode];
+  const releaseParts = poolInfo.parts ? getReleaseParts(miner.tier, level, ownFill) : 0;
 
   return (
     <div className="px-panel mt-4 miner-info-card" role="dialog" aria-label={`Майнер ${miner.name}`}>
@@ -212,7 +226,13 @@ export function MinerInfoCard({
 
         <dt>EXP</dt>
         <dd className="text-px-purple">
-          +{ownExp} сейчас · {expFull} при полном буфере
+          +{ownExp} сейчас · {Math.floor(expFull * poolInfo.exp)} при полном буфере
+        </dd>
+
+        <dt>Состояние</dt>
+        <dd className={temp >= 80 ? "text-px-red" : temp >= 65 ? "text-px-yellow" : "text-px-cyan"}>
+          {temp.toFixed(0)}°C · пул {poolInfo.short}
+          {releaseParts > 0 ? ` · +${releaseParts} дет.` : ""}
         </dd>
       </dl>
 
@@ -421,6 +441,28 @@ export function MinerInfoCard({
             {levelCost !== null ? `Прокачать +${level + 1} · ${formatOVK(levelCost)}` : "Макс. +3 · RGB"}
           </span>
         </Button>
+        {onPartsUpgrade && (
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={onPartsUpgrade}
+            disabled={!canPartsUpgrade}
+            isLoading={isLevelingUp}
+            title={
+              partsCost === null
+                ? "Максимальная прокачка"
+                : parts >= partsCost
+                  ? `Прокачка до +${level + 1} за ${partsCost} деталей: доход ${formatOVKRate(levelIncome)} → ${formatOVKRate(nextIncome ?? 0)}/мин`
+                  : `Нужно ${partsCost} деталей, у вас ${parts}`
+            }
+            className="miner-action-full flex items-center justify-center gap-1"
+          >
+            <ChevronsUp className="w-4 h-4 shrink-0" />
+            <span className="truncate">
+              {partsCost !== null ? `Улучшить за детали · ${parts}/${partsCost}` : "Детали: максимум"}
+            </span>
+          </Button>
+        )}
         <Button
           size="sm"
           variant={view === "sell" ? "danger" : "secondary"}

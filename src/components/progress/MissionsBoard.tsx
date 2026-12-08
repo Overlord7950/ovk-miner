@@ -29,6 +29,7 @@ import {
   type ILeaderboardRow,
 } from "@/actions/progression";
 import { LevelBar } from "./LevelBar";
+import { PlayerCardModal } from "./PlayerCardModal";
 import { useProgress } from "@/context/ProgressContext";
 
 type TTab = TMissionCycle | "achievements" | "levels" | "rating";
@@ -75,6 +76,7 @@ export function MissionsBoard() {
   const [now, setNow] = useState(() => Date.now());
   const [rating, setRating] = useState<ILeaderboardRow[] | null>(null);
   const [ratingError, setRatingError] = useState<string | null>(null);
+  const [cardRank, setCardRank] = useState<number | null>(null);
 
   const loadRating = useCallback(async () => {
     try {
@@ -314,7 +316,16 @@ export function MissionsBoard() {
       {ratingError && <p className="text-xs text-px-red">{ratingError}</p>}
       {rating === null && !ratingError && <Loader2 className="w-5 h-5 animate-spin mx-auto" />}
       {rating?.map((r) => (
-        <div key={`${r.rank}-${r.username}`} className={cn("rating-row", r.isMe && "rating-row-me")}>
+        <button
+          key={`${r.rank}-${r.username}`}
+          type="button"
+          className={cn("rating-row rating-row-btn", r.isMe && "rating-row-me")}
+          onClick={() => {
+            sfx("click");
+            setCardRank(r.rank);
+          }}
+          title="Открыть карточку игрока"
+        >
           <span className={cn("rating-rank", r.rank <= 3 && `rating-rank-${r.rank}`)}>#{r.rank}</span>
           <span className="flex-1 min-w-0 truncate text-sm text-px-text">
             {r.username}
@@ -322,8 +333,9 @@ export function MissionsBoard() {
           </span>
           <span className="font-pixel text-[9px] text-px-yellow">LV {r.level}</span>
           <span className="px-label w-20 text-right">{formatOVK(r.exp)} EXP</span>
-        </div>
+        </button>
       ))}
+      {cardRank !== null && <PlayerCardModal rank={cardRank} onClose={() => setCardRank(null)} />}
       {rating && rating.length === 0 && <p className="text-xs text-dark-muted">Пока никого нет</p>}
     </div>
   );

@@ -10,6 +10,7 @@ export const SUPABASE_MIGRATION_ORDER = [
   "sell-miner-migration.sql",
   "progression-migration.sql",
   "economy-hardening-migration.sql",
+  "office-systems-migration.sql",
 ] as const;
 
 export type TMigrationFile = (typeof SUPABASE_MIGRATION_ORDER)[number];
@@ -27,6 +28,7 @@ export const TABLE_SOURCES: Record<string, TMigrationFile> = {
   generators: "admin-catalog-migration.sql",
   user_generators: "admin-catalog-migration.sql",
   rack_items: "admin-catalog-migration.sql",
+  security_events: "office-systems-migration.sql",
 };
 
 export const RPC_SOURCES: Record<string, TMigrationFile> = {
@@ -58,6 +60,17 @@ export const RPC_SOURCES: Record<string, TMigrationFile> = {
   sync_player_state: "economy-hardening-migration.sql",
   unlock_gen_slot: "economy-hardening-migration.sql",
   unlock_room: "economy-hardening-migration.sql",
+  get_office_systems: "office-systems-migration.sql",
+  release_full_miners: "office-systems-migration.sql",
+  set_pool_mode: "office-systems-migration.sql",
+  service_office: "office-systems-migration.sql",
+  buy_cooler: "office-systems-migration.sql",
+  disassemble_miners: "office-systems-migration.sql",
+  upgrade_miner_with_parts: "office-systems-migration.sql",
+  auto_fill_slots: "office-systems-migration.sql",
+  prestige_migrate: "office-systems-migration.sql",
+  get_player_card: "office-systems-migration.sql",
+  admin_set_systems: "office-systems-migration.sql",
 };
 
 export interface ISupabaseErrorLike {
@@ -107,7 +120,7 @@ export function migrationHintFor(error: ISupabaseErrorLike | null | undefined): 
     const rpc = findName(text, RPC_SOURCES);
     return rpc
       ? `Серверная функция ${rpc} не найдена или устарела. Выполните supabase/${RPC_SOURCES[rpc]} в Supabase SQL Editor.`
-      : "Серверная функция не найдена. Выполните миграции из supabase/ по порядку (последней — economy-hardening-migration.sql).";
+      : "Серверная функция не найдена. Выполните миграции из supabase/ по порядку (последней — office-systems-migration.sql).";
   }
   return "В таблице не хватает колонки. Схема устарела — выполните миграции из supabase/ по порядку (см. README).";
 }

@@ -3,6 +3,7 @@ import { Inter, Press_Start_2P } from "next/font/google";
 import "./globals.css";
 import "./pixel-ui.css";
 import "./night-cycle.css";
+import "./office-systems.css";
 
 const inter = Inter({ subsets: ["latin", "cyrillic"] });
 

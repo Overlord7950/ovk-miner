@@ -12,6 +12,8 @@ export interface UserSettings {
   bufferAlerts: boolean;
   systemNotifications: boolean;
   lowEffects: boolean;
+  roomEvents: boolean;
+  missionToasts: boolean;
 }
 
 const DEFAULT_SETTINGS: UserSettings = {
@@ -24,6 +26,8 @@ const DEFAULT_SETTINGS: UserSettings = {
   bufferAlerts: true,
   systemNotifications: false,
   lowEffects: false,
+  roomEvents: true,
+  missionToasts: true,
 };
 
 const STORAGE_KEY = "ovk_miner_settings";

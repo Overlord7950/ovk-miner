@@ -443,6 +443,15 @@ function drawCharacter(c: PixelCanvas, frame: number) {
   c.blit(tx, ty, TORSO, TORSO_LEGEND);
   const nod = frame % ANIM_FRAMES === 2 ? 1 : 0;
   c.blit(tx + 4, ty - 10 + nod, HEAD, HEAD_LEGEND);
+  const hy = ty - 11 + nod;
+  c.hline(tx + 6, hy, 8, K);
+  c.hline(tx + 7, hy + 1, 6, PX.metal1);
+  c.vline(tx + 4, hy + 2, 3, K);
+  c.vline(tx + 15, hy + 2, 3, K);
+  c.rect(tx + 3, hy + 5, 2, 3, PX.metal1);
+  c.rect(tx + 15, hy + 5, 2, 3, PX.metal1);
+  c.px(tx + 3, hy + 6, frame % 2 === 0 ? PX.green2 : PX.green1);
+  c.px(tx + 16, hy + 6, frame % 2 === 0 ? PX.green1 : PX.green2);
 }
 
 function drawTower(c: PixelCanvas, frame: number, alert: boolean) {

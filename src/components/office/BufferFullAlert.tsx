@@ -69,7 +69,7 @@ export function BufferFullAlert() {
         return;
       }
       const first = owned.find((um) => um.id === fresh[0].id);
-      const name = first?.miner?.name ?? "Майнер";
+      const name = first ? `#${first.miner_id} ${first.miner?.name ?? "Майнер"}` : "Майнер";
       const total = fresh.reduce((sum, c) => sum + c.amount, 0);
       setMessage({
         kicker: fresh.length > 1 ? `Буфер заполнен у ${fresh.length} майнеров` : "Буфер майнера заполнен",

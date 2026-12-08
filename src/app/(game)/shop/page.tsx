@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useGame } from "@/context/GameContext";
 import { ShopGrid } from "@/components/shop/ShopGrid";
+import { LiveStatusBar } from "@/components/office/LiveStatusBar";
 import { GeneratorShopSection } from "@/components/shop/GeneratorShopSection";
 import { DecorShopSection } from "@/components/shop/DecorShopSection";
 import { Card, CardContent } from "@/components/ui/Card";
@@ -72,6 +73,7 @@ export default function ShopPage() {
   return (
     <div className="pxl-shop-page">
       <div className="pxl-shop-container">
+        <LiveStatusBar className="mb-3" />
         <div className="pxl-shop-header">
           <div className="pxl-shop-title-row">
             <div className="pxl-shop-icon">

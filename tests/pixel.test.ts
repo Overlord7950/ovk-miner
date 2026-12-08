@@ -121,6 +121,15 @@ describe("office sprites", () => {
     assert.ok(colors(getMinerSpriteFrame({ ...base, frame: 0, deficit: true })).has("#ef4444"));
   });
 
+  it("each of the 100 miners renders its own unique sprite", () => {
+    const seen = new Set<string>();
+    for (let id = 1; id <= 100; id++) {
+      const frame = getMinerSpriteFrame({ minerId: id, tier: Math.ceil(id / 10), frame: 0 });
+      seen.add(JSON.stringify(frame.layers));
+    }
+    assert.equal(seen.size, 100);
+  });
+
   it("wall tile is a self-contained SVG data URI", () => {
     assert.match(WALL_TILE_URI, /^url\("data:image\/svg\+xml,/);
   });

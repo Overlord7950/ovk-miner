@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Award, Gift, Target, X } from "lucide-react";
 import { useProgress } from "@/context/ProgressContext";
 import { useSfx } from "@/hooks/useSfx";
+import { useSettings } from "@/context/SettingsContext";
 import type { TClaimTab } from "@/lib/game/progression";
 
 const KICKERS: Record<TClaimTab, string> = {
@@ -18,15 +19,16 @@ export function ClaimToasts() {
   const { toasts, dismissToast } = useProgress();
   const sfx = useSfx();
   const playedRef = useRef<Set<string>>(new Set());
+  const { settings } = useSettings();
 
   useEffect(() => {
     const fresh = toasts.filter((t) => !playedRef.current.has(t.id));
     if (fresh.length === 0) return;
     fresh.forEach((t) => playedRef.current.add(t.id));
-    sfx("block");
-  }, [toasts, sfx]);
+    if (settings.missionToasts) sfx("block");
+  }, [toasts, sfx, settings.missionToasts]);
 
-  if (toasts.length === 0) return null;
+  if (toasts.length === 0 || !settings.missionToasts) return null;
 
   return (
     <div className="claim-toasts" role="status" aria-live="polite">

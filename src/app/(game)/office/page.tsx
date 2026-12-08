@@ -7,6 +7,7 @@ import { getMinerCapacity } from "@/lib/game/placement";
 import { StatsPanel2D } from "@/components/office/StatsPanel2D";
 import { PixelRoom } from "@/components/room/PixelRoom";
 import { OfflineEarningsModal } from "@/components/office/OfflineEarningsModal";
+import { OfficeSystemsPanel } from "@/components/office/OfficeSystemsPanel";
 import { Card, CardContent } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Loader2, AlertTriangle, RefreshCw, Cpu, Wifi } from "lucide-react";
@@ -110,6 +111,7 @@ export default function OfficePage() {
             </div>
 
             <PixelRoom />
+            <OfficeSystemsPanel />
           </main>
 
           <aside className="order-2 lg:order-2">

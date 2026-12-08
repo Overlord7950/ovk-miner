@@ -84,6 +84,11 @@ export function Header() {
                 )}
 
                 {profile && <LevelBar exp={profile.exp} level={profile.player_level} compact className="hidden sm:inline-flex" />}
+                {profile && Number(profile.prestige_level ?? 0) > 0 && (
+                  <span className="pcard-prestige hidden sm:inline-flex" title="Престиж: миграций дата-центра">
+                    P{profile.prestige_level}
+                  </span>
+                )}
 
                 <div className="px-chip" title="Баланс OVK">
                   <span className="px-coin px-coin-sm" aria-hidden />

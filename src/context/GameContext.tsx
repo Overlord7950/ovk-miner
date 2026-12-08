@@ -39,10 +39,23 @@ import {
   claimBuffer,
   getOfficeState,
   releaseMinerBuffer,
+  releaseFullMiners,
   type IBoostResult,
   type IClaimBufferResult,
 } from "@/actions/economy";
 import { getOfficeStats } from "@/lib/game/economy";
+import {
+  autoFillSlots,
+  buyCooler,
+  disassembleMiners,
+  getOfficeSystems,
+  prestigeMigrate,
+  serviceOffice,
+  setPoolMode,
+  upgradeMinerWithParts,
+  type ISystemsResult,
+} from "@/actions/systems";
+import { DEFAULT_SYSTEMS, type IOfficeSystems, type TPoolMode } from "@/lib/game/systems";
 import {
   BOOST_PERCENT,
   getAveragePlacedTier,
@@ -103,8 +116,18 @@ interface GameContextValue extends GameState {
   lastSavedAt: number | null;
   buffer: IBufferView;
   minerBuffers: Record<string, IMinerBufferProjection>;
+  systems: IOfficeSystems;
+  refreshSystems: () => Promise<void>;
+  changePoolMode: (mode: TPoolMode) => Promise<ISystemsResult>;
+  serviceOfficeNow: (useParts: boolean) => Promise<ISystemsResult>;
+  buyOfficeCooler: () => Promise<ISystemsResult>;
+  disassembleUserMiners: (ids: string[]) => Promise<ISystemsResult>;
+  upgradeUserMinerWithParts: (userMinerId: string) => Promise<ISystemsResult>;
+  autoFillOffice: () => Promise<ISystemsResult>;
+  migrateDataCenter: () => Promise<ISystemsResult>;
   claimEarnings: () => Promise<IClaimBufferResult>;
   releaseMiner: (userMinerId: string) => Promise<IClaimBufferResult>;
+  releaseFullBuffers: () => Promise<IClaimBufferResult>;
   activateMiningBoost: () => Promise<IBoostResult>;
   refreshOfficeState: () => Promise<void>;
   sellUserMiner: (userMinerId: string) => Promise<SellMinerResult>;
@@ -154,6 +177,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const [lastSavedAt, setLastSavedAt] = useState<number | null>(null);
   const [office, setOffice] = useState<IOfficeSnapshot>(EMPTY_OFFICE);
   const [now, setNow] = useState(() => Date.now());
+  const [systems, setSystems] = useState<IOfficeSystems>(DEFAULT_SYSTEMS);
   const userIdRef = useRef<string | null>(null);
   const busyRef = useRef(false);
   const rateRef = useRef(0);
@@ -202,14 +226,39 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     setProfile((prev) => (prev ? { ...prev, balance_ovk: data.balance } : prev));
   }, []);
 
+  const refreshSystems = useCallback(async (): Promise<void> => {
+    if (!userIdRef.current) return;
+    try {
+      const res = await getOfficeSystems();
+      if (res.data) {
+        const data = res.data;
+        setSystems(data);
+        setProfile((prev) =>
+          prev
+            ? {
+                ...prev,
+                parts: data.parts,
+                prestige_level: data.prestigeLevel,
+                cooling_level: data.coolingLevel,
+                pool_mode: data.poolMode,
+                pool_mode_at: data.poolModeAt,
+                serviced_at: data.servicedAt,
+              }
+            : prev
+        );
+      }
+    } catch {
+    }
+  }, []);
+
   const refreshOfficeState = useCallback(async (): Promise<void> => {
     if (!userIdRef.current) return;
     try {
-      const res = await getOfficeState();
+      const [res] = await Promise.all([getOfficeState(), refreshSystems()]);
       if (res.data) applyOfficeState(res.data);
     } catch {
     }
-  }, [applyOfficeState]);
+  }, [applyOfficeState, refreshSystems]);
   const refreshOfficeStateRef = useRef(refreshOfficeState);
   refreshOfficeStateRef.current = refreshOfficeState;
 
@@ -541,6 +590,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         setUserDecor([]);
         setOfflineReport(null);
         setOffice(EMPTY_OFFICE);
+        setSystems(DEFAULT_SYSTEMS);
       }
     });
 
@@ -575,7 +625,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         userGenerators,
         generators,
         profile.unlocked_gen_slots,
-        { boostPercent: 0, decorPercent }
+        { boostPercent: 0, decorPercent, systemMultiplier: systems.systemMult }
       )
     : null;
   const baseRate = baseStats?.effectiveOvkPerMinute ?? 0;
@@ -737,6 +787,29 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         applyLevel(result.exp, result.level);
         setLastSavedAt(at);
         void refreshOfficeState();
+      }
+      return result;
+    } catch {
+      return { success: false, message: "Ошибка соединения" };
+    } finally {
+      busyRef.current = false;
+    }
+  }, [applyLevel, refreshOfficeState]);
+
+  const releaseFullBuffers = useCallback(async (): Promise<IClaimBufferResult> => {
+    if (!userIdRef.current) return { success: false, message: "Необходимо войти в аккаунт" };
+    if (busyRef.current) return { success: false, message: "Операция уже выполняется" };
+    busyRef.current = true;
+    try {
+      const result = await releaseFullMiners();
+      if (result.success) {
+        if (result.newBalance !== undefined) {
+          const nb = result.newBalance;
+          setProfile((prev) => (prev ? { ...prev, balance_ovk: nb } : prev));
+        }
+        applyLevel(result.exp, result.level);
+        setLastSavedAt(Date.now());
+        await refreshOfficeState();
       }
       return result;
     } catch {
@@ -994,9 +1067,94 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         userGenerators,
         generators,
         profile.unlocked_gen_slots,
-        { boostPercent: BOOST_PERCENT, decorPercent }
+        { boostPercent: BOOST_PERCENT, decorPercent, systemMultiplier: systems.systemMult }
       )
     : baseStats;
+
+  const runSystemsOp = useCallback(
+    async (op: () => Promise<ISystemsResult>, after?: (r: ISystemsResult) => void): Promise<ISystemsResult> => {
+      const result = await runBalanceOperation(op, (r) => {
+        if (r.parts !== undefined) {
+          const parts = r.parts;
+          setSystems((prev) => ({ ...prev, parts }));
+          setProfile((prev) => (prev ? { ...prev, parts } : prev));
+        }
+        applyLevel(r.exp, r.level);
+        after?.(r);
+      });
+      if (result.success) void refreshSystems();
+      return result as ISystemsResult;
+    },
+    [runBalanceOperation, applyLevel, refreshSystems]
+  );
+
+  const changePoolMode = useCallback(
+    (mode: TPoolMode) =>
+      runSystemsOp(
+        () => setPoolMode(mode),
+        (r) => setSystems((prev) => ({ ...prev, poolMode: r.poolMode ?? prev.poolMode, poolModeAt: r.poolModeAt ?? prev.poolModeAt }))
+      ),
+    [runSystemsOp]
+  );
+
+  const serviceOfficeNow = useCallback(
+    (useParts: boolean) =>
+      runSystemsOp(
+        () => serviceOffice(useParts),
+        () => setSystems((prev) => ({ ...prev, servicedAt: new Date().toISOString() }))
+      ),
+    [runSystemsOp]
+  );
+
+  const buyOfficeCooler = useCallback(
+    () =>
+      runSystemsOp(buyCooler, (r) =>
+        setSystems((prev) => ({ ...prev, coolingLevel: r.coolingLevel ?? prev.coolingLevel }))
+      ),
+    [runSystemsOp]
+  );
+
+  const disassembleUserMiners = useCallback(
+    async (ids: string[]) => {
+      const removed = new Set(ids);
+      const result = await runSystemsOp(
+        () => disassembleMiners(ids),
+        () => setUserMiners((prev) => prev.filter((um) => !removed.has(um.id)))
+      );
+      if (!result.success && userIdRef.current) void fetchUserMiners(userIdRef.current);
+      return result;
+    },
+    [runSystemsOp, fetchUserMiners]
+  );
+
+  const upgradeUserMinerWithParts = useCallback(
+    (userMinerId: string) =>
+      runSystemsOp(
+        () => upgradeMinerWithParts(userMinerId),
+        (r) =>
+          setUserMiners((prev) =>
+            prev.map((um) => (um.id === userMinerId ? { ...um, upgrade_level: r.upgradeLevel ?? um.upgrade_level } : um))
+          )
+      ),
+    [runSystemsOp]
+  );
+
+  const autoFillOffice = useCallback(async () => {
+    const result = await runSystemsOp(autoFillSlots);
+    if (userIdRef.current) await fetchUserMiners(userIdRef.current);
+    return result;
+  }, [runSystemsOp, fetchUserMiners]);
+
+  const migrateDataCenter = useCallback(async () => {
+    const result = await runSystemsOp(prestigeMigrate, (r) => {
+      const level = r.prestigeLevel;
+      if (level !== undefined) {
+        setProfile((prev) => (prev ? { ...prev, prestige_level: level } : prev));
+      }
+    });
+    if (result.success) void refreshOfficeState();
+    return result;
+  }, [runSystemsOp, refreshOfficeState]);
 
   const value: GameContextValue = {
     user,
@@ -1016,8 +1174,18 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     lastSavedAt,
     buffer,
     minerBuffers,
+    systems,
+    refreshSystems,
+    changePoolMode,
+    serviceOfficeNow,
+    buyOfficeCooler,
+    disassembleUserMiners,
+    upgradeUserMinerWithParts,
+    autoFillOffice,
+    migrateDataCenter,
     claimEarnings,
     releaseMiner,
+    releaseFullBuffers,
     activateMiningBoost,
     refreshOfficeState,
     sellUserMiner,

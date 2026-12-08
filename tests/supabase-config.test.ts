@@ -77,11 +77,11 @@ describe("supabase env validation", () => {
 });
 
 describe("supabase schema map", () => {
-  it("lists every SQL file exactly once, schema first and economy hardening last", () => {
+  it("lists every SQL file exactly once, schema first and office systems last", () => {
     const files = readdirSync(sqlDir).filter((f) => f.endsWith(".sql")).sort();
     assert.deepEqual([...SUPABASE_MIGRATION_ORDER].sort(), files);
     assert.equal(SUPABASE_MIGRATION_ORDER[0], "schema.sql");
-    assert.equal(SUPABASE_MIGRATION_ORDER[SUPABASE_MIGRATION_ORDER.length - 1], "economy-hardening-migration.sql");
+    assert.equal(SUPABASE_MIGRATION_ORDER[SUPABASE_MIGRATION_ORDER.length - 1], "office-systems-migration.sql");
   });
 
   it("points every table and rpc at a file that defines it", () => {

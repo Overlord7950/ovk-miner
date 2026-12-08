@@ -162,7 +162,9 @@ export function getMinerSpriteFrame(opts: IMinerSpriteOptions): IPixelFrame {
   const frame = (opts.frame ?? 0) % 4;
   const level = Math.min(3, Math.max(0, Math.floor(Number(opts.upgradeLevel ?? 0)) || 0));
   const deficit = Boolean(opts.deficit);
-  const key = `m:${rarity}:${tier}:${frame}:${deficit ? 1 : 0}:${level}`;
+  const seed = Math.max(1, Math.floor(Number(opts.minerId) || 1));
+  const variant = (seed - 1) % 9;
+  const key = `m:${seed}:${rarity}:${tier}:${frame}:${deficit ? 1 : 0}:${level}`;
 
   return memo(key, () => {
     const p = RARITY_PALETTE[rarity];
@@ -213,8 +215,9 @@ export function getMinerSpriteFrame(opts: IMinerSpriteOptions): IPixelFrame {
       c.px(sx + 1, 1, p.light);
     }
 
+    const finPeriod = 2 + (seed % 2);
     for (let y = 5; y <= 20; y++) {
-      const fin = y % 2 === 1;
+      const fin = y % finPeriod === 1;
       c.hline(2, y, 3, fin ? p.trim : p.dark);
       c.px(2, y, fin ? p.light : p.body);
       c.hline(27, y, 3, fin ? p.body : p.dark);
@@ -258,28 +261,103 @@ export function getMinerSpriteFrame(opts: IMinerSpriteOptions): IPixelFrame {
       guard: PX.metal2,
     });
 
-    if (tier <= 3) {
-      for (let vy = 8; vy <= 16; vy += 2) {
-        c.hline(8, vy, 2, PX.metal0);
-        c.hline(23, vy, 2, PX.metal0);
+    const blades = 3 + (seed % 4);
+    const accentPool = [core, p.light, p.trim];
+    const accent = deficit ? PX.red : accentPool[Math.floor(seed / 2) % accentPool.length];
+    const pulse = !deficit && frame % 2 === 0;
+
+    const orb = (ox: number, oy: number, r: number, color: string) => {
+      const size = Math.ceil(r * 2);
+      for (let j = 0; j < size; j++) {
+        for (let i = 0; i < size; i++) {
+          const d = Math.hypot(i + 0.5 - r, j + 0.5 - r);
+          if (d > r) continue;
+          let col = color;
+          if (d > r - 1) col = PX.outline;
+          else if (d < r * 0.4) col = pulse ? PX.white2 : p.light;
+          else if (i < r && j < r) col = p.light;
+          c.px(ox + i, oy + j, col);
+        }
       }
-      drawRoundFan(c, 10, 6, 13, fanStyle(0), spin, 1, 5);
-    } else if (tier <= 6) {
-      for (let vx = 8; vx <= 24; vx += 2) {
-        c.px(vx, 7, PX.metal0);
-        c.px(vx, 17, PX.metal0);
+    };
+
+    const bars = (x: number, y: number, w: number, h: number) => {
+      c.rect(x, y, w, h, PX.screen0);
+      c.frame(x, y, w, h, PX.outline);
+      for (let bx = 0; bx < w - 2; bx++) {
+        const bh = deficit ? 1 : 1 + ((bx * 5 + frame * 3 + seed) % Math.max(1, h - 2));
+        c.vline(x + 1 + bx, y + h - 1 - bh, bh, bx % 2 === 0 ? core : p.trim);
       }
-      drawRoundFan(c, 7, 8, 9, fanStyle(0), spin, 1, 4);
-      drawRoundFan(c, 16, 8, 9, fanStyle(1), spin, -1, 4);
-    } else {
-      for (let f = 0; f < 3; f++) drawRoundFan(c, 6 + f * 6, 6, 7, fanStyle(f), spin + f, f % 2 === 0 ? 1 : -1, 3);
-      c.rect(8, 13, 16, 5, PX.screen0);
-      c.frame(8, 13, 16, 5, PX.outline);
-      for (let bx = 0; bx < 14; bx++) {
-        const h = deficit ? 1 : 1 + ((bx * 5 + frame * 3 + tier) % 3);
-        c.vline(9 + bx, 17 - h, h, bx % 2 === 0 ? core : p.trim);
+    };
+
+    const vents = (x0: number, x1: number, y0: number, y1: number, vertical: boolean) => {
+      if (vertical) {
+        for (let vy = y0; vy <= y1; vy += 2) {
+          c.hline(x0, vy, 2, PX.metal0);
+          c.hline(x1, vy, 2, PX.metal0);
+        }
+      } else {
+        for (let vx = x0; vx <= x1; vx += 2) {
+          c.px(vx, y0, PX.metal0);
+          c.px(vx, y1, PX.metal0);
+        }
       }
-      if (!deficit && frame % 2 === 0) c.px(22, 14, PX.white2);
+    };
+
+    switch (variant) {
+      case 0:
+        vents(8, 23, 8, 16, true);
+        drawRoundFan(c, 10, 6, 13, fanStyle(0), spin, 1, blades);
+        break;
+      case 1:
+        drawRoundFan(c, 7, 6, 13, fanStyle(0), spin, 1, blades);
+        orb(20, 8, 2.5, accent);
+        for (let i = 0; i < 4; i++) c.hline(21, 14 + i, 3, i < 1 + (frame % 4) ? accent : PX.metal2);
+        break;
+      case 2:
+        vents(8, 24, 7, 17, false);
+        drawRoundFan(c, 7, 8, 9, fanStyle(0), spin, 1, blades);
+        drawRoundFan(c, 16, 8, 9, fanStyle(1), spin, -1, blades);
+        break;
+      case 3:
+        drawRoundFan(c, 7, 6, 8, fanStyle(0), spin, 1, blades);
+        drawRoundFan(c, 17, 6, 8, fanStyle(1), spin, -1, blades);
+        bars(8, 14, 16, 5);
+        break;
+      case 4:
+        for (let f = 0; f < 3; f++) drawRoundFan(c, 6 + f * 6, 6, 7, fanStyle(f), spin + f, f % 2 === 0 ? 1 : -1, Math.max(3, blades - 1));
+        bars(8, 13, 16, 5);
+        if (!deficit && frame % 2 === 0) c.px(22, 14, PX.white2);
+        break;
+      case 5:
+        drawRoundFan(c, 7, 7, 11, fanStyle(0), spin, 1, blades);
+        c.rect(20, 6, 4, 13, PX.screen0);
+        c.frame(20, 6, 4, 13, PX.outline);
+        for (let y = 0; y < 11; y++) {
+          const lit = deficit ? y % 4 === 0 : (y + frame * 2) % 5 < 2;
+          c.hline(21, 7 + y, 2, lit ? accent : PX.metal1);
+        }
+        break;
+      case 6:
+        drawRoundFan(c, 9, 6, 6, fanStyle(0), spin, 1, blades);
+        drawRoundFan(c, 17, 6, 6, fanStyle(1), spin, -1, blades);
+        drawRoundFan(c, 9, 12, 6, fanStyle(2), spin + 1, -1, blades);
+        drawRoundFan(c, 17, 12, 6, fanStyle(3), spin + 1, 1, blades);
+        c.px(15, 11, accent).px(16, 11, accent);
+        break;
+      case 7: {
+        drawRoundFan(c, 9, 6, 13, fanStyle(0), spin, 1, blades);
+        const ring: [number, number][] = [[7, 6], [24, 6], [24, 18], [7, 18]];
+        ring.forEach(([rx, ry], i) => c.px(rx, ry, (i + frame) % 4 === 0 && !deficit ? PX.white2 : accent));
+        break;
+      }
+      default:
+        drawRoundFan(c, 7, 9, 6, fanStyle(0), spin, 1, blades);
+        drawRoundFan(c, 20, 9, 6, fanStyle(1), spin, -1, blades);
+        orb(12, 8, 3.5, accent);
+        c.hline(13, 16, 6, p.dark);
+        c.hline(14, 17, 4, accent);
+        break;
     }
 
     screw(c, 7, 6);
@@ -295,7 +373,8 @@ export function getMinerSpriteFrame(opts: IMinerSpriteOptions): IPixelFrame {
     }
 
     c.rect(2, 20, 28, 2, p.dark);
-    for (let vx = 3; vx <= 27; vx += 3) {
+    const grille = 3 + (seed % 2);
+    for (let vx = 3; vx <= 27; vx += grille) {
       c.hline(vx, 20, 2, PX.outline);
       c.hline(vx, 21, 2, p.body);
     }

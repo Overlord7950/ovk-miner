@@ -21,9 +21,10 @@ import { cn } from "@/lib/utils";
 interface MinerCardProps {
   miner: Miner;
   canAfford: boolean;
+  ownedCount?: number;
 }
 
-export function MinerCard({ miner, canAfford }: MinerCardProps) {
+export function MinerCard({ miner, canAfford, ownedCount = 0 }: MinerCardProps) {
   const [isPurchasing, setIsPurchasing] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
   const { runBalanceOp, addUserMiner } = useGame();
@@ -75,6 +76,11 @@ export function MinerCard({ miner, canAfford }: MinerCardProps) {
         )}>
           T{miner.tier} · #{miner.id}
         </div>
+        {ownedCount > 0 && (
+          <div className={cn("shop-card-owned", ownedCount % 3 === 2 && "shop-card-owned-hot")} title="Копий у вас · для слияния нужно 3">
+            {ownedCount % 3}/3{ownedCount >= 3 ? ` ·${ownedCount}` : ""}
+          </div>
+        )}
 
         <div className={cn("shop-card-stage-miner", isHovered && "shop-card-stage-miner-up")}>
           <MinerVisual

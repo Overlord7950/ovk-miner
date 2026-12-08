@@ -257,7 +257,8 @@ export async function getPlayers(page: number = 1, search: string = "") {
     return query.order("created_at", { ascending: false }).range(offset, offset + pageSize - 1);
   };
 
-  const extended = await runQuery(`${baseColumns}, player_level, exp`);
+  const full = await runQuery(`${baseColumns}, player_level, exp, parts, prestige_level, cooling_level`);
+  const extended = full.error ? await runQuery(`${baseColumns}, player_level, exp`) : full;
   const { data, error, count } = extended.error ? await runQuery(baseColumns) : extended;
 
   if (error) {
@@ -278,6 +279,9 @@ export async function getPlayers(page: number = 1, search: string = "") {
       updated_at: string;
       player_level?: number | null;
       exp?: number | null;
+      parts?: number | null;
+      prestige_level?: number | null;
+      cooling_level?: number | null;
     }>),
     total: count || 0,
     page,

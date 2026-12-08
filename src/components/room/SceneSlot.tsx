@@ -1,6 +1,5 @@
 "use client";
 
-import { cn } from "@/lib/utils";
 import type { UserMiner } from "@/types/game";
 import { MinerSlot2D } from "./MinerSlot2D";
 
@@ -53,18 +52,6 @@ export function SceneSlot({ scene, slotIndex, isLocked }: SceneSlotProps) {
         onDragStartMiner={scene.onDragStartMiner}
         onDragEndMiner={scene.onDragEndMiner}
       />
-      {userMiner && (
-        <span
-          className={cn(
-            "slot-buffer",
-            !scene.poweredIds.has(userMiner.id) && "slot-buffer-deficit",
-            scene.bufferFill >= 0.999 && "slot-buffer-full"
-          )}
-          aria-hidden="true"
-        >
-          <i style={{ width: `${Math.round(scene.bufferFill * 100)}%` }} />
-        </span>
-      )}
       {scene.floatSlot?.slotIndex === slotIndex && (
         <span key={scene.floatSlot.key} className="ovk-float">
           {scene.floatSlot.text}

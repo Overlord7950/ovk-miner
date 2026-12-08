@@ -11,7 +11,13 @@ import type { MinerTier } from "@/types/game";
 import { Filter, ChevronDown, ChevronUp } from "lucide-react";
 
 export function ShopGrid() {
-  const { miners: allMiners, profile, isLoading } = useGame();
+  const { miners: allMiners, profile, isLoading, userMiners } = useGame();
+  const [mergeOnly, setMergeOnly] = useState(false);
+  const owned = useMemo(() => {
+    const map = new Map<number, number>();
+    for (const um of userMiners) map.set(um.miner_id, (map.get(um.miner_id) ?? 0) + 1);
+    return map;
+  }, [userMiners]);
   const miners = useMemo(
     () => allMiners.filter((m) => m.is_active !== false && isShowcaseMiner(m)),
     [allMiners]
@@ -34,8 +40,14 @@ export function ShopGrid() {
       filtered = filtered.filter((m) => balance >= m.price_ovk);
     }
 
+    if (mergeOnly) {
+      filtered = filtered.filter((m) => (owned.get(m.id) ?? 0) % 3 === 2);
+    }
+
     return filtered;
-  }, [miners, selectedTier, showAffordableOnly, balance]);
+  }, [miners, selectedTier, showAffordableOnly, balance, mergeOnly, owned]);
+
+  const nearMergeCount = miners.filter((m) => (owned.get(m.id) ?? 0) % 3 === 2).length;
 
   const sortedMiners = useMemo(() => {
     return [...filteredMiners].sort((a, b) => {
@@ -170,6 +182,17 @@ export function ShopGrid() {
 
             <Button
               size="sm"
+              variant={mergeOnly ? "purple" : "secondary"}
+              onClick={() => setMergeOnly(!mergeOnly)}
+              className="text-xs"
+              title="Модели, где покупка одной копии даёт 3/3 для слияния"
+            >
+              Слияние 2/3 → 3/3
+              <span className="ml-1 opacity-70">({nearMergeCount})</span>
+            </Button>
+
+            <Button
+              size="sm"
               variant={showAffordableOnly ? "primary" : "secondary"}
               onClick={() => setShowAffordableOnly(!showAffordableOnly)}
               className="text-xs"
@@ -191,6 +214,7 @@ export function ShopGrid() {
             key={miner.id}
             miner={miner}
             canAfford={balance >= miner.price_ovk}
+            ownedCount={owned.get(miner.id) ?? 0}
           />
         ))}
       </div>

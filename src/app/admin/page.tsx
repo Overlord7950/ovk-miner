@@ -19,6 +19,7 @@ import { Input } from "@/components/ui/Input";
 import { AdminContentCreator } from "@/components/admin/AdminContentCreator";
 import { AdminGameTools } from "@/components/admin/AdminGameTools";
 import { AdminPlayerTools } from "@/components/admin/AdminPlayerTools";
+import { AdminSecurityLog } from "@/components/admin/AdminSecurityLog";
 import {
   Shield,
   Users,
@@ -52,6 +53,9 @@ interface Player {
   updated_at: string;
   player_level?: number | null;
   exp?: number | null;
+  parts?: number | null;
+  prestige_level?: number | null;
+  cooling_level?: number | null;
 }
 
 interface EditState {
@@ -276,6 +280,7 @@ export default function AdminPage() {
         <AdminContentCreator />
 
         <AdminGameTools />
+        <AdminSecurityLog />
 
         <div className="mb-8 px-panel p-6">
           <div className="flex items-center gap-3 mb-4">
@@ -677,6 +682,9 @@ export default function AdminPage() {
                 playerId={selectedPlayer.id}
                 level={selectedPlayer.player_level}
                 exp={selectedPlayer.exp}
+                parts={selectedPlayer.parts}
+                prestige={selectedPlayer.prestige_level}
+                cooling={selectedPlayer.cooling_level}
                 onChanged={() => void loadPlayers()}
               />
 

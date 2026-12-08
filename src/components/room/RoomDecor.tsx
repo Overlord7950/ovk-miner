@@ -16,7 +16,7 @@ function DecorSprite({ item, className }: { item: DecorItem; className: string }
 }
 
 export function RoomDecor({ equipped, animate }: RoomDecorProps) {
-  const { poster, neon, rug } = equipped;
+  const { poster, neon } = equipped;
 
   return (
     <>
@@ -54,8 +54,6 @@ export function RoomDecor({ equipped, animate }: RoomDecorProps) {
         </div>
       )}
 
-      {rug?.image_url && <DecorSprite item={rug} className="dc-sprite-rug" />}
-      {rug && !rug.image_url && <div className={`dc-rug dc-${rug.key}`} title={rug.name} />}
     </>
   );
 }

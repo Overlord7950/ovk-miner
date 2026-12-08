@@ -1,18 +1,24 @@
 "use client";
 
 import { useState } from "react";
-import { Gift, Loader2, RotateCcw, TrendingUp } from "lucide-react";
+import { Crown, Gift, Loader2, RotateCcw, TrendingUp } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { adminGrantMiner, adminResetBuffers, adminSetProgress, type IAdminToolResult } from "@/actions/admin-tools";
+import { adminGrantMiner, adminResetBuffers, adminSetProgress, adminSetSystems, type IAdminToolResult } from "@/actions/admin-tools";
 
 interface AdminPlayerToolsProps {
   playerId: string;
   level?: number | null;
   exp?: number | null;
+  parts?: number | null;
+  prestige?: number | null;
+  cooling?: number | null;
   onChanged?: () => void;
 }
 
-export function AdminPlayerTools({ playerId, level, exp, onChanged }: AdminPlayerToolsProps) {
+export function AdminPlayerTools({ playerId, level, exp, parts, prestige, cooling, onChanged }: AdminPlayerToolsProps) {
+  const [partsDraft, setPartsDraft] = useState(String(parts ?? 0));
+  const [prestigeDraft, setPrestigeDraft] = useState(String(prestige ?? 0));
+  const [coolingDraft, setCoolingDraft] = useState(String(cooling ?? 0));
   const [levelDraft, setLevelDraft] = useState(String(level ?? 1));
   const [expDraft, setExpDraft] = useState(String(exp ?? 0));
   const [minerId, setMinerId] = useState("1");
@@ -94,6 +100,53 @@ export function AdminPlayerTools({ playerId, level, exp, onChanged }: AdminPlaye
           className="flex items-center gap-1"
         >
           {busy === "grant" ? <Loader2 className="w-3 h-3 animate-spin" /> : <Gift className="w-3 h-3" />}
+        </Button>
+      </div>
+
+      <div className="grid grid-cols-[1fr_1fr_1fr_auto] gap-2 items-end">
+        <label className="text-xs text-gray-400">
+          Детали
+          <input
+            value={partsDraft}
+            onChange={(e) => setPartsDraft(e.target.value)}
+            inputMode="numeric"
+            className="mt-1 w-full bg-gray-900 border border-gray-600 px-2 py-1 text-white"
+          />
+        </label>
+        <label className="text-xs text-gray-400">
+          Престиж 0–10
+          <input
+            value={prestigeDraft}
+            onChange={(e) => setPrestigeDraft(e.target.value)}
+            inputMode="numeric"
+            className="mt-1 w-full bg-gray-900 border border-gray-600 px-2 py-1 text-white"
+          />
+        </label>
+        <label className="text-xs text-gray-400">
+          Кулеры 0–5
+          <input
+            value={coolingDraft}
+            onChange={(e) => setCoolingDraft(e.target.value)}
+            inputMode="numeric"
+            className="mt-1 w-full bg-gray-900 border border-gray-600 px-2 py-1 text-white"
+          />
+        </label>
+        <Button
+          size="sm"
+          disabled={busy !== null}
+          onClick={() =>
+            void run("systems", () =>
+              adminSetSystems(
+                playerId,
+                partsDraft.trim() === "" ? null : Number(partsDraft),
+                prestigeDraft.trim() === "" ? null : Number(prestigeDraft),
+                coolingDraft.trim() === "" ? null : Number(coolingDraft)
+              )
+            )
+          }
+          className="flex items-center gap-1"
+        >
+          {busy === "systems" ? <Loader2 className="w-3 h-3 animate-spin" /> : <Crown className="w-3 h-3" />}
         </Button>
       </div>
 

@@ -16,6 +16,7 @@ import {
 import { cn, formatOVK } from "@/lib/utils";
 import type { RackItem } from "@/types/game";
 import { SceneSlot, type ISlotScene } from "./SceneSlot";
+import { resolveRarity } from "@/components/miners/MinerVisual";
 
 interface RoomRacksProps {
   scene: ISlotScene;
@@ -37,22 +38,34 @@ function SceneRack({
   item,
   scene,
   blockFloat,
+  prestige,
 }: {
   range: IRackSlotRange;
   item: RackItem | undefined;
   scene: ISlotScene;
   blockFloat: { key: number; text: string } | null;
+  prestige: number;
 }) {
   const cols = getRackColumns(range.cap);
   const rows = Math.ceil(range.cap / cols);
   const slots = Array.from({ length: range.cap }, (_, i) => range.start + i);
   const used = slots.filter((s) => scene.slotMiners.has(s)).length;
-  const label = range.index === 0 ? "MINERS" : item?.name ?? `RACK #${range.index + 1}`;
+  const isPrestigeRack = range.index === 0 && prestige > 0;
+  const label = isPrestigeRack ? `DC · P${prestige}` : range.index === 0 ? "MINERS" : item?.name ?? `RACK #${range.index + 1}`;
+  const full = used >= range.cap;
+  const rarities = new Set(
+    slots
+      .map((s) => scene.slotMiners.get(s)?.miner)
+      .filter((m): m is NonNullable<typeof m> => Boolean(m))
+      .map((m) => resolveRarity(m.id, m.rarity))
+  );
+  const bonus = full ? (rarities.size === 1 ? 5 : 3) : 0;
   const imageUrl = item?.image_url ?? null;
 
   return (
     <div
-      className={cn("rc-shelf rc-scene-rack", cols > 2 && "rc-scene-rack-wide")}
+      className={cn("rc-shelf rc-scene-rack", cols > 2 && "rc-scene-rack-wide", isPrestigeRack && "rc-rack-prestige", full && "rc-rack-full")}
+      title={full ? `Стеллаж заполнен: +${bonus}% к скорости буферов${bonus === 5 ? " (сет одной редкости)" : ""}` : `Заполните стеллаж (${used}/${range.cap}) для бонуса +3%`}
       data-rows={rows}
     >
       <div
@@ -84,8 +97,8 @@ function SceneRack({
 
         <div className="rc-shelf-base" />
       </div>
-      <div className="rc-shelf-count">
-        {used}/{range.cap}
+      <div className={cn("rc-shelf-count", full && "rc-shelf-count-bonus")}>
+        {used}/{range.cap}{bonus > 0 ? ` +${bonus}%` : ""}
       </div>
       {blockFloat && (
         <span key={blockFloat.key} className="ovk-float ovk-float-block">
@@ -97,7 +110,7 @@ function SceneRack({
 }
 
 export function RoomRacks({ scene, blockFloat, onNotify }: RoomRacksProps) {
-  const { profile, rackCatalog, updateProfile, refreshProfile, runBalanceOp } = useGame();
+  const { profile, rackCatalog, updateProfile, refreshProfile, runBalanceOp, systems } = useGame();
   const sfx = useSfx();
   const [shopOpen, setShopOpen] = useState(false);
   const [buyingKey, setBuyingKey] = useState<string | null>(null);
@@ -169,6 +182,7 @@ export function RoomRacks({ scene, blockFloat, onNotify }: RoomRacksProps) {
             item={range.id !== null ? rackCatalog.find((r) => r.id === range.id) : undefined}
             scene={scene}
             blockFloat={range.index === 0 ? blockFloat : null}
+            prestige={systems.prestigeLevel}
           />
         ))}
 

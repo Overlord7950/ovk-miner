@@ -202,3 +202,64 @@ export async function adminGrantMiner(playerId: string, minerId: number, count: 
   revalidatePath("/admin");
   return { success: true, message: `Выдано майнеров #${grant.value.minerId}: ${grant.value.count}` };
 }
+
+export interface ISecurityEventRow {
+  id: number;
+  userId: string | null;
+  kind: string;
+  detail: string;
+  createdAt: string;
+}
+
+export async function adminSetSystems(
+  playerId: string,
+  parts: number | null,
+  prestige: number | null,
+  cooling: number | null
+): Promise<IAdminToolResult> {
+  const session = await getAdminSession();
+  if (!session) return { success: false, error: "Нет доступа" };
+  if (!isUuid(playerId)) return { success: false, error: "Некорректный игрок" };
+  const intOrNull = (v: number | null, min: number, max: number, label: string): { ok: true; value: number | null } | { ok: false; error: string } => {
+    if (v === null) return { ok: true, value: null };
+    if (!Number.isInteger(v) || v < min || v > max) return { ok: false, error: `${label}: целое ${min}–${max}` };
+    return { ok: true, value: v };
+  };
+  const p = intOrNull(parts, 0, 1_000_000_000, "Детали");
+  if (!p.ok) return { success: false, error: p.error };
+  const pr = intOrNull(prestige, 0, 10, "Престиж");
+  if (!pr.ok) return { success: false, error: pr.error };
+  const c = intOrNull(cooling, 0, 5, "Охлаждение");
+  if (!c.ok) return { success: false, error: c.error };
+  const supabase = getServiceSupabase();
+  const { error } = await supabase.rpc("admin_set_systems", {
+    p_user: playerId,
+    p_parts: p.value,
+    p_prestige: pr.value,
+    p_cooling: c.value,
+  });
+  if (error) return { success: false, error: dbError(error, "Не удалось изменить системы игрока") };
+  revalidatePath("/admin");
+  return { success: true, message: "Детали / престиж / охлаждение обновлены" };
+}
+
+export async function adminListSecurityEvents(limit = 50): Promise<{ rows: ISecurityEventRow[]; error?: string } | null> {
+  const session = await getAdminSession();
+  if (!session) return null;
+  const supabase = getServiceSupabase();
+  const { data, error } = await supabase
+    .from("security_events")
+    .select("id, user_id, kind, detail, created_at")
+    .order("created_at", { ascending: false })
+    .limit(Math.min(200, Math.max(1, Math.floor(limit))));
+  if (error) return { rows: [], error: dbError(error, "Не удалось загрузить журнал безопасности") };
+  return {
+    rows: (data ?? []).map((r: { id: number; user_id: string | null; kind: string; detail: unknown; created_at: string }) => ({
+      id: Number(r.id),
+      userId: r.user_id,
+      kind: r.kind,
+      detail: JSON.stringify(r.detail ?? {}),
+      createdAt: r.created_at,
+    })),
+  };
+}

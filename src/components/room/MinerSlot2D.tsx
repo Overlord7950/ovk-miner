@@ -9,8 +9,9 @@ import { useSettings } from "@/context/SettingsContext";
 import { useSfx } from "@/hooks/useSfx";
 import { X, Loader2, Lock } from "lucide-react";
 import { MinerVisual, resolveRarity, type RarityClass } from "@/components/miners/MinerVisual";
-import { UpgradeBadge } from "@/components/miners/UpgradeBadge";
 import { isRgbLevel } from "@/lib/game/upgrades";
+import { formatOVKRate } from "@/lib/utils";
+import { getMinerTemperature } from "@/lib/game/systems";
 
 export const MINER_DRAG_TYPE = "application/x-ovk-miner";
 
@@ -69,7 +70,7 @@ export function MinerSlot2D({
   const [isRemoving, setIsRemoving] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
-  const { updateUserMiner, refreshProfile, minerBuffers } = useGame();
+  const { updateUserMiner, refreshProfile, minerBuffers, systems } = useGame();
   const { settings } = useSettings();
   const sfx = useSfx();
 
@@ -150,6 +151,16 @@ export function MinerSlot2D({
   }
 
   const minerBuffer = minerBuffers[userMiner.id];
+  const level = Math.max(0, Number(userMiner.upgrade_level ?? 0));
+  const temp = getMinerTemperature(systems.temp, miner.tier, !isPowerDeficit, 1);
+  const slotTitle = [
+    `#${miner.id} ${miner.name}${level > 0 ? ` +${level}${level >= 3 ? " RGB" : ""}` : ""}`,
+    isPowerDeficit ? "отключён: не хватает мощности (−50%)" : "работает",
+    minerBuffer ? `буфер ${formatOVKRate(minerBuffer.amount)}/${formatOVKRate(minerBuffer.cap)} OVK (${Math.round(minerBuffer.fill * 100)}%)` : null,
+    `${temp.toFixed(0)}°C`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const rarityStyle = RARITY_COLORS[rarity];
   const animate = settings.animations;
   const draggable = Boolean(onDragStartMiner) && !isPending;
@@ -187,10 +198,13 @@ export function MinerSlot2D({
         isPending && "pxs-pending",
         landedKey !== undefined && animate && "pxs-landed",
         isRgbLevel(userMiner.upgrade_level) && "pxs-rgb",
-        isRgbLevel(userMiner.upgrade_level) && animate && "pxs-rgb-anim"
+        isRgbLevel(userMiner.upgrade_level) && animate && "pxs-rgb-anim",
+        minerBuffer?.isFull && "pxs-buffer-full",
+        minerBuffer?.isFull && animate && "pxs-buffer-full-anim"
       )}
       data-status={isPowerDeficit ? "no_power" : "working"}
-      title={isPowerDeficit ? `${miner.name} — отключён: не хватает мощности` : miner.name}
+      title={slotTitle}
+      aria-label={slotTitle}
       style={{
         "--pxs-bg": rarityStyle.bg,
         "--pxs-border": rarityStyle.border,
@@ -211,12 +225,6 @@ export function MinerSlot2D({
         )}
       </button>
 
-      <UpgradeBadge level={userMiner.upgrade_level} className="pxs-upgrade-badge" />
-      {minerBuffer?.isFull && (
-        <span className="pxs-full-flag" title="Буфер майнера заполнен — освободите OVK" aria-label="Буфер заполнен">
-          !
-        </span>
-      )}
 
       <MinerVisual
         minerId={miner.id}

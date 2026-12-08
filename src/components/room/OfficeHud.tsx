@@ -1,9 +1,10 @@
 "use client";
 
-import { Rocket, Zap, Coins } from "lucide-react";
+import { Rocket, Zap, Coins, Thermometer } from "lucide-react";
 import type { IBufferView, OfficeStats } from "@/types/game";
 import { cn, formatOVKRate, formatPower } from "@/lib/utils";
 import { BOOST_DURATION_MS, BOOST_PERCENT } from "@/lib/game/buffer";
+import { getHeatState, POOL_MODE_INFO, type IOfficeSystems } from "@/lib/game/systems";
 
 interface OfficeHudProps {
   stats: OfficeStats;
@@ -13,6 +14,8 @@ interface OfficeHudProps {
   onBoost: () => void;
   onClaim: () => void;
   isClaiming: boolean;
+  systems: IOfficeSystems;
+  onHeat: () => void;
 }
 
 function formatCountdown(ms: number): string {
@@ -27,7 +30,10 @@ function segments(fill: number, count = 10): boolean[] {
   return Array.from({ length: count }, (_, i) => i < lit);
 }
 
-export function OfficeHud({ stats, buffer, now, isBoosting, onBoost, onClaim, isClaiming }: OfficeHudProps) {
+export function OfficeHud({ stats, buffer, now, isBoosting, onBoost, onClaim, isClaiming, systems, onHeat }: OfficeHudProps) {
+  const heat = getHeatState(systems.temp);
+  const heatTone = heat === "critical" ? "bad" : heat === "hot" ? "bad" : heat === "warm" ? "warn" : "ok";
+  const heatFill = Math.min(1, Math.max(0, (systems.temp - 20) / 80));
   const load = stats.availablePowerWatts > 0 ? stats.totalPowerWatts / stats.availablePowerWatts : stats.totalPowerWatts > 0 ? 1 : 0;
   const loadPct = Math.round(load * 100);
   const loadTone = load > 1 ? "bad" : load > 0.85 ? "warn" : "ok";
@@ -96,7 +102,26 @@ export function OfficeHud({ stats, buffer, now, isBoosting, onBoost, onClaim, is
         </span>
       </button>
 
-      <div className="ohud-rate">{formatOVKRate(buffer.rate)} OVK/мин</div>
+      <button
+        type="button"
+        className={cn("ohud-row ohud-btn", (heat === "hot" || heat === "critical") && "ohud-full")}
+        onClick={onHeat}
+        title={`Температура ${systems.temp.toFixed(0)}°C · охлаждение ур. ${systems.coolingLevel}${systems.heatMult < 1 ? ` · штраф −${Math.round((1 - systems.heatMult) * 100)}%` : ""}`}
+      >
+        <Thermometer className="ohud-icon text-px-cyan" />
+        <span className="ohud-label">TEMP</span>
+        <span className="ohud-bar">
+          {segments(heatFill).map((on, i) => (
+            <i key={i} className={cn("ohud-seg", on && `ohud-seg-${heatTone}`)} />
+          ))}
+        </span>
+        <span className={cn("ohud-value", `ohud-${heatTone}`)}>{systems.temp.toFixed(0)}°</span>
+      </button>
+
+      <div className="ohud-rate">
+        {formatOVKRate(buffer.rate)} OVK/мин · {POOL_MODE_INFO[systems.poolMode].short}
+        {systems.prestigeLevel > 0 ? ` · P${systems.prestigeLevel}` : ""}
+      </div>
     </div>
   );
 }

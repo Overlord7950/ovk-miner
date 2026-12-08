@@ -36,12 +36,32 @@ interface FloorGeneratorProps {
   upgradeLevel?: number | null;
   isFocused?: boolean;
   onSelect?: () => void;
+  onUnlock?: () => void;
+  unlockLabel?: string;
 }
 
-export function FloorGenerator({ slotIndex, generator, isUnlocked, animFrame, animate, upgradeLevel, isFocused, onSelect }: FloorGeneratorProps) {
+export function FloorGenerator({ slotIndex, generator, isUnlocked, animFrame, animate, upgradeLevel, isFocused, onSelect, onUnlock, unlockLabel }: FloorGeneratorProps) {
   if (!isUnlocked) {
+    if (onUnlock) {
+      return (
+        <button
+          type="button"
+          className="fgen fgen-locked fgen-unlockable"
+          onClick={(e) => {
+            e.stopPropagation();
+            onUnlock();
+          }}
+          title={`Слот генератора #${slotIndex}: открыть${unlockLabel ? ` за ${unlockLabel} OVK` : ""}`}
+        >
+          <div className="fgen-frame">
+            <Lock className="w-4 h-4 text-px-yellow" />
+            {unlockLabel && <span className="fgen-unlock-cost">{unlockLabel}</span>}
+          </div>
+        </button>
+      );
+    }
     return (
-      <div className="fgen fgen-locked">
+      <div className="fgen fgen-locked" title={`Слот генератора #${slotIndex} закрыт — сначала откройте предыдущий`}>
         <div className="fgen-frame">
           <Lock className="w-4 h-4 text-gray-600" />
         </div>
@@ -51,7 +71,7 @@ export function FloorGenerator({ slotIndex, generator, isUnlocked, animFrame, an
 
   if (!generator) {
     return (
-      <Link href="/shop" className="fgen fgen-empty">
+      <Link href="/shop" className="fgen fgen-empty" title={`Слот генератора #${slotIndex} свободен — купить генератор`}>
         <div className="fgen-frame">
           <span className="fgen-plus">+</span>
         </div>

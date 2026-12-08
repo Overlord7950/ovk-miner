@@ -18,6 +18,22 @@ import { getFreeSlots, getMinerCapacity, previewPlacementPower } from "@/lib/gam
 import { useSfx } from "@/hooks/useSfx";
 import { useMinerPlacement, type TMinerPlacement } from "@/hooks/useMinerPlacement";
 import { MINER_DRAG_TYPE } from "./MinerSlot2D";
+import { countCopies, type TInventoryFilter, type TInventorySort } from "@/lib/game/systems";
+
+const SORT_OPTIONS: { key: TInventorySort; label: string }[] = [
+  { key: "income", label: "Доход" },
+  { key: "tier", label: "Тир" },
+  { key: "level", label: "Прокачка" },
+  { key: "power", label: "W" },
+  { key: "id", label: "№" },
+];
+
+const FILTER_OPTIONS: { key: TInventoryFilter; label: string }[] = [
+  { key: "all", label: "Все" },
+  { key: "mergeable", label: "Слияние 3/3" },
+  { key: "upgradable", label: "Можно +" },
+  { key: "rgb", label: "RGB" },
+];
 
 interface RoomInventoryProps {
   selectedSlot: number | null;
@@ -52,12 +68,45 @@ export function RoomInventory({
   const placement = externalPlacement ?? ownPlacement;
   const [mergingId, setMergingId] = useState<number | null>(null);
   const [mergeMessage, setMergeMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [sortBy, setSortBy] = useState<TInventorySort>("income");
+  const [filterBy, setFilterBy] = useState<TInventoryFilter>("all");
   const sfx = useSfx();
 
   if (!stats || !profile) return null;
 
   const inventoryMiners = stats.inventoryMiners || [];
   const mergeOptions = getMergeOptions(inventoryMiners, miners);
+  const copies = countCopies(userMiners);
+  const filterCounts: Record<TInventoryFilter, number> = {
+    all: inventoryMiners.length,
+    mergeable: inventoryMiners.filter((um) => (copies.get(um.miner_id) ?? 0) >= MERGE_COUNT).length,
+    upgradable: inventoryMiners.filter((um) => Number(um.upgrade_level ?? 0) < 3).length,
+    rgb: inventoryMiners.filter((um) => Number(um.upgrade_level ?? 0) >= 3).length,
+  };
+  const visibleMiners = inventoryMiners
+    .filter((um) => {
+      const lvl = Number(um.upgrade_level ?? 0);
+      if (filterBy === "mergeable") return (copies.get(um.miner_id) ?? 0) >= MERGE_COUNT;
+      if (filterBy === "upgradable") return lvl < 3;
+      if (filterBy === "rgb") return lvl >= 3;
+      return true;
+    })
+    .sort((a, b) => {
+      const ma = a.miner as Miner | undefined;
+      const mb = b.miner as Miner | undefined;
+      switch (sortBy) {
+        case "income":
+          return getUserMinerIncome(b, mb) - getUserMinerIncome(a, ma);
+        case "tier":
+          return (mb?.tier ?? 0) - (ma?.tier ?? 0) || (mb?.id ?? 0) - (ma?.id ?? 0);
+        case "level":
+          return Number(b.upgrade_level ?? 0) - Number(a.upgrade_level ?? 0);
+        case "power":
+          return (ma?.power_watts ?? 0) - (mb?.power_watts ?? 0);
+        default:
+          return (ma?.id ?? 0) - (mb?.id ?? 0);
+      }
+    });
   const freeSlots = getFreeSlots(userMiners, getMinerCapacity(profile));
   const previewSlot = selectedSlot ?? freeSlots[0] ?? null;
   const placingId = placement.pendingId;
@@ -266,9 +315,42 @@ export function RoomInventory({
         </div>
       )}
 
+      {inventoryMiners.length > 0 && (
+        <div className="inv-filters">
+          <div className="inv-filter-group">
+            {FILTER_OPTIONS.map((f) => (
+              <button
+                key={f.key}
+                type="button"
+                className={cn("inv-chip", filterBy === f.key && "inv-chip-on", f.key === "mergeable" && filterCounts.mergeable > 0 && "inv-chip-hot")}
+                onClick={() => setFilterBy(f.key)}
+              >
+                {f.label} · {filterCounts[f.key]}
+              </button>
+            ))}
+          </div>
+          <div className="inv-filter-group">
+            {SORT_OPTIONS.map((o) => (
+              <button
+                key={o.key}
+                type="button"
+                className={cn("inv-chip", sortBy === o.key && "inv-chip-on")}
+                onClick={() => setSortBy(o.key)}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {inventoryMiners.length > 0 && visibleMiners.length === 0 && (
+        <p className="px-3 pb-3 text-xs text-dark-muted">Под фильтр ничего не подходит</p>
+      )}
+
       {inventoryMiners.length > 0 ? (
         <div className="p-3 md:p-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2 md:gap-3 max-h-[300px] overflow-y-auto scrollbar-hide">
-          {inventoryMiners.map((userMiner) => {
+          {visibleMiners.map((userMiner) => {
             const miner = userMiner.miner as Miner;
             if (!miner) return null;
             const isPlacing = placingId === userMiner.id;

@@ -74,6 +74,7 @@ export function distributePower(
 export interface IncomeBonuses {
   boostPercent?: number;
   decorPercent?: number;
+  systemMultiplier?: number;
 }
 
 export function getOfficeStats(
@@ -109,7 +110,9 @@ export function getOfficeStats(
 
   const boostPercent = Math.min(Math.max(bonuses.boostPercent ?? 0, 0), MAX_BOOST_PERCENT);
   const decorPercent = Math.min(Math.max(bonuses.decorPercent ?? 0, 0), MAX_DECOR_PERCENT);
-  const incomeMultiplier = (1 + decorPercent / 100) * (1 + boostPercent / 100);
+  const rawSystem = Number(bonuses.systemMultiplier ?? 1);
+  const systemMultiplier = Number.isFinite(rawSystem) && rawSystem > 0 ? Math.min(rawSystem, 10) : 1;
+  const incomeMultiplier = (1 + decorPercent / 100) * (1 + boostPercent / 100) * systemMultiplier;
 
   const baseIncome = poweredIncome + unpoweredIncome * DEFICIT_INCOME_FACTOR;
   const powerEfficiency = totalOvkPerMinute > 0 ? baseIncome / totalOvkPerMinute : 1;
@@ -131,6 +134,7 @@ export function getOfficeStats(
     isPowerDeficit,
     boostPercent,
     decorPercent,
+    systemMultiplier,
     incomeMultiplier,
   };
 }

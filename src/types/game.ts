@@ -69,6 +69,12 @@ export interface Profile {
   boost_until?: string | null;
   boost_ready_at?: string | null;
   last_claim_at?: string | null;
+  pool_mode?: string | null;
+  pool_mode_at?: string | null;
+  parts?: number | null;
+  prestige_level?: number | null;
+  cooling_level?: number | null;
+  serviced_at?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -117,6 +123,7 @@ export interface OfficeStats {
   isPowerDeficit: boolean;
   boostPercent: number;
   decorPercent: number;
+  systemMultiplier: number;
   incomeMultiplier: number;
 }
 

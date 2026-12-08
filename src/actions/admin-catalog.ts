@@ -28,6 +28,7 @@ export interface IAdminCatalogRow {
   detail: string;
   price: number;
   image_url: string | null;
+  fields?: Record<string, string>;
 }
 
 export interface IAdminCatalog {
@@ -86,6 +87,15 @@ export async function getAdminCatalog(): Promise<IAdminCatalog | null> {
       detail: `#${m.id} · ${m.rarity ?? `T${m.tier}`} · ${m.power_watts}W · ${Number(m.ovk_per_minute)}/мин`,
       price: Number(m.price_ovk),
       image_url: m.image_url ?? null,
+      fields: {
+        name: String(m.name ?? ""),
+        rarity: String(m.rarity ?? "common"),
+        number: "",
+        powerWatts: String(m.power_watts ?? ""),
+        ovkPerMinute: String(m.ovk_per_minute ?? ""),
+        price: String(m.price_ovk ?? ""),
+        sprite: String(m.image_url ?? ""),
+      },
     })),
     generators: (generators.data ?? []).map((g) => ({
       id: String(g.id),
