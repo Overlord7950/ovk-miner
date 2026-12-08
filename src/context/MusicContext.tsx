@@ -1,7 +1,8 @@
 "use client";
 
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
-import { getClient } from "@/lib/supabase/client";
+import { getClient, isSupabaseConfigured } from "@/lib/supabase/client";
+import { describeSupabaseError } from "@/lib/supabase/schema";
 
 export type MusicPreset = "chiptune1" | "chiptune2" | "ambient" | "arcade" | "custom";
 
@@ -219,19 +220,24 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
     setSettings(loadMusicSettings());
     setIsHydrated(true);
 
-    const supabase = getClient();
-    supabase
-      .from("game_settings")
-      .select("value")
-      .eq("key", "music_config")
-      .single()
-      .then(({ data }) => {
-        if (data?.value) {
-          try {
-            setGlobalConfig(JSON.parse(data.value));
-          } catch {}
-        }
-      });
+    if (isSupabaseConfigured()) {
+      getClient()
+        .from("game_settings")
+        .select("value")
+        .eq("key", "music_config")
+        .maybeSingle()
+        .then(({ data, error }) => {
+          if (error) {
+            console.warn(describeSupabaseError(error, "Настройки музыки (game_settings)"));
+            return;
+          }
+          if (data?.value) {
+            try {
+              setGlobalConfig(JSON.parse(data.value));
+            } catch {}
+          }
+        });
+    }
 
     return () => {
       generatorRef.current?.destroy();

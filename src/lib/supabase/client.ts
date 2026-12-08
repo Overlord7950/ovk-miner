@@ -1,32 +1,26 @@
 import { createBrowserClient } from "@supabase/ssr";
+import { ENV_FILE_HINT, readSupabasePublicEnv } from "./env";
 
-function getConfig(): { url: string; key: string; isValid: boolean } {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
+const UNCONFIGURED_URL = "http://127.0.0.1:54321";
+const UNCONFIGURED_KEY = "unconfigured";
 
-  const hasUrl = url.length > 0;
-  const hasKey = key.length > 0;
-  const urlValid = url.includes("supabase.co") || url.includes("supabase.in");
-  const keyValid = key.startsWith("eyJ");
+let reported = false;
 
-  if (!hasUrl || !hasKey) {
-    console.error("Supabase config missing in .env.local");
-  } else if (!urlValid) {
-    console.error("NEXT_PUBLIC_SUPABASE_URL should be https://your-project.supabase.co");
-  } else if (!keyValid) {
-    console.error("NEXT_PUBLIC_SUPABASE_ANON_KEY should start with 'eyJ' (JWT format)");
+function getConfig() {
+  const env = readSupabasePublicEnv();
+  if (!env.isValid && !reported) {
+    reported = true;
+    console.error(`[Supabase] ${env.problems.join(" ")} ${ENV_FILE_HINT}`);
   }
-
-  return {
-    url: hasUrl ? url : "https://placeholder.supabase.co",
-    key: hasKey ? key : "placeholder-key",
-    isValid: hasUrl && hasKey && urlValid && keyValid,
-  };
+  return env;
 }
 
 export function createClient() {
   const config = getConfig();
-  return createBrowserClient(config.url, config.key);
+  return createBrowserClient(
+    config.isValid ? config.url : UNCONFIGURED_URL,
+    config.isValid ? config.key : UNCONFIGURED_KEY
+  );
 }
 
 let client: ReturnType<typeof createClient> | null = null;
@@ -40,4 +34,8 @@ export function getClient() {
 
 export function isSupabaseConfigured(): boolean {
   return getConfig().isValid;
+}
+
+export function getSupabaseConfigProblems(): string[] {
+  return getConfig().problems;
 }

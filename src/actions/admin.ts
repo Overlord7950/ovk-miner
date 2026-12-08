@@ -2,7 +2,8 @@
 
 import { SLOTS_PER_RACK, getRackCount } from "@/lib/game/placement";
 import { createClient } from "@/lib/supabase/server";
-import { createClient as createServiceClient } from "@supabase/supabase-js";
+import { getServiceSupabase } from "@/lib/admin/service";
+import { readSupabaseServiceEnv } from "@/lib/supabase/env";
 import { createAdminSession, clearAdminSession, getAdminSession } from "@/lib/admin/session";
 import { createOTPCode, verifyOTPCode, getResendCooldown } from "@/lib/admin/otp";
 import { sendEmail, generateOTPEmailHTML } from "@/lib/admin/email";
@@ -24,24 +25,6 @@ interface AdminAuthResult {
   cooldown?: number;
 }
 
-function getServiceSupabase() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY!;
-
-  console.error("Service client config:", {
-    urlPrefix: url?.substring(0, 30),
-    keyPrefix: key?.substring(0, 10),
-    keyLength: key?.length,
-  });
-
-  return createServiceClient(url, key, {
-    auth: {
-      persistSession: false,
-      autoRefreshToken: false,
-      detectSessionInUrl: false,
-    },
-  });
-}
 
 export async function adminLogin(formData: FormData): Promise<AdminAuthResult> {
   try {
@@ -52,8 +35,9 @@ export async function adminLogin(formData: FormData): Promise<AdminAuthResult> {
       return { success: false, error: "Email and password required" };
     }
 
-    if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
-      return { success: false, error: "Server not configured (service key)" };
+    const serviceEnv = readSupabaseServiceEnv();
+    if (!serviceEnv.isValid) {
+      return { success: false, error: `Server not configured: ${serviceEnv.problems.join(" ")}` };
     }
 
     if (!process.env.ADMIN_SESSION_SECRET) {

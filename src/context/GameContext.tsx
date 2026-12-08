@@ -8,7 +8,8 @@ import React, {
   useCallback,
   useRef,
 } from "react";
-import { getClient, isSupabaseConfigured } from "@/lib/supabase/client";
+import { getClient, getSupabaseConfigProblems, isSupabaseConfigured } from "@/lib/supabase/client";
+import { describeSupabaseError } from "@/lib/supabase/schema";
 import type {
   Profile,
   Miner,
@@ -275,13 +276,13 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
 
       if (fetchError) {
         console.error("Error fetching miners:", fetchError);
-        setError(`Ошибка загрузки каталога майнеров: ${fetchError.message}`);
+        setError(describeSupabaseError(fetchError, "Ошибка загрузки каталога майнеров"));
         return false;
       }
 
       if (!data || data.length === 0) {
         console.warn("No miners found in database");
-        setError("Каталог майнеров пуст. Выполните SQL-схему в Supabase.");
+        setError("Каталог майнеров пуст. Выполните supabase/schema.sql в Supabase SQL Editor (он заполняет таблицу miners).");
         return false;
       }
 
@@ -302,7 +303,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         .order("id");
 
       if (fetchError) {
-        console.error("Error fetching generators:", fetchError);
+        console.error(describeSupabaseError(fetchError, "Ошибка загрузки генераторов"), fetchError);
         return false;
       }
 
@@ -346,7 +347,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         if (fetchError.code === "PGRST116") {
           setError("Профиль не найден. Возможно, триггер создания профиля не сработал.");
         } else {
-          setError(`Ошибка загрузки профиля: ${fetchError.message}`);
+          setError(describeSupabaseError(fetchError, "Ошибка загрузки профиля"));
         }
         return false;
       }
@@ -381,7 +382,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
 
       if (fetchError) {
         console.error("Error fetching user miners:", fetchError);
-        setError(`Ошибка загрузки ваших майнеров: ${fetchError.message}`);
+        setError(describeSupabaseError(fetchError, "Ошибка загрузки ваших майнеров"));
         return false;
       }
 
@@ -422,8 +423,8 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       if (!isSupabaseConfigured()) {
         setError(
           "Supabase не настроен. Проверьте .env.local:\n" +
-          "• NEXT_PUBLIC_SUPABASE_URL должен быть https://your-project.supabase.co\n" +
-          "• NEXT_PUBLIC_SUPABASE_ANON_KEY должен начинаться с 'eyJ...'"
+          getSupabaseConfigProblems().map((p) => `• ${p}`).join("\n") +
+          "\nПосле правки перезапустите dev-сервер."
         );
         setIsLoading(false);
         return;

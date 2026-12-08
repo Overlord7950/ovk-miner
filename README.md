@@ -13,14 +13,29 @@ npm install
 ### 2. Настройка Supabase
 
 1. Создайте проект на [supabase.com](https://supabase.com)
-2. Перейдите в **SQL Editor** и выполните содержимое файла `supabase/schema.sql`, затем миграции из `supabase/` (в том числе `supabase/admin-catalog-migration.sql` — каталог стеллажей и спрайты для контента из /admin, и `supabase/sell-miner-migration.sql` — атомарная продажа майнеров, и `supabase/progression-migration.sql` — прокачка +3, миссии, достижения, уровни и рейтинг; последней — `supabase/economy-hardening-migration.sql`: серверный буфер добычи с EXP за сбор, мини-буст, штраф 50% при дефиците мощности, атомарные покупки и защита баланса от записи с клиента)
+2. Перейдите в **SQL Editor** и выполните файлы из `supabase/` строго в этом порядке (все миграции идемпотентны, их можно запускать повторно):
+   1. `schema.sql` — профили, каталог 100 майнеров, `user_miners`, триггер создания профиля
+   2. `admin-migration.sql`, `admin_2fa.sql`, `admin_ban.sql` — роли, OTP-коды и баны для /admin
+   3. `game-settings-migration.sql` — `game_settings` (включая `music_config`), имя, уровень и комнаты
+   4. `night-cycle-migration.sql` — аркады, декор, слияние майнеров
+   5. `racks-decor-migration.sql` — стеллажи и магазин декора
+   6. `admin-catalog-migration.sql` — генераторы, `user_generators`, `rack_items`, поля для контента из /admin
+   7. `sell-miner-migration.sql` — атомарная продажа майнеров
+   8. `progression-migration.sql` — прокачка +3, миссии, достижения, уровни и рейтинг
+   9. `economy-hardening-migration.sql` — **последней**: серверный буфер добычи, мини-буст, штраф 50% при дефиците мощности, атомарные покупки и защита баланса
+
+   Если какой-то шаг пропущен, игра покажет, какой именно файл нужно выполнить (например «Таблица user_generators не найдена. Выполните supabase/admin-catalog-migration.sql»).
 3. Скопируйте `.env.local.example` в `.env.local`:
    ```bash
    cp .env.local.example .env.local
    ```
 4. Вставьте ваши ключи из Supabase Dashboard > Project Settings > API:
    - `NEXT_PUBLIC_SUPABASE_URL` — Project URL
-   - `NEXT_PUBLIC_SUPABASE_ANON_KEY` — anon public key
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY` — publishable key (`sb_publishable_…`) или legacy anon key (`eyJ…`)
+   - `SUPABASE_SERVICE_ROLE_KEY` — secret key (`sb_secret_…`) или legacy service_role key; нужен только серверу (админка, трекинг миссий), никогда не делайте его `NEXT_PUBLIC_`
+   - `ADMIN_SESSION_SECRET` — случайная строка от 32 символов (`openssl rand -hex 32`)
+
+   При неверных или шаблонных значениях игра покажет, какая переменная не так. После правки `.env.local` перезапустите `npm run dev`.
 
 ### 3. Запуск
 

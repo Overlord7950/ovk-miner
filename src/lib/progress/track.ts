@@ -1,9 +1,10 @@
 import { getServiceSupabase } from "@/lib/admin/service";
+import { readSupabaseServiceEnv } from "@/lib/supabase/env";
 
 export type TTrackedEvent = "buy_miner" | "buy_generator" | "merge" | "sell";
 
 export async function trackPlayerEvent(userId: string, event: TTrackedEvent, amount = 1, exp = 0): Promise<void> {
-  if (!process.env.SUPABASE_SERVICE_ROLE_KEY || !process.env.NEXT_PUBLIC_SUPABASE_URL) return;
+  if (!readSupabaseServiceEnv().isValid) return;
   try {
     const supabase = getServiceSupabase();
     const { error } = await supabase.rpc("track_player_event", {

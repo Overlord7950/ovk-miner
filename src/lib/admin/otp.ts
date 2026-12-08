@@ -1,17 +1,13 @@
 import { createHash, randomInt } from "crypto";
 import { createClient } from "@supabase/supabase-js";
+import { requireSupabaseServiceEnv } from "@/lib/supabase/env";
 
 const OTP_EXPIRY_MINUTES = 10;
 const MAX_ATTEMPTS = 5;
 const RESEND_COOLDOWN_MS = 60000;
 
 function getServiceClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-  if (!url || !serviceKey) {
-    throw new Error("Supabase service configuration missing");
-  }
+  const { url, key: serviceKey } = requireSupabaseServiceEnv();
 
   return createClient(url, serviceKey, {
     auth: {

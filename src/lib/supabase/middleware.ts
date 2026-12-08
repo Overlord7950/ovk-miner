@@ -1,5 +1,8 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { ENV_FILE_HINT, readSupabasePublicEnv } from "./env";
+
+let reported = false;
 
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({
@@ -8,9 +11,18 @@ export async function updateSession(request: NextRequest) {
     },
   });
 
+  const env = readSupabasePublicEnv();
+  if (!env.isValid) {
+    if (!reported) {
+      reported = true;
+      console.error(`[Supabase] ${env.problems.join(" ")} ${ENV_FILE_HINT}`);
+    }
+    return response;
+  }
+
   const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    env.url,
+    env.key,
     {
       cookies: {
         get(name: string) {
@@ -54,7 +66,11 @@ export async function updateSession(request: NextRequest) {
     }
   );
 
-  await supabase.auth.getUser();
+  try {
+    await supabase.auth.getUser();
+  } catch (err) {
+    console.error("[Supabase] Не удалось обновить сессию:", err instanceof Error ? err.message : String(err));
+  }
 
   return response;
 }
