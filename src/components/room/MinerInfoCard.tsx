@@ -30,6 +30,7 @@ interface MinerInfoCardProps {
   unclaimed: number;
   bufferFill: number;
   claimExp: number;
+  canClaimBuffer: boolean;
   isClaiming: boolean;
   isMoving: boolean;
   isPending: boolean;
@@ -72,6 +73,7 @@ export function MinerInfoCard({
   unclaimed,
   bufferFill,
   claimExp,
+  canClaimBuffer,
   isClaiming,
   isMoving,
   isPending,
@@ -121,7 +123,7 @@ export function MinerInfoCard({
   const income = levelIncome * incomeMultiplier * (status === "working" ? 1 : DEFICIT_INCOME_FACTOR);
   const share = totalOvkPerMinute > 0 ? income / totalOvkPerMinute : 0;
   const minerBuffer = Math.max(0, unclaimed * share);
-  const canClaim = unclaimed > 0 && !isClaiming;
+  const canClaim = canClaimBuffer && !isClaiming;
   const roi = calculateROI(miner.price_ovk, levelIncome);
   const efficiency = miner.power_watts > 0 ? levelIncome / miner.power_watts : 0;
 

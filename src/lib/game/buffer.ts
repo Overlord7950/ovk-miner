@@ -40,15 +40,39 @@ export function isBufferFull(amount: number, cap: number): boolean {
   return cap > 0 && amount >= cap * 0.999;
 }
 
-export function getBufferClaimExp(amount: number, avgTier: number): number {
+export const BUFFER_CLAIM_SCALE = 100_000_000;
+
+export function getClaimableAmount(amount: number): number {
   if (!Number.isFinite(amount) || amount <= 0) return 0;
+  return Math.floor(amount * BUFFER_CLAIM_SCALE) / BUFFER_CLAIM_SCALE;
+}
+
+export function isBufferClaimable(amount: number): boolean {
+  return getClaimableAmount(amount) > 0;
+}
+
+export function getBufferClaimExp(amount: number, avgTier: number): number {
+  const claimable = getClaimableAmount(amount);
+  if (claimable <= 0) return 0;
   const tier = Number.isFinite(avgTier) && avgTier > 0 ? avgTier : 1;
-  return Math.min(500, 5 + Math.floor(Math.log10(amount + 1) * 5) + Math.round(tier * 3));
+  return Math.min(500, 5 + Math.floor(Math.log10(claimable + 1) * 5) + Math.round(tier * 3));
+}
+
+export function isClaimExpReady(lastClaimAt: string | number | null, now: number): boolean {
+  if (lastClaimAt === null) return true;
+  const last = typeof lastClaimAt === "number" ? lastClaimAt : Date.parse(lastClaimAt);
+  if (!Number.isFinite(last)) return true;
+  return now - last > CLAIM_EXP_COOLDOWN_MS;
+}
+
+export function getClaimExpPreview(amount: number, avgTier: number, lastClaimAt: string | number | null, now: number): number {
+  return isClaimExpReady(lastClaimAt, now) ? getBufferClaimExp(amount, avgTier) : 0;
 }
 
 export function getAveragePlacedTier(tiers: number[]): number {
-  if (tiers.length === 0) return 1;
-  return tiers.reduce((sum, t) => sum + t, 0) / tiers.length;
+  const valid = tiers.filter((t) => Number.isFinite(t) && t > 0);
+  if (valid.length === 0) return 1;
+  return valid.reduce((sum, t) => sum + t, 0) / valid.length;
 }
 
 export function bufferAlertKey(userId: string): string {

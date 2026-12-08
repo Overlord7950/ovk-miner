@@ -54,8 +54,14 @@ export function OfficeHud({ stats, buffer, now, isBoosting, onBoost, onClaim, is
         type="button"
         className={cn("ohud-row ohud-btn", buffer.isFull && "ohud-full")}
         onClick={onClaim}
-        disabled={isClaiming || buffer.amount <= 0}
-        title={buffer.amount > 0 ? "Собрать накопленный OVK" : "Буфер пуст"}
+        disabled={isClaiming || !buffer.claimable}
+        title={
+          !buffer.ready
+            ? "Буфер синхронизируется…"
+            : buffer.claimable
+            ? `Собрать ${formatOVKRate(buffer.amount)} OVK${buffer.claimExp > 0 ? ` · +${buffer.claimExp} EXP` : ""}`
+            : "Буфер пуст"
+        }
       >
         <Coins className="ohud-icon text-ovk-400" />
         <span className="ohud-label">БУФ</span>

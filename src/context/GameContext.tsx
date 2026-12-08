@@ -44,7 +44,10 @@ import {
 import { getOfficeStats } from "@/lib/game/economy";
 import {
   BOOST_PERCENT,
+  getAveragePlacedTier,
   getBufferCap,
+  getClaimExpPreview,
+  isBufferClaimable,
   getBufferFill,
   isBufferFull,
   projectBuffer,
@@ -62,6 +65,7 @@ interface IOfficeSnapshot {
   boostUntil: number | null;
   boostReadyAt: number | null;
   lastClaimAt: string | null;
+  lastClaimMs: number | null;
   ready: boolean;
 }
 
@@ -71,6 +75,7 @@ const EMPTY_OFFICE: IOfficeSnapshot = {
   boostUntil: null,
   boostReadyAt: null,
   lastClaimAt: null,
+  lastClaimMs: null,
   ready: false,
 };
 
@@ -176,6 +181,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       boostUntil: toClientTime(data.boostUntil, offset),
       boostReadyAt: toClientTime(data.boostReadyAt, offset),
       lastClaimAt: data.lastClaimAt,
+      lastClaimMs: toClientTime(data.lastClaimAt, offset),
       ready: true,
     });
     setLastSavedAt(Date.now());
@@ -591,6 +597,13 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
 
   const bufferCap = getBufferCap(baseRate);
   const bufferAmount = office.ready ? projectBuffer(office, baseRate, now) : 0;
+  const minerCapacity = profile ? getMinerCapacity(profile) : 0;
+  const bufferAvgTier = getAveragePlacedTier(
+    (baseStats?.placedMiners ?? [])
+      .filter((um) => um.slot_index !== null && um.slot_index < minerCapacity)
+      .map((um) => um.miner?.tier ?? 1)
+  );
+  const bufferClaimable = office.ready && isBufferClaimable(bufferAmount);
   const buffer: IBufferView = {
     amount: bufferAmount,
     cap: bufferCap,
@@ -602,6 +615,9 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     boostUntil: office.boostUntil,
     boostReadyAt: office.boostReadyAt,
     lastClaimAt: office.lastClaimAt,
+    claimable: bufferClaimable,
+    claimExp: bufferClaimable ? getClaimExpPreview(bufferAmount, bufferAvgTier, office.lastClaimMs, now) : 0,
+    avgTier: bufferAvgTier,
   };
 
   const claimEarnings = useCallback(async (): Promise<IClaimBufferResult> => {
@@ -612,7 +628,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       const result = await claimBuffer();
       if (result.success) {
         const at = Date.now();
-        setOffice((prev) => ({ ...prev, amount: 0, at, lastClaimAt: new Date().toISOString() }));
+        setOffice((prev) => ({ ...prev, amount: 0, at, lastClaimAt: new Date().toISOString(), lastClaimMs: at }));
         if (result.newBalance !== undefined) {
           const nb = result.newBalance;
           setProfile((prev) => (prev ? { ...prev, balance_ovk: nb } : prev));

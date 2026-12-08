@@ -5,6 +5,7 @@ import { useSettings } from "@/context/SettingsContext";
 import { useSfx } from "@/hooks/useSfx";
 import { formatOVK } from "@/lib/utils";
 import { formatOfflineTime } from "@/lib/game/offline";
+import { BUFFER_CAP_MINUTES } from "@/lib/game/buffer";
 import { Moon } from "lucide-react";
 import { useState } from "react";
 
@@ -22,12 +23,13 @@ export function OfflineEarningsModal() {
   };
 
   const claim = async () => {
-    if (claiming) return;
+    if (claiming || !buffer.claimable) return;
     setClaiming(true);
     const result = await claimEarnings();
     setClaiming(false);
     if (result.success) {
       sfx("coin");
+      setMessage(null);
       dismissOfflineReport();
     } else {
       sfx("error");
@@ -56,13 +58,24 @@ export function OfflineEarningsModal() {
             <span className="px-label">OVK</span>
           </div>
           <p className="text-[11px] text-dark-muted">
-            Буфер вмещает до 6 часов добычи. Сбор начисляет EXP по тиру майнеров.
+            Буфер вмещает до {BUFFER_CAP_MINUTES / 60} часов добычи. Сбор начисляет EXP по тиру майнеров.
+          </p>
+          <p className="text-[11px] text-dark-muted" aria-live="polite">
+            {!buffer.ready
+              ? "Синхронизация буфера…"
+              : buffer.claimable
+              ? `В буфере: ${formatOVK(buffer.amount)} OVK (${Math.round(buffer.fill * 100)}%) · ${
+                  buffer.claimExp > 0
+                    ? `+${buffer.claimExp} EXP (средний тир ${buffer.avgTier.toFixed(1)})`
+                    : "EXP начисляется не чаще раза в 30 сек"
+                }`
+              : "Буфер пуст — собирать пока нечего."}
           </p>
           {message && <p className="text-[11px] text-red-400">{message}</p>}
           <button
             className="px-btn px-btn-primary px-btn-md w-full"
             onClick={() => void claim()}
-            disabled={claiming || buffer.amount <= 0}
+            disabled={claiming || !buffer.claimable}
           >
             {claiming ? "Сбор..." : "Собрать из буфера"}
           </button>

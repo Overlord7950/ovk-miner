@@ -88,4 +88,11 @@ describe("economy hardening migration", () => {
     assert.ok(claim.includes("buffer_ovk = 0"));
     assert.ok(claim.includes("LEAST(500"));
   });
+
+  it("averages claim tier only over miners that actually mine", () => {
+    const claim = fnBody("claim_buffer");
+    assert.ok(claim.includes("um.slot_index < v_capacity"));
+    assert.ok(claim.includes("LEAST(48, GREATEST(0, COALESCE(p.office_slots, 6)))"));
+    assert.ok(claim.includes("FLOOR(COALESCE(v_amount, 0) * 100000000) / 100000000"));
+  });
 });

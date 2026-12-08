@@ -1,7 +1,6 @@
 "use client";
 
 import { OfficeHud } from "./OfficeHud";
-import { getAveragePlacedTier, getBufferClaimExp } from "@/lib/game/buffer";
 import { useState, useRef, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useGame } from "@/context/GameContext";
@@ -312,19 +311,21 @@ export function PixelRoom() {
   };
 
   const unclaimed = buffer.amount;
-  const claimExp = getBufferClaimExp(
-    unclaimed,
-    getAveragePlacedTier(stats.placedMiners.map((um) => um.miner?.tier ?? 1))
-  );
+  const claimExp = buffer.claimExp;
 
   const handleClaim = async () => {
-    if (claiming || unclaimed <= 0) return;
+    if (claiming) return;
+    if (!buffer.claimable) {
+      sfx("error");
+      placement.notify(false, buffer.ready ? "Буфер пуст — майнеры ещё не накопили OVK" : "Буфер синхронизируется, попробуйте через секунду");
+      return;
+    }
     setClaiming(true);
     const result = await claimEarnings();
     setClaiming(false);
     if (result.success) {
       sfx("block");
-      const exp = result.expGained ? ` · +${result.expGained} EXP` : "";
+      const exp = result.expGained ? ` · +${result.expGained} EXP` : " · EXP — раз в 30 сек";
       placement.notify(true, `Собрано ${formatOVKRate(result.amount ?? 0)} OVK${exp}`);
     } else {
       sfx("error");
@@ -880,6 +881,7 @@ export function PixelRoom() {
           unclaimed={unclaimed}
           bufferFill={buffer.fill}
           claimExp={claimExp}
+          canClaimBuffer={buffer.claimable}
           isClaiming={claiming}
           isMoving={armedId === focusedMiner.id}
           isPending={placement.pendingId === focusedMiner.id || minerBusyId === focusedMiner.id}

@@ -84,6 +84,9 @@ export interface IBufferView {
   boostUntil: number | null;
   boostReadyAt: number | null;
   lastClaimAt: string | null;
+  claimable: boolean;
+  claimExp: number;
+  avgTier: number;
 }
 
 export interface GameState {

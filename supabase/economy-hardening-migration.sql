@@ -420,6 +420,7 @@ DECLARE
     v_amount NUMERIC;
     v_last TIMESTAMPTZ;
     v_tier NUMERIC;
+    v_capacity INTEGER;
     v_gain INTEGER := 0;
     v_balance NUMERIC;
     v_exp BIGINT;
@@ -433,12 +434,13 @@ BEGIN
         RAISE EXCEPTION 'Буфер пуст — нечего собирать';
     END IF;
 
-    SELECT p.last_claim_at, p.exp, p.player_level INTO v_last, v_exp, v_level
+    SELECT p.last_claim_at, p.exp, p.player_level, LEAST(48, GREATEST(0, COALESCE(p.office_slots, 6)))
+    INTO v_last, v_exp, v_level, v_capacity
     FROM profiles p WHERE p.id = v_uid;
 
     SELECT COALESCE(AVG(m.tier), 1) INTO v_tier
     FROM user_miners um JOIN miners m ON m.id = um.miner_id
-    WHERE um.user_id = v_uid AND um.slot_index IS NOT NULL;
+    WHERE um.user_id = v_uid AND um.slot_index IS NOT NULL AND um.slot_index < v_capacity;
 
     IF v_last IS NULL OR v_last < NOW() - INTERVAL '30 seconds' THEN
         v_gain := LEAST(500, 5 + FLOOR(LOG(v_amount + 1) * 5) + ROUND(v_tier * 3))::INTEGER;

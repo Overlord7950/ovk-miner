@@ -3,7 +3,12 @@ import assert from "node:assert/strict";
 import {
   BOOST_DURATION_MS,
   BUFFER_CAP_MINUTES,
+  CLAIM_EXP_COOLDOWN_MS,
   bufferCycleId,
+  getClaimExpPreview,
+  getClaimableAmount,
+  isBufferClaimable,
+  isClaimExpReady,
   getAveragePlacedTier,
   getBoostOverlapMinutes,
   getBufferCap,
@@ -59,6 +64,31 @@ describe("buffer fill and exp", () => {
     assert.ok(getBufferClaimExp(1e300, 10) <= 500);
     assert.equal(getAveragePlacedTier([]), 1);
     assert.equal(getAveragePlacedTier([2, 4]), 3);
+  });
+
+  it("matches the server 8-decimal floor for what can be claimed", () => {
+    assert.equal(getClaimableAmount(1.123456789), 1.12345678);
+    assert.equal(getClaimableAmount(5e-9), 0);
+    assert.equal(isBufferClaimable(5e-9), false);
+    assert.equal(isBufferClaimable(1e-8), true);
+    assert.equal(isBufferClaimable(Number.NaN), false);
+    assert.equal(getBufferClaimExp(5e-9, 10), 0);
+  });
+
+  it("gives tier exp only after the 30 second claim cooldown", () => {
+    const now = 1_000_000;
+    assert.equal(isClaimExpReady(null, now), true);
+    assert.equal(isClaimExpReady(now - 10_000, now), false);
+    assert.equal(isClaimExpReady(now - CLAIM_EXP_COOLDOWN_MS - 1, now), true);
+    assert.equal(isClaimExpReady("not-a-date", now), true);
+    assert.equal(getClaimExpPreview(100, 5, now - 1000, now), 0);
+    assert.equal(getClaimExpPreview(100, 5, null, now), getBufferClaimExp(100, 5));
+    assert.equal(getBufferClaimExp(100, 1), 5 + 10 + 3);
+    assert.equal(getBufferClaimExp(100, 10), 5 + 10 + 30);
+  });
+
+  it("ignores broken tiers when averaging", () => {
+    assert.equal(getAveragePlacedTier([Number.NaN, 0, 4]), 4);
   });
 
   it("uses the claim timestamp as alert cycle id", () => {
