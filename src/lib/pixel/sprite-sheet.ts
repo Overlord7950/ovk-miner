@@ -116,7 +116,7 @@ export interface ISheetAnalysis extends ISheetLayout {
   rects: IFrameRect[];
   outW: number;
   outH: number;
-  source: "hint" | "gaps" | "pixels" | "ratio" | "single";
+  source: "hint" | "gaps" | "pixels" | "valleys" | "ratio" | "single";
 }
 
 export interface IPreparedSprite {
@@ -354,6 +354,78 @@ export function detectFramesFromPixels(data: ArrayLike<number>, width: number, h
   return scored.filter((sc) => sc.score <= tolerance).reduce((acc, sc) => (sc.n > acc ? sc.n : acc), 1);
 }
 
+export function columnEnergy(data: ArrayLike<number>, width: number, height: number): Float64Array {
+  const profile = new Float64Array(width);
+  const stepY = Math.max(1, Math.floor(height / 256));
+  const lum = (i: number) => ((data[i] * 0.3 + data[i + 1] * 0.59 + data[i + 2] * 0.11) * data[i + 3]) / 255;
+  for (let y = 0; y < height - stepY; y += stepY) {
+    for (let x = 0; x < width - 1; x++) {
+      const i = (y * width + x) * 4;
+      const right = i + 4;
+      const down = i + width * stepY * 4;
+      profile[x] += Math.abs(lum(i) - lum(right)) + Math.abs(lum(i) - lum(down)) + Math.abs(data[i + 3] - data[right + 3]);
+    }
+  }
+  const radius = Math.max(1, Math.round(width / 200));
+  const smooth = new Float64Array(width);
+  for (let x = 0; x < width; x++) {
+    let sum = 0;
+    let count = 0;
+    for (let d = -radius; d <= radius; d++) {
+      const j = x + d;
+      if (j < 0 || j >= width) continue;
+      sum += profile[j];
+      count += 1;
+    }
+    smooth[x] = sum / count;
+  }
+  return smooth;
+}
+
+export function detectFramesFromValleys(data: ArrayLike<number>, width: number, height: number): number | null {
+  if (width < 24 || height < 8 || data.length < width * height * 4) return null;
+  const profile = columnEnergy(data, width, height);
+  let total = 0;
+  for (let x = 0; x < width; x++) total += profile[x];
+  const mean = total / width;
+  if (mean <= 0) return null;
+  let best: { n: number; score: number } | null = null;
+  for (let n = 2; n <= 8; n++) {
+    const fw = width / n;
+    const aspect = fw / height;
+    if (aspect < 0.25 || aspect > 2.5) continue;
+    const span = Math.max(1, Math.round(fw * 0.08));
+    let valley = 0;
+    for (let k = 1; k < n; k++) {
+      const c = Math.round(k * fw);
+      let low = Infinity;
+      for (let x = Math.max(0, c - span); x <= Math.min(width - 1, c + span); x++) low = Math.min(low, profile[x]);
+      valley = Math.max(valley, low);
+    }
+    const energies: number[] = [];
+    const peaks: number[] = [];
+    for (let k = 0; k < n; k++) {
+      const a = Math.round(k * fw);
+      const b = Math.round((k + 1) * fw);
+      let sum = 0;
+      for (let x = a; x < b; x++) sum += profile[x];
+      energies.push(sum / Math.max(1, b - a));
+      const mid = Math.round((k + 0.5) * fw);
+      let high = 0;
+      for (let x = Math.max(0, mid - span * 2); x <= Math.min(width - 1, mid + span * 2); x++) high = Math.max(high, profile[x]);
+      peaks.push(high);
+    }
+    const minE = Math.min(...energies);
+    const maxE = Math.max(...energies);
+    if (minE <= 0 || maxE > minE * 2.5) continue;
+    if (Math.min(...peaks) < mean * 0.8) continue;
+    const score = valley / mean;
+    if (score > 0.2) continue;
+    if (!best || score < best.score - 0.02) best = { n, score };
+  }
+  return best ? best.n : null;
+}
+
 export function ratioFrames(width: number, height: number): number {
   if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return 1;
   const ratio = width / height;
@@ -438,6 +510,8 @@ export function analyzeSpriteSheet(
     if (rects) return finish(rects.length, w, h, rects[0], "gaps", rects);
     const byPixels = detectFramesFromPixels(data, w, h);
     if (byPixels > 1) return finish(byPixels, w, h, cropFor(byPixels), "pixels");
+    const byValleys = detectFramesFromValleys(data, w, h);
+    if (byValleys) return finish(byValleys, w, h, cropFor(byValleys), "valleys");
   }
   const byRatio = ratioFrames(w, h);
   if (byRatio > 1) return finish(byRatio, w, h, cropFor(byRatio), "ratio");

@@ -1071,7 +1071,7 @@ html[data-motion="on"] .dc-modal {
 }
 
 .shop-card-2d .shop-card-2d-header.shop-card-stage:has(.pmv-sprite) {
-  height: 196px;
+  height: 216px;
 }
 
 .shop-card-stage-miner:has(.pmv-sprite) {
@@ -1079,8 +1079,8 @@ html[data-motion="on"] .dc-modal {
 }
 
 .shop-card-stage-miner .pmv-sprite {
-  width: min(156px, 70vw);
-  height: 156px;
+  width: min(176px, 72vw);
+  height: 176px;
 }
 
 .shop-card-stage-miner .pmv-sprite > .px-sprite-img {
@@ -1089,12 +1089,12 @@ html[data-motion="on"] .dc-modal {
 
 @media (min-width: 768px) {
   .shop-card-2d .shop-card-2d-header.shop-card-stage:has(.pmv-sprite) {
-    height: 212px;
+    height: 232px;
   }
 
   .shop-card-stage-miner .pmv-sprite {
-    width: 172px;
-    height: 172px;
+    width: 192px;
+    height: 192px;
   }
 }
 
