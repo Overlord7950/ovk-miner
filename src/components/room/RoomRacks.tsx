@@ -17,6 +17,7 @@ import { cn, formatOVK } from "@/lib/utils";
 import type { RackItem } from "@/types/game";
 import { SceneSlot, type ISlotScene } from "./SceneSlot";
 import { resolveRarity } from "@/components/miners/MinerVisual";
+import { SpriteImage } from "@/components/ui/SpriteImage";
 
 interface RoomRacksProps {
   scene: ISlotScene;
@@ -223,7 +224,7 @@ export function RoomRacks({ scene, blockFloat, onNotify }: RoomRacksProps) {
                 <div key={offer.key} className="rc-rack-offer">
                   <div className="rc-rack-offer-icon">
                     {offer.imageUrl ? (
-                      <img src={offer.imageUrl} alt="" className="px-sprite-img" draggable={false} />
+                      <SpriteImage src={offer.imageUrl} sheet="off" fallback={<div className="px-rack-mini px-rack-mini-owned" />} />
                     ) : (
                       <div className="px-rack-mini px-rack-mini-owned" />
                     )}

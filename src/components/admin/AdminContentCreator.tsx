@@ -19,6 +19,7 @@ import { MinerVisual, getRarityLabel, type RarityClass } from "@/components/mine
 import { calculateROI, formatDuration, formatOVKRate } from "@/lib/utils";
 import { DECOR_KINDS, DECOR_KIND_LABELS } from "@/lib/game/decor";
 import { MAX_RACK_CAPACITY, MIN_RACK_CAPACITY } from "@/lib/game/placement";
+import { SpriteImage } from "@/components/ui/SpriteImage";
 
 type TSection = "miners" | "generators" | "decor" | "racks";
 
@@ -49,6 +50,7 @@ const inputClass = "adm-input";
 
 function SpriteField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const [fileError, setFileError] = useState("");
+  const [sheetInfo, setSheetInfo] = useState("");
 
   const handleFile = (file: File | undefined) => {
     setFileError("");
@@ -71,7 +73,13 @@ function SpriteField({ value, onChange }: { value: string; onChange: (v: string)
     <div className="adm-sprite">
       <div className="adm-sprite-preview">
         {value ? (
-          <img src={value} alt="" className="px-sprite-img" draggable={false} />
+          <SpriteImage
+            src={value}
+            animate
+            onLayout={(l) => setSheetInfo(l.frames > 1 ? `Спрайт-лист: ${l.frames} кадр. по ${l.frameWidth}×${l.frameHeight}` : "Одиночный кадр")}
+            onError={() => setSheetInfo("Изображение не загружается — будет показан встроенный спрайт")}
+            fallback={<ImagePlus className="w-5 h-5 text-[var(--px-red)]" />}
+          />
         ) : (
           <ImagePlus className="w-5 h-5 text-[var(--px-muted)]" />
         )}
@@ -101,6 +109,7 @@ function SpriteField({ value, onChange }: { value: string; onChange: (v: string)
           )}
           {value.startsWith("data:") && <span className="px-label">файл загружен</span>}
         </div>
+        {value && sheetInfo && <span className="text-[10px] text-[var(--px-muted)]">{sheetInfo}</span>}
         {fileError && <span className="text-[11px] text-[var(--px-red)]">{fileError}</span>}
       </div>
     </div>
@@ -117,7 +126,7 @@ function CatalogList({ rows, empty, onDuplicate }: { rows: IAdminCatalogRow[]; e
         <li key={row.id} className="adm-list-row">
           <div className="adm-list-icon">
             {row.image_url ? (
-              <img src={row.image_url} alt="" className="px-sprite-img" draggable={false} />
+              <SpriteImage src={row.image_url} animate fallback={<PackagePlus className="w-4 h-4 text-[var(--px-muted)]" />} />
             ) : (
               <PackagePlus className="w-4 h-4 text-[var(--px-muted)]" />
             )}
@@ -374,7 +383,7 @@ export function AdminContentCreator() {
                   minerId={previewNumber}
                   tier={rarityToTier((MINER_RARITIES as readonly string[]).includes(form.rarity) ? (form.rarity as TMinerRarity) : "common")}
                   rarity={form.rarity}
-                  imageUrl={form.sprite && (form.sprite.startsWith("data:") || form.sprite.startsWith("https://") || form.sprite.startsWith("/")) ? form.sprite : null}
+                  imageUrl={form.sprite || null}
                   isActive
                   size="lg"
                 />

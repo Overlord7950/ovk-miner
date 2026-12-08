@@ -11,6 +11,7 @@ import { formatOVK, cn } from "@/lib/utils";
 import { useSfx } from "@/hooks/useSfx";
 import { Sparkles, Check, ShoppingCart } from "lucide-react";
 import type { DecorItem } from "@/types/game";
+import { SpriteImage } from "@/components/ui/SpriteImage";
 
 export function DecorShopSection() {
   const { profile, stats, decorCatalog, userDecor, setUserDecor, runBalanceOp, refreshDecor } = useGame();
@@ -124,7 +125,7 @@ export function DecorShopSection() {
                   <div key={item.key} className={cn("px-panel decor-card", own?.equipped && "decor-card-on")}>
                     {item.image_url ? (
                       <div className="decor-preview decor-preview-sprite">
-                        <img src={item.image_url} alt={item.name} className="px-sprite-img" draggable={false} />
+                        <SpriteImage src={item.image_url} alt={item.name} sheet="off" />
                       </div>
                     ) : (
                       <div className={`decor-preview decor-preview-${item.kind} dcp-${item.key}`} />

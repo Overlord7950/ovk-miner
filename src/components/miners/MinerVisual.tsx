@@ -1,12 +1,14 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
 import { useSettings } from "@/context/SettingsContext";
 import { isRgbLevel } from "@/lib/game/upgrades";
 import { PixelSprite } from "@/components/room/PixelSprite";
 import { getMinerSpriteFrame } from "@/lib/pixel/device-sprites";
 import { useAnimFrame } from "@/hooks/useAnimFrame";
+import { SpriteImage } from "@/components/ui/SpriteImage";
+import { resolveSpriteUrl } from "@/lib/pixel/sprite-sheet";
 
 interface MinerVisualProps {
   minerId: number;
@@ -135,7 +137,10 @@ export function MinerVisual({ minerId, tier, isActive = false, isPowerDeficit = 
   const colors = useMemo(() => RARITY_COLORS[rarity], [rarity]);
 
   const animate = isActive && settings.animations;
-  const animFrame = useAnimFrame(animate && !imageUrl);
+  const spriteUrl = resolveSpriteUrl(imageUrl);
+  const [brokenUrl, setBrokenUrl] = useState<string | null>(null);
+  const useSprite = spriteUrl !== null && brokenUrl !== spriteUrl;
+  const animFrame = useAnimFrame(animate && !useSprite);
   const deficit = isPowerDeficit;
 
   const sizeClass = {
@@ -146,13 +151,13 @@ export function MinerVisual({ minerId, tier, isActive = false, isPowerDeficit = 
     xl: "pmv-xl",
   }[size];
 
-  if (imageUrl) {
+  if (useSprite) {
     return (
       <div
         className={cn("pmv-wrapper pmv-sprite", sizeClass, deficit && "pmv-deficit", rgb && "pmv-rgb", rgb && settings.animations && "pmv-rgb-anim", className)}
         style={{ "--pmv-frame": colors.frame, "--pmv-glow": deficit ? "rgba(239,68,68,0.5)" : colors.glow } as React.CSSProperties}
       >
-        <img src={imageUrl} alt="" className={cn("px-sprite-img", animate && "px-sprite-bob")} draggable={false} />
+        <SpriteImage src={spriteUrl} animate={isActive && !deficit} bob onError={() => setBrokenUrl(spriteUrl)} />
       </div>
     );
   }

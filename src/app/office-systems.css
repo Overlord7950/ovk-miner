@@ -447,3 +447,61 @@
   border: 3px solid var(--px-outline);
   image-rendering: pixelated;
 }
+
+.px-sprite-img.px-sprite-sheet {
+  object-fit: contain;
+  object-position: center bottom;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.px-sprite-img {
+  min-width: 0;
+  min-height: 0;
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.pmv-sprite,
+.pgv-sprite,
+.fgen-sprite,
+.dc-sprite,
+.decor-preview-sprite,
+.rc-rack-offer-icon,
+.adm-sprite-preview,
+.adm-list-icon {
+  overflow: hidden;
+}
+
+.pmv-sprite > .px-sprite-img,
+.pgv-sprite > .px-sprite-img,
+.fgen-sprite > .px-sprite-img {
+  flex: 1 1 auto;
+  align-self: stretch;
+}
+
+.px-sprite-loading {
+  display: block;
+  background:
+    linear-gradient(90deg, transparent 0 40%, rgba(255, 255, 255, 0.06) 40% 60%, transparent 60%) 0 0 / 200% 100%,
+    rgba(255, 255, 255, 0.03);
+}
+
+html[data-motion="on"] .px-sprite-loading {
+  animation: px-sprite-loading 1s steps(4) infinite;
+}
+
+@keyframes px-sprite-loading {
+  to { background-position: -200% 0, 0 0; }
+}
+
+html[data-motion="off"] .px-sprite-bob,
+html[data-motion="off"] .px-sprite-loading {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .px-sprite-loading {
+    animation: none;
+  }
+}

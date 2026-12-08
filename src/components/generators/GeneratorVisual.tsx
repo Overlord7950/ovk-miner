@@ -1,11 +1,13 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
 import { useSettings } from "@/context/SettingsContext";
 import { PixelSprite } from "@/components/room/PixelSprite";
 import { getGeneratorSpriteFrame } from "@/lib/pixel/device-sprites";
 import { useAnimFrame } from "@/hooks/useAnimFrame";
+import { SpriteImage } from "@/components/ui/SpriteImage";
+import { resolveSpriteUrl } from "@/lib/pixel/sprite-sheet";
 
 interface GeneratorVisualProps {
   generatorId: number;
@@ -44,7 +46,10 @@ export function GeneratorVisual({ generatorId, tier, iconKey, isActive = false, 
   const { settings } = useSettings();
   const colors = useMemo(() => getColorScheme(tier), [tier]);
   const animate = isActive && settings.animations;
-  const animFrame = useAnimFrame(animate && !imageUrl);
+  const spriteUrl = resolveSpriteUrl(imageUrl);
+  const [brokenUrl, setBrokenUrl] = useState<string | null>(null);
+  const useSprite = spriteUrl !== null && brokenUrl !== spriteUrl;
+  const animFrame = useAnimFrame(animate && !useSprite);
 
   const sizeClasses = {
     sm: "pgv-sm",
@@ -53,10 +58,10 @@ export function GeneratorVisual({ generatorId, tier, iconKey, isActive = false, 
     xl: "pgv-xl",
   };
 
-  if (imageUrl) {
+  if (useSprite) {
     return (
       <div className={cn("pgv-wrapper pgv-sprite", sizeClasses[size], className)}>
-        <img src={imageUrl} alt="" className={cn("px-sprite-img", animate && "px-sprite-bob")} draggable={false} />
+        <SpriteImage src={spriteUrl} animate={isActive} bob expectedAspect={0.85} onError={() => setBrokenUrl(spriteUrl)} />
       </div>
     );
   }

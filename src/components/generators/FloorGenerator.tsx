@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { Lock } from "lucide-react";
@@ -7,6 +8,8 @@ import type { Generator } from "@/types/game";
 import { UpgradeBadge } from "@/components/miners/UpgradeBadge";
 import { PixelSprite } from "@/components/room/PixelSprite";
 import { getGeneratorSpriteFrame } from "@/lib/pixel/device-sprites";
+import { SpriteImage } from "@/components/ui/SpriteImage";
+import { resolveSpriteUrl } from "@/lib/pixel/sprite-sheet";
 
 function selectableProps(name: string, onSelect?: () => void) {
   if (!onSelect) return {};
@@ -41,6 +44,8 @@ interface FloorGeneratorProps {
 }
 
 export function FloorGenerator({ slotIndex, generator, isUnlocked, animFrame, animate, upgradeLevel, isFocused, onSelect, onUnlock, unlockLabel }: FloorGeneratorProps) {
+  const spriteUrl = resolveSpriteUrl(generator?.image_url);
+  const [brokenUrl, setBrokenUrl] = useState<string | null>(null);
   if (!isUnlocked) {
     if (onUnlock) {
       return (
@@ -79,14 +84,14 @@ export function FloorGenerator({ slotIndex, generator, isUnlocked, animFrame, an
     );
   }
 
-  if (generator.image_url) {
+  if (spriteUrl && brokenUrl !== spriteUrl) {
     return (
       <div
         className={cn("fgen fgen-active fgen-sprite", animate && "fgen-animate", onSelect && "fgen-selectable", isFocused && "fgen-focused")}
         title={generator.name}
         {...selectableProps(generator.name, onSelect)}
       >
-        <img src={generator.image_url} alt={generator.name} className="px-sprite-img" draggable={false} />
+        <SpriteImage src={spriteUrl} alt={generator.name} animate={animate} expectedAspect={0.8} onError={() => setBrokenUrl(spriteUrl)} />
         <UpgradeBadge level={upgradeLevel} className="fgen-upgrade-badge" />
       </div>
     );

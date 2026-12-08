@@ -1,6 +1,7 @@
 "use client";
 
 import type { DecorItem, DecorKind } from "@/types/game";
+import { SpriteImage } from "@/components/ui/SpriteImage";
 
 interface RoomDecorProps {
   equipped: Partial<Record<DecorKind, DecorItem>>;
@@ -10,7 +11,7 @@ interface RoomDecorProps {
 function DecorSprite({ item, className }: { item: DecorItem; className: string }) {
   return (
     <div className={`dc-sprite ${className}`} title={item.name}>
-      <img src={item.image_url ?? ""} alt={item.name} className="px-sprite-img" draggable={false} />
+      <SpriteImage src={item.image_url} alt={item.name} sheet="off" />
     </div>
   );
 }
