@@ -302,6 +302,13 @@ export function buildContentMask(
   return { mask, keyed: keyCell(data, width, mask, { x: 0, y: 0, w: width, h: height }) };
 }
 
+export function integerFit(w: number, h: number, boxW: number, boxH: number): { w: number; h: number } | null {
+  if (!(w > 0 && h > 0 && boxW > 0 && boxH > 0)) return null;
+  const scale = Math.floor(Math.min(boxW / w, boxH / h));
+  if (scale < 1) return null;
+  return { w: w * scale, h: h * scale };
+}
+
 export const PIXEL_TARGET = 64;
 
 export function pixelTargetSize(w: number, h: number, max = PIXEL_TARGET): { w: number; h: number } {

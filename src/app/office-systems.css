@@ -1231,3 +1231,42 @@ html[data-motion="on"] .dc-modal {
 input.adm-frames {
   width: 104px;
 }
+
+.px-sprite-img.px-sprite-int {
+  flex: 0 0 auto;
+  align-self: center;
+  max-width: none;
+  max-height: none;
+  object-fit: fill;
+}
+
+.pmv-sprite,
+.inspect-stage-sprite {
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
+}
+
+.pmv-sprite.pmv-rgb,
+.pmv-sprite.pmv-rgb-anim {
+  box-shadow: none;
+  animation: none;
+  border: 0;
+}
+
+.pmv-sprite.pmv-rgb > .px-sprite-img {
+  filter: drop-shadow(0 0 1px #ff3b6b) drop-shadow(0 2px 0 rgba(10, 6, 14, 0.45));
+}
+
+.pmv-sprite.pmv-deficit {
+  background: transparent;
+  border: 0;
+}
+
+.inspect-stage .pmv-sprite.pmv-xl {
+  width: 96px;
+  height: 96px;
+}
+
+.inspect-stage-sprite:has(.pmv-sprite) {
+  margin-bottom: 20px;
+}

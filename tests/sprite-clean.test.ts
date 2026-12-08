@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { buildContentMask, downsampleFrame, pixelTargetSize, prepareSprite } from "@/lib/pixel/sprite-sheet";
+import { buildContentMask, downsampleFrame, integerFit, pixelTargetSize, prepareSprite } from "@/lib/pixel/sprite-sheet";
 
 type TPx = [number, number, number, number];
 
@@ -64,5 +64,13 @@ describe("sharp pixel output", () => {
     for (let i = 3; i < out.length; i += 4) assert.ok(out[i] === 0 || out[i] === 255);
     assert.deepEqual(Array.from(out.slice(0, 4)), [200, 0, 0, 255]);
     assert.equal(out[(0 * 4 + 3) * 4 + 3], 0);
+  });
+});
+
+describe("integer pixel scale", () => {
+  it("scales a frame by whole steps to fit the box", () => {
+    assert.deepEqual(integerFit(32, 28, 96, 96), { w: 96, h: 84 });
+    assert.deepEqual(integerFit(64, 48, 96, 96), { w: 64, h: 48 });
+    assert.equal(integerFit(64, 64, 40, 40), null);
   });
 });

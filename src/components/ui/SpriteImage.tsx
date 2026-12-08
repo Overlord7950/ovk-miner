@@ -9,6 +9,7 @@ import {
   prepareSprite,
   resolveSpriteUrl,
   downsampleFrame,
+  integerFit,
   isExactStrip,
   pixelTargetSize,
   parseStripColumns,
@@ -211,6 +212,7 @@ export function SpriteImage({
   const [state, setState] = useState<TLoadState>({ status: "loading", key });
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [tick, setTick] = useState(0);
+  const [box, setBox] = useState<{ w: number; h: number } | null>(null);
   const callbacks = useRef({ onError, onLayout });
   callbacks.current = { onError, onLayout };
 
@@ -271,6 +273,29 @@ export function SpriteImage({
     ctx.drawImage(ready.source, rect.x, rect.y, rect.w, rect.h, 0, 0, outW, outH);
   }, [ready, tick]);
 
+  const outW = ready?.outW ?? 0;
+  const outH = ready?.outH ?? 0;
+  const hasCanvas = Boolean(ready?.canvas);
+
+  useEffect(() => {
+    if (!hasCanvas) return;
+    const parent = canvasRef.current?.parentElement;
+    if (!parent || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      const rect = parent.getBoundingClientRect();
+      const style = window.getComputedStyle(parent);
+      const w = rect.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth);
+      const h = rect.height - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - parseFloat(style.borderTopWidth) - parseFloat(style.borderBottomWidth);
+      setBox((prev) => (prev && prev.w === w && prev.h === h ? prev : { w, h }));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(parent);
+    return () => observer.disconnect();
+  }, [hasCanvas, outW, outH]);
+
+  const pixelSize = box && outW > 0 && outH > 0 ? integerFit(outW, outH, box.w, box.h) : null;
+
   if (state.status === "error" && state.key === key) return <>{fallback}</>;
   if (!ready) return <span className={cn("px-sprite-img px-sprite-loading", className)} aria-hidden />;
 
@@ -293,7 +318,8 @@ export function SpriteImage({
       role={alt ? "img" : undefined}
       aria-label={alt || undefined}
       aria-hidden={alt ? undefined : true}
-      className={cn("px-sprite-img px-sprite-sheet", bob && motion && frameCount <= 1 && "px-sprite-bob", className)}
+      className={cn("px-sprite-img px-sprite-sheet", pixelSize && "px-sprite-int", bob && motion && frameCount <= 1 && "px-sprite-bob", className)}
+      style={pixelSize ? { width: `${pixelSize.w}px`, height: `${pixelSize.h}px` } : undefined}
       data-frames={frameCount}
     />
   );
