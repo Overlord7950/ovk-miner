@@ -1169,3 +1169,81 @@ html[data-motion="on"] .dc-modal {
   font-size: 10px;
   height: 24px;
 }
+
+.adm-sprite-frames .adm-sprite-preview {
+  position: relative;
+  flex-basis: 96px;
+  height: 96px;
+}
+
+.adm-sprite-frames .adm-sprite-preview > img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.adm-frame-counter {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  padding: 1px 4px;
+  font-family: var(--px-font);
+  font-size: 8px;
+  line-height: 1.2;
+  color: var(--px-text);
+  background: rgba(10, 10, 20, 0.85);
+  border: 1px solid var(--px-outline);
+  pointer-events: none;
+}
+
+.adm-frame-strip {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.adm-frame-thumb {
+  position: relative;
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  padding: 2px;
+  background: repeating-conic-gradient(#191b2e 0 25%, #222542 0 50%) 0 0 / 8px 8px;
+  border: 2px solid var(--px-outline);
+  cursor: pointer;
+}
+
+.adm-frame-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.adm-frame-thumb span {
+  position: absolute;
+  left: 1px;
+  top: 0;
+  font-family: var(--px-font);
+  font-size: 7px;
+  color: var(--px-muted);
+}
+
+.adm-frame-thumb-on {
+  border-color: var(--px-cyan);
+  box-shadow: 0 0 0 1px var(--px-cyan);
+}
+
+.adm-sprite-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 10px;
+  border: 3px solid var(--px-cyan);
+  background: rgba(10, 12, 28, 0.6);
+}

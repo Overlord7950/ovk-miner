@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getAdminSession } from "@/lib/admin/session";
 import { getServiceSupabase } from "@/lib/admin/service";
 import { CATALOG_TABLES, isCatalogKind, validateCatalogId } from "@/lib/admin/tools";
-import { MAX_SHEET_FRAMES, withFramesHint } from "@/lib/pixel/sprite-sheet";
+import { MAX_SHEET_FRAMES, parseFramesHint, withFramesHint } from "@/lib/pixel/sprite-sheet";
 import {
   makeDecorKey,
   parseSprite,
@@ -250,4 +250,26 @@ export async function adminSetSpriteFrames(kind: unknown, rawId: unknown, rawFra
   if (updateError) return { success: false, error: describeDbError(updateError) };
   revalidateGame();
   return { success: true, message: frames === null ? "Кадры: автоопределение" : `Кадров в спрайт-листе: ${frames}` };
+}
+
+export async function adminSetSprite(kind: unknown, rawId: unknown, rawSprite: unknown): Promise<IAdminCreateResult> {
+  const session = await getAdminSession();
+  if (!session) return { success: false, error: "Unauthorized" };
+  if (!isCatalogKind(kind)) return { success: false, error: "Неизвестный тип позиции" };
+  const id = validateCatalogId(kind, rawId);
+  if (!id.ok) return { success: false, error: id.error };
+  if (typeof rawSprite !== "string") return { success: false, error: "Спрайт: неверный формат" };
+  const sprite = parseSprite(rawSprite);
+  if (!sprite.ok) return { success: false, error: sprite.error };
+  const { table, idColumn } = CATALOG_TABLES[kind];
+  const supabase = getServiceSupabase();
+  const { data, error } = await supabase.from(table).update({ image_url: sprite.value }).eq(idColumn, id.value).select(idColumn);
+  if (error) return { success: false, error: describeDbError(error) };
+  if (!data || data.length === 0) return { success: false, error: "Позиция не найдена" };
+  revalidateGame();
+  const frames = parseFramesHint(sprite.value);
+  return {
+    success: true,
+    message: sprite.value === null ? "Спрайт убран — будет встроенный" : frames && frames > 1 ? `Спрайт сохранён: ${frames} кадр.` : "Спрайт сохранён",
+  };
 }

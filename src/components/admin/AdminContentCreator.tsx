@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Copy, Cpu, EyeOff, ImagePlus, Loader2, PackagePlus, Server, Sparkles, Trash2, Zap } from "lucide-react";
+import { Copy, Cpu, EyeOff, Loader2, PackagePlus, Pencil, Server, Sparkles, Trash2, Zap } from "lucide-react";
 import { CatalogDeleteDialog } from "@/components/admin/CatalogDeleteDialog";
 import { Button } from "@/components/ui/Button";
 import { cn, formatOVK } from "@/lib/utils";
@@ -10,18 +10,20 @@ import {
   createGeneratorItem,
   createMinerItem,
   createRackItem,
+  adminSetSprite,
   adminSetSpriteFrames,
   getAdminCatalog,
   type IAdminCatalog,
   type IAdminCatalogRow,
   type IAdminCreateResult,
 } from "@/actions/admin-catalog";
-import { MAX_SPRITE_BYTES, MINER_RARITIES, rarityToTier, validateMinerDraft, type TMinerRarity } from "@/lib/admin/catalog";
+import { MINER_RARITIES, rarityToTier, validateMinerDraft, type TMinerRarity } from "@/lib/admin/catalog";
 import { MinerVisual, getRarityLabel, type RarityClass } from "@/components/miners/MinerVisual";
 import { calculateROI, formatDuration, formatOVKRate } from "@/lib/utils";
 import { DECOR_KINDS, DECOR_KIND_LABELS } from "@/lib/game/decor";
 import { MAX_RACK_CAPACITY, MIN_RACK_CAPACITY } from "@/lib/game/placement";
 import { SpriteImage } from "@/components/ui/SpriteImage";
+import { SpriteFramesEditor } from "@/components/admin/SpriteFramesEditor";
 import { parseFramesHint, withFramesHint } from "@/lib/pixel/sprite-sheet";
 
 type TSection = "miners" | "generators" | "decor" | "racks";
@@ -73,81 +75,13 @@ function FramesSelect({ value, onChange, disabled }: { value: number | null; onC
   );
 }
 
-function SpriteField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const [fileError, setFileError] = useState("");
-  const [sheetInfo, setSheetInfo] = useState("");
-
-  const handleFile = (file: File | undefined) => {
-    setFileError("");
-    if (!file) return;
-    if (!/^image\/(png|gif|webp|jpeg)$/.test(file.type)) {
-      setFileError("Только PNG, GIF, WEBP или JPEG");
-      return;
-    }
-    if (file.size > MAX_SPRITE_BYTES) {
-      setFileError(`Файл больше ${Math.round(MAX_SPRITE_BYTES / 1024)} КБ`);
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => onChange(withFramesHint(String(reader.result ?? ""), parseFramesHint(value)));
-    reader.onerror = () => setFileError("Не удалось прочитать файл");
-    reader.readAsDataURL(file);
-  };
-
-  return (
-    <div className="adm-sprite">
-      <div className="adm-sprite-preview">
-        {value ? (
-          <SpriteImage
-            src={value}
-            animate
-            onLayout={(l) => setSheetInfo(l.frames > 1 ? `Спрайт-лист: ${l.frames} кадр. по ${l.frameWidth}×${l.frameHeight}` : "Одиночный кадр")}
-            onError={() => setSheetInfo("Изображение не загружается — будет показан встроенный спрайт")}
-            fallback={<ImagePlus className="w-5 h-5 text-[var(--px-red)]" />}
-          />
-        ) : (
-          <ImagePlus className="w-5 h-5 text-[var(--px-muted)]" />
-        )}
-      </div>
-      <div className="flex-1 min-w-0 flex flex-col gap-1.5">
-        <span className="px-label">Спрайт / иконка</span>
-        <input
-          className={inputClass}
-          placeholder="https://... или /miners/x.png"
-          value={value.startsWith("data:") ? "" : value}
-          onChange={(e) => onChange(e.target.value)}
-        />
-        <div className="flex items-center gap-2 flex-wrap">
-          <label className="px-btn px-btn-sm px-btn-secondary cursor-pointer">
-            Файл
-            <input
-              type="file"
-              accept="image/png,image/gif,image/webp,image/jpeg"
-              className="hidden"
-              onChange={(e) => handleFile(e.target.files?.[0])}
-            />
-          </label>
-          {value && (
-            <button type="button" className="px-btn px-btn-sm px-btn-ghost" onClick={() => onChange("")}>
-              Убрать
-            </button>
-          )}
-          {value && <FramesSelect value={parseFramesHint(value)} onChange={(n) => onChange(withFramesHint(value, n))} />}
-          {value.startsWith("data:") && <span className="px-label">файл загружен</span>}
-        </div>
-        {value && sheetInfo && <span className="text-[10px] text-[var(--px-muted)]">{sheetInfo}</span>}
-        {fileError && <span className="text-[11px] text-[var(--px-red)]">{fileError}</span>}
-      </div>
-    </div>
-  );
-}
-
 function CatalogList({
   rows,
   empty,
   onDuplicate,
   onDelete,
   onFrames,
+  onEditSprite,
   busyId,
 }: {
   rows: IAdminCatalogRow[];
@@ -155,6 +89,7 @@ function CatalogList({
   onDuplicate?: (row: IAdminCatalogRow) => void;
   onDelete?: (row: IAdminCatalogRow) => void;
   onFrames?: (row: IAdminCatalogRow, frames: number | null) => void;
+  onEditSprite?: (row: IAdminCatalogRow) => void;
   busyId?: string | null;
 }) {
   if (rows.length === 0) {
@@ -192,6 +127,17 @@ function CatalogList({
               <Copy className="w-3 h-3" />
             </button>
           )}
+          {onEditSprite && (
+            <button
+              type="button"
+              className="px-btn px-btn-sm px-btn-ghost"
+              onClick={() => onEditSprite(row)}
+              title="Изменить спрайт и кадры анимации"
+              aria-label={`Изменить спрайт ${row.name}`}
+            >
+              <Pencil className="w-3 h-3" />
+            </button>
+          )}
           {onDelete && (
             <button
               type="button"
@@ -217,6 +163,25 @@ export function AdminContentCreator() {
   const [saving, setSaving] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [framesBusy, setFramesBusy] = useState<string | null>(null);
+  const [spriteEdit, setSpriteEdit] = useState<{ kind: TSection; row: IAdminCatalogRow; value: string } | null>(null);
+  const [spriteSaving, setSpriteSaving] = useState(false);
+
+  const saveSpriteEdit = async () => {
+    if (!spriteEdit || spriteSaving) return;
+    setSpriteSaving(true);
+    try {
+      const res = await adminSetSprite(spriteEdit.kind, spriteEdit.row.id, spriteEdit.value);
+      setResult({ ok: res.success, text: res.success ? `${spriteEdit.row.name}: ${res.message ?? ""}` : res.error ?? "Ошибка" });
+      if (res.success) {
+        setSpriteEdit(null);
+        await loadCatalog();
+      }
+    } catch {
+      setResult({ ok: false, text: "Не удалось сохранить спрайт" });
+    } finally {
+      setSpriteSaving(false);
+    }
+  };
 
   const loadCatalog = useCallback(async () => {
     try {
@@ -433,7 +398,7 @@ export function AdminContentCreator() {
             </PxField>
           </div>
 
-          <SpriteField value={form.sprite} onChange={(v) => set("sprite", v)} />
+          <SpriteFramesEditor value={form.sprite} onChange={(v) => set("sprite", v)} />
 
           {section === "miners" && (
             <div className="adm-miner-preview">
@@ -494,6 +459,7 @@ export function AdminContentCreator() {
             onDuplicate={section === "miners" ? handleDuplicate : undefined}
             onDelete={(row) => setDeleting({ kind: section, row })}
             busyId={framesBusy}
+            onEditSprite={(row) => setSpriteEdit({ kind: section, row, value: row.image_url ?? "" })}
             onFrames={async (row, frames) => {
               setFramesBusy(row.id);
               try {
@@ -507,6 +473,23 @@ export function AdminContentCreator() {
               }
             }}
           />
+          {spriteEdit && spriteEdit.kind === section && (
+            <div className="adm-sprite-edit">
+              <div className="text-xs font-bold text-[var(--px-text)] truncate">Спрайт: {spriteEdit.row.name}</div>
+              <SpriteFramesEditor
+                value={spriteEdit.value}
+                onChange={(v) => setSpriteEdit((prev) => (prev ? { ...prev, value: v } : prev))}
+              />
+              <div className="flex gap-2">
+                <Button type="button" size="sm" onClick={() => void saveSpriteEdit()} disabled={spriteSaving}>
+                  {spriteSaving ? <Loader2 className="w-3 h-3 animate-spin" /> : "Сохранить спрайт"}
+                </Button>
+                <Button type="button" size="sm" variant="ghost" onClick={() => setSpriteEdit(null)} disabled={spriteSaving}>
+                  Отмена
+                </Button>
+              </div>
+            </div>
+          )}
           {deleting && (
             <CatalogDeleteDialog
               kind={deleting.kind}

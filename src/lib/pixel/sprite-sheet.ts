@@ -11,7 +11,12 @@ export const SHEET_FRAME_MS = 120;
 export const MAX_SHEET_FRAMES = 32;
 const MIN_SHEET_RATIO = 1.75;
 
-const DATA_FRAMES = /#frames=(\d{1,2})$/i;
+const DATA_FRAMES = /#(?:frames|strip)=(\d{1,2})$/i;
+const EXACT_STRIP = /#strip=(\d{1,2})$/i;
+
+export function isExactStrip(src: string | null | undefined): boolean {
+  return Boolean(src && EXACT_STRIP.test(src));
+}
 
 export function parseFramesHint(src: string | null | undefined): number | null {
   if (!src) return null;
@@ -19,6 +24,11 @@ export function parseFramesHint(src: string | null | undefined): number | null {
     const m = DATA_FRAMES.exec(src);
     if (!m) return null;
     const n = Number(m[1]);
+    return Number.isInteger(n) && n >= 1 && n <= MAX_SHEET_FRAMES ? n : null;
+  }
+  const exact = EXACT_STRIP.exec(src);
+  if (exact) {
+    const n = Number(exact[1]);
     return Number.isInteger(n) && n >= 1 && n <= MAX_SHEET_FRAMES ? n : null;
   }
   const query = /[?#&]frames=(\d{1,2})\b/i.exec(src);
@@ -32,7 +42,7 @@ export function parseFramesHint(src: string | null | undefined): number | null {
 export function detectSheetLayout(
   width: number,
   height: number,
-  options: { mode?: TSheetMode; hint?: number | null; expectedAspect?: number } = {}
+  options: { mode?: TSheetMode; hint?: number | null; expectedAspect?: number; exact?: boolean } = {}
 ): ISheetLayout {
   const single: ISheetLayout = { frames: 1, frameWidth: Math.max(1, width), frameHeight: Math.max(1, height) };
   if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return single;
@@ -81,7 +91,7 @@ export function resolveSpriteUrl(raw: string | null | undefined): string | null 
 export function stripFramesHint(src: string): string {
   if (src.startsWith("data:")) return src.replace(/#.*$/, "");
   return src
-    .replace(/#frames=\d{1,2}$/i, "")
+    .replace(/#(?:frames|strip)=\d{1,2}$/i, "")
     .replace(/([?&])frames=\d{1,2}(&|$)/i, (_m: string, lead: string, tail: string) => (tail ? lead : ""))
     .replace(/[?&]$/, "");
 }
@@ -90,6 +100,12 @@ export function withFramesHint(src: string, frames: number | null): string {
   const base = stripFramesHint(src.trim());
   if (!base || frames === null || !Number.isInteger(frames) || frames < 1 || frames > MAX_SHEET_FRAMES) return base;
   return `${base}#frames=${frames}`;
+}
+
+export function withStripHint(src: string, frames: number): string {
+  const base = stripFramesHint(src.trim());
+  if (!base || !Number.isInteger(frames) || frames < 2 || frames > MAX_SHEET_FRAMES) return base;
+  return `${base}#strip=${frames}`;
 }
 
 export function spriteLoadUrl(src: string): string {
@@ -488,7 +504,7 @@ export function analyzeSpriteSheet(
   data: ArrayLike<number> | null,
   width: number,
   height: number,
-  options: { mode?: TSheetMode; hint?: number | null; expectedAspect?: number } = {}
+  options: { mode?: TSheetMode; hint?: number | null; expectedAspect?: number; exact?: boolean } = {}
 ): ISheetAnalysis {
   const w = Math.max(1, Math.floor(width) || 1);
   const h = Math.max(1, Math.floor(height) || 1);
@@ -498,6 +514,12 @@ export function analyzeSpriteSheet(
     usable && data ? findContentCrop(data, w, h, frames) : { x: 0, y: 0, w: Math.max(1, Math.floor(w / frames)), h };
   if (hint === 1) return finish(1, w, h, cropFor(1), "hint");
   if (hint && hint > 1 && w >= hint) {
+    if (options.exact) {
+      const stride = w / hint;
+      const cell = { x: 0, y: 0, w: Math.max(1, Math.floor(stride)), h };
+      const crop = usable && data ? findContentCrop(data, w, h, hint) : cell;
+      return finish(hint, w, h, crop, "hint");
+    }
     if (usable && data) {
       const rects = segmentFrameRects(data, w, h);
       if (rects && rects.length === hint) return finish(hint, w, h, rects[0], "hint", rects);
@@ -522,7 +544,7 @@ export function prepareSprite(
   data: Uint8ClampedArray | null,
   width: number,
   height: number,
-  options: { mode?: TSheetMode; hint?: number | null; expectedAspect?: number } = {}
+  options: { mode?: TSheetMode; hint?: number | null; expectedAspect?: number; exact?: boolean } = {}
 ): IPreparedSprite {
   if (!data || options.mode === "off" || data.length < width * height * 4) {
     return { analysis: analyzeSpriteSheet(data, width, height, options), pixels: data, keyed: false };

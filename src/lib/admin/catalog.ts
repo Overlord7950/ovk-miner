@@ -110,14 +110,14 @@ function parseNumber(raw: string, label: string, min: number, max = Number.MAX_S
 export function parseSprite(raw: string): TValidation<string | null> {
   const sprite = (raw ?? "").trim();
   if (!sprite) return { ok: true, value: null };
-  if (/^data:image\/(png|gif|webp|jpeg);base64,[A-Za-z0-9+/=]+(#frames=\d{1,2})?$/.test(sprite)) {
+  if (/^data:image\/(png|gif|webp|jpeg);base64,[A-Za-z0-9+/=]+(#(?:frames|strip)=\d{1,2})?$/.test(sprite)) {
     const bytes = Math.floor(((sprite.length - sprite.indexOf(",") - 1) * 3) / 4);
     if (bytes > MAX_SPRITE_BYTES) {
       return { ok: false, error: `Спрайт: файл больше ${Math.round(MAX_SPRITE_BYTES / 1024)} КБ` };
     }
     return { ok: true, value: sprite };
   }
-  if (/^https:\/\/[^\s"'<>]+$/i.test(sprite) || /^\/[A-Za-z0-9._\-/]+([?#]frames=\d{1,2})?$/.test(sprite)) {
+  if (/^https:\/\/[^\s"'<>]+$/i.test(sprite) || /^\/[A-Za-z0-9._\-/]+([?#]frames=\d{1,2}|#strip=\d{1,2})?$/.test(sprite)) {
     return { ok: true, value: sprite };
   }
   return { ok: false, error: "Спрайт: https-ссылка, путь /miners/... или PNG/GIF/WEBP файл" };
