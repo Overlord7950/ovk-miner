@@ -1070,15 +1070,27 @@ html[data-motion="on"] .dc-modal {
   }
 }
 
+.shop-card-2d .shop-card-2d-header.shop-card-stage:has(.pmv-sprite) {
+  height: 168px;
+}
+
+.shop-card-stage-miner:has(.pmv-sprite) {
+  margin-bottom: 10px;
+}
+
 .shop-card-stage-miner .pmv-sprite {
-  width: 112px;
-  height: 108px;
+  width: 148px;
+  height: 148px;
 }
 
 @media (min-width: 768px) {
+  .shop-card-2d .shop-card-2d-header.shop-card-stage:has(.pmv-sprite) {
+    height: 184px;
+  }
+
   .shop-card-stage-miner .pmv-sprite {
-    width: 128px;
-    height: 124px;
+    width: 164px;
+    height: 164px;
   }
 }
 

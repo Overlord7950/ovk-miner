@@ -4,7 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { useSettings } from "@/context/SettingsContext";
 import {
+  SHEET_FRAME_MS,
   analyzeSpriteSheet,
+  frameStart,
   parseFramesHint,
   resolveSpriteUrl,
   sheetFrameIndex,
@@ -20,7 +22,7 @@ interface SpriteImageProps {
   sheet?: TSheetMode;
   frames?: number | null;
   expectedAspect?: number;
-  fps?: number;
+  frameMs?: number;
   bob?: boolean;
   className?: string;
   fallback?: React.ReactNode;
@@ -34,6 +36,15 @@ type TLoadState =
   | { status: "ready"; url: string; image: HTMLImageElement; layout: ISheetAnalysis; pixels: boolean };
 
 const MAX_ANALYZE_PIXELS = 4_000_000;
+
+function isCrossOrigin(url: string): boolean {
+  if (!/^https?:\/\//i.test(url) || typeof window === "undefined") return false;
+  try {
+    return new URL(url).origin !== window.location.origin;
+  } catch {
+    return false;
+  }
+}
 
 function readPixels(image: HTMLImageElement): Uint8ClampedArray | null {
   const w = image.naturalWidth;
@@ -72,7 +83,7 @@ export function SpriteImage({
   sheet = "auto",
   frames,
   expectedAspect = 1,
-  fps = 8,
+  frameMs = SHEET_FRAME_MS,
   bob = false,
   className,
   fallback = null,
@@ -95,30 +106,43 @@ export function SpriteImage({
       return;
     }
     let cancelled = false;
+    let current: HTMLImageElement | null = null;
     setState({ status: "loading", url });
-    const image = new Image();
-    image.decoding = "async";
-    image.onload = () => {
-      if (cancelled) return;
-      const data = sheet === "off" ? null : readPixels(image);
-      const layout = analyzeSpriteSheet(data, image.naturalWidth, image.naturalHeight, {
-        mode: sheet,
-        hint: frames ?? parseFramesHint(url),
-        expectedAspect,
-      });
-      setState({ status: "ready", url, image, layout, pixels: data !== null });
-      callbacks.current.onLayout?.(layout);
+    const crossOrigin = isCrossOrigin(url);
+    const load = (withCors: boolean) => {
+      const image = new Image();
+      current = image;
+      image.decoding = "async";
+      if (withCors) image.crossOrigin = "anonymous";
+      image.onload = () => {
+        if (cancelled) return;
+        const data = sheet === "off" ? null : readPixels(image);
+        const layout = analyzeSpriteSheet(data, image.naturalWidth, image.naturalHeight, {
+          mode: sheet,
+          hint: frames ?? parseFramesHint(url),
+          expectedAspect,
+        });
+        setState({ status: "ready", url, image, layout, pixels: data !== null });
+        callbacks.current.onLayout?.(layout);
+      };
+      image.onerror = () => {
+        if (cancelled) return;
+        if (withCors) {
+          load(false);
+          return;
+        }
+        setState({ status: "error", url });
+        callbacks.current.onError?.();
+      };
+      image.src = url;
     };
-    image.onerror = () => {
-      if (cancelled) return;
-      setState({ status: "error", url });
-      callbacks.current.onError?.();
-    };
-    image.src = url;
+    load(crossOrigin);
     return () => {
       cancelled = true;
-      image.onload = null;
-      image.onerror = null;
+      if (current) {
+        current.onload = null;
+        current.onerror = null;
+      }
     };
   }, [url, sheet, frames, expectedAspect]);
 
@@ -132,9 +156,9 @@ export function SpriteImage({
       setTick(0);
       return;
     }
-    const interval = window.setInterval(() => setTick((t) => t + 1), Math.max(40, Math.round(1000 / Math.max(1, fps))));
+    const interval = window.setInterval(() => setTick((t) => t + 1), Math.min(400, Math.max(60, Math.round(frameMs))));
     return () => window.clearInterval(interval);
-  }, [playing, fps]);
+  }, [playing, frameMs]);
 
   const useCanvas = Boolean(ready && (ready.layout.frames > 1 || ready.pixels));
 
@@ -144,11 +168,11 @@ export function SpriteImage({
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    const { frameWidth, crop } = ready.layout;
+    const { stride, crop } = ready.layout;
     const index = sheetFrameIndex(tick, ready.layout.frames);
     ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, crop.w, crop.h);
-    ctx.drawImage(ready.image, index * frameWidth + crop.x, crop.y, crop.w, crop.h, 0, 0, crop.w, crop.h);
+    ctx.drawImage(ready.image, frameStart(index, stride) + crop.x, crop.y, crop.w, crop.h, 0, 0, crop.w, crop.h);
   }, [ready, tick, useCanvas]);
 
   if (state.status === "error" && state.url === url) return <>{fallback}</>;

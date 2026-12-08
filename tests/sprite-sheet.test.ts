@@ -2,7 +2,10 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   analyzeSpriteSheet,
+  detectFramesFromGaps,
   detectFramesFromPixels,
+  frameStart,
+  ratioFrames,
   detectSheetLayout,
   findContentCrop,
   parseFramesHint,
@@ -136,5 +139,71 @@ describe("sprite sheet pixel analysis", () => {
     const off = analyzeSpriteSheet(null, sheet.width, sheet.height, { mode: "off" });
     assert.equal(off.frames, 1);
     assert.deepEqual(off.crop, { x: 0, y: 0, w: 96, h: 32 });
+  });
+});
+
+function stripWithGaps(frames: number, width: number, height: number, paint: (frame: number, x: number, y: number) => boolean) {
+  const data = new Uint8ClampedArray(width * height * 4);
+  const stride = width / frames;
+  for (let k = 0; k < frames; k++) {
+    const x0 = Math.round(k * stride);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < Math.floor(stride); x++) {
+        if (!paint(k, x, y)) continue;
+        const i = (y * width + x0 + x) * 4;
+        data[i] = 120 + k * 30;
+        data[i + 1] = 200 - k * 40;
+        data[i + 2] = 80;
+        data[i + 3] = 255;
+      }
+    }
+  }
+  return data;
+}
+
+describe("multi-frame sheets play one frame at a time", () => {
+  it("splits frames by transparent gaps even when the width is not divisible", () => {
+    const data = stripWithGaps(4, 98, 32, (_k, x, y) => x >= 2 && x <= 21 && y >= 4 && y <= 30);
+    assert.equal(detectFramesFromGaps(data, 98, 32), 4);
+    const a = analyzeSpriteSheet(data, 98, 32);
+    assert.equal(a.frames, 4);
+    assert.equal(a.source, "gaps");
+    assert.ok(Math.abs(a.stride - 24.5) < 1e-9);
+  });
+
+  it("detects frames whose content changes a lot between steps", () => {
+    const data = stripWithGaps(3, 96, 32, (k, x, y) => x >= 2 && x <= 29 && y >= 2 + k * 4 && y <= 20 + k * 3);
+    assert.equal(analyzeSpriteSheet(data, 96, 32).frames, 3);
+  });
+
+  it("falls back to the width to height ratio when pixels cannot be read", () => {
+    assert.equal(ratioFrames(256, 64), 4);
+    assert.equal(ratioFrames(130, 64), 2);
+    assert.equal(ratioFrames(100, 64), 1);
+    const a = analyzeSpriteSheet(null, 192, 64);
+    assert.equal(a.frames, 3);
+    assert.equal(a.source, "ratio");
+  });
+
+  it("falls back to the ratio when touching frames do not match", () => {
+    const width = 128;
+    const height = 32;
+    const data = new Uint8ClampedArray(width * height * 4);
+    let seed = 12345;
+    const next = () => {
+      seed = (seed * 1103515245 + 12345) >>> 0;
+      return (seed >>> 16) & 255;
+    };
+    for (let i = 0; i < width * height; i++) {
+      data[i * 4] = next();
+      data[i * 4 + 1] = next();
+      data[i * 4 + 2] = next();
+      data[i * 4 + 3] = 255;
+    }
+    assert.equal(analyzeSpriteSheet(data, width, height).frames, 4);
+  });
+
+  it("computes frame offsets without drifting into the neighbour", () => {
+    assert.deepEqual([0, 1, 2, 3].map((k) => frameStart(k, 24.5)), [0, 25, 49, 74]);
   });
 });
