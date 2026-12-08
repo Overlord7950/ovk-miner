@@ -1101,3 +1101,58 @@ html[data-motion="on"] .dc-modal {
 .pmv-sprite.pmv-deficit > .px-sprite-img {
   filter: grayscale(0.7) brightness(0.7);
 }
+
+.cdel {
+  max-width: 420px;
+}
+
+.cdel-target {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  padding: 8px;
+  background: var(--px-bg);
+  border: 3px solid var(--px-outline);
+}
+
+.cdel-kind {
+  font-family: var(--px-font);
+  font-size: 7px;
+  text-transform: uppercase;
+  color: var(--px-muted);
+}
+
+.cdel-name {
+  font-weight: 700;
+  color: var(--px-text);
+  overflow-wrap: anywhere;
+}
+
+.cdel-id {
+  font-family: var(--px-font);
+  font-size: 8px;
+  color: var(--px-yellow);
+}
+
+.cdel-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 6px 8px;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--px-yellow);
+  background: rgba(255, 201, 60, 0.08);
+  border: 2px solid var(--px-yellow-dk);
+}
+
+.cdel-warn-red {
+  color: #ffb3ba;
+  background: #2a0f15;
+  border-color: var(--px-red-dk);
+}
+
+.adm-row-hidden {
+  opacity: 0.55;
+}

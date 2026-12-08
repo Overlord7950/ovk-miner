@@ -152,3 +152,28 @@ export function validateGrant(minerRaw: unknown, countRaw: unknown): TValidation
 export function isUuid(value: unknown): value is string {
   return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 }
+
+export const BASE_MINER_MAX_ID = 100;
+export const STARTER_MINER_ID = 1;
+
+export interface ICatalogDeletePolicy {
+  canDelete: boolean;
+  canHide: boolean;
+  reason: string | null;
+}
+
+export function getCatalogDeletePolicy(kind: TCatalogKind, id: string | number, isStarter = false): ICatalogDeletePolicy {
+  if (kind === "miners") {
+    const n = Number(id);
+    if (n === STARTER_MINER_ID) {
+      return { canDelete: false, canHide: false, reason: "Майнер №1 — стартовый: с него начинают новые игроки" };
+    }
+    if (Number.isInteger(n) && n <= BASE_MINER_MAX_ID) {
+      return { canDelete: false, canHide: true, reason: "Базовые майнеры №1–100 держат экономику и цепочку слияний — их можно только снять с продажи" };
+    }
+  }
+  if (kind === "generators" && isStarter) {
+    return { canDelete: false, canHide: false, reason: "Стартовый генератор выдаётся новым игрокам" };
+  }
+  return { canDelete: true, canHide: true, reason: null };
+}

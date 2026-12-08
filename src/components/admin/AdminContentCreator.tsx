@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Copy, Cpu, ImagePlus, Loader2, PackagePlus, Server, Sparkles, Zap } from "lucide-react";
+import { Copy, Cpu, EyeOff, ImagePlus, Loader2, PackagePlus, Server, Sparkles, Trash2, Zap } from "lucide-react";
+import { CatalogDeleteDialog } from "@/components/admin/CatalogDeleteDialog";
 import { Button } from "@/components/ui/Button";
 import { cn, formatOVK } from "@/lib/utils";
 import {
@@ -116,14 +117,24 @@ function SpriteField({ value, onChange }: { value: string; onChange: (v: string)
   );
 }
 
-function CatalogList({ rows, empty, onDuplicate }: { rows: IAdminCatalogRow[]; empty: string; onDuplicate?: (row: IAdminCatalogRow) => void }) {
+function CatalogList({
+  rows,
+  empty,
+  onDuplicate,
+  onDelete,
+}: {
+  rows: IAdminCatalogRow[];
+  empty: string;
+  onDuplicate?: (row: IAdminCatalogRow) => void;
+  onDelete?: (row: IAdminCatalogRow) => void;
+}) {
   if (rows.length === 0) {
     return <p className="px-label p-3">{empty}</p>;
   }
   return (
     <ul className="adm-list">
       {rows.map((row) => (
-        <li key={row.id} className="adm-list-row">
+        <li key={row.id} className={cn("adm-list-row", row.active === false && "adm-row-hidden")}>
           <div className="adm-list-icon">
             {row.image_url ? (
               <SpriteImage src={row.image_url} animate fallback={<PackagePlus className="w-4 h-4 text-[var(--px-muted)]" />} />
@@ -132,7 +143,10 @@ function CatalogList({ rows, empty, onDuplicate }: { rows: IAdminCatalogRow[]; e
             )}
           </div>
           <div className="flex-1 min-w-0">
-            <div className="text-xs font-bold truncate text-[var(--px-text)]">{row.name}</div>
+            <div className="text-xs font-bold truncate text-[var(--px-text)]">
+              {row.name}
+              {row.active === false && <EyeOff className="w-3 h-3 inline ml-1 text-[var(--px-muted)]" aria-label="снят с продажи" />}
+            </div>
             <div className="text-[10px] text-[var(--px-muted)] truncate">{row.detail}</div>
           </div>
           <span className="adm-price">{formatOVK(row.price)}</span>
@@ -146,6 +160,17 @@ function CatalogList({ rows, empty, onDuplicate }: { rows: IAdminCatalogRow[]; e
               <Copy className="w-3 h-3" />
             </button>
           )}
+          {onDelete && (
+            <button
+              type="button"
+              className="px-btn px-btn-sm px-btn-danger"
+              onClick={() => onDelete(row)}
+              title="Удалить или снять с продажи"
+              aria-label={`Удалить ${row.name}`}
+            >
+              <Trash2 className="w-3 h-3" />
+            </button>
+          )}
         </li>
       ))}
     </ul>
@@ -154,6 +179,7 @@ function CatalogList({ rows, empty, onDuplicate }: { rows: IAdminCatalogRow[]; e
 
 export function AdminContentCreator() {
   const [section, setSection] = useState<TSection>("miners");
+  const [deleting, setDeleting] = useState<{ kind: TSection; row: IAdminCatalogRow } | null>(null);
   const [forms, setForms] = useState(EMPTY_FORMS);
   const [catalog, setCatalog] = useState<IAdminCatalog | null>(null);
   const [saving, setSaving] = useState(false);
@@ -429,7 +455,25 @@ export function AdminContentCreator() {
             {section === "miners" ? "Добавленные майнеры (#101+)" : `Каталог: ${active.label.toLowerCase()}`}
           </div>
           {catalog?.error && <p className="p-3 text-[11px] text-[var(--px-yellow)]">{catalog.error}</p>}
-          <CatalogList rows={rows} empty="Пока пусто" onDuplicate={section === "miners" ? handleDuplicate : undefined} />
+          <CatalogList
+            rows={rows}
+            empty="Пока пусто"
+            onDuplicate={section === "miners" ? handleDuplicate : undefined}
+            onDelete={(row) => setDeleting({ kind: section, row })}
+          />
+          {deleting && (
+            <CatalogDeleteDialog
+              kind={deleting.kind}
+              id={deleting.row.id}
+              name={deleting.row.name}
+              onClose={() => setDeleting(null)}
+              onDone={(text) => {
+                setDeleting(null);
+                setResult({ ok: true, text });
+                void loadCatalog();
+              }}
+            />
+          )}
         </div>
       </div>
     </section>

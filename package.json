@@ -9,7 +9,7 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "test": "node --import ./tests/setup/register.mjs --test tests/economy.test.ts tests/features.test.ts tests/sql-contract.test.ts tests/placement.test.ts tests/pixel.test.ts tests/music-config.test.ts tests/admin-catalog.test.ts tests/sell.test.ts tests/progression.test.ts tests/migrations.test.ts tests/merge-plan.test.ts tests/buffer.test.ts tests/economy-sql.test.ts tests/supabase-config.test.ts tests/miner-buffer.test.ts tests/sprite-sheet.test.ts"
+    "test": "node --import ./tests/setup/register.mjs --test tests/economy.test.ts tests/features.test.ts tests/sql-contract.test.ts tests/placement.test.ts tests/pixel.test.ts tests/music-config.test.ts tests/admin-catalog.test.ts tests/sell.test.ts tests/progression.test.ts tests/migrations.test.ts tests/merge-plan.test.ts tests/buffer.test.ts tests/economy-sql.test.ts tests/supabase-config.test.ts tests/miner-buffer.test.ts tests/sprite-sheet.test.ts tests/catalog-delete.test.ts"
   },
   "dependencies": {
     "@google/genai": "^3.7.0",

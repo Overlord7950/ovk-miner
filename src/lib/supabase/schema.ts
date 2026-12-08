@@ -11,6 +11,7 @@ export const SUPABASE_MIGRATION_ORDER = [
   "progression-migration.sql",
   "economy-hardening-migration.sql",
   "office-systems-migration.sql",
+  "catalog-delete-migration.sql",
 ] as const;
 
 export type TMigrationFile = (typeof SUPABASE_MIGRATION_ORDER)[number];
@@ -71,6 +72,8 @@ export const RPC_SOURCES: Record<string, TMigrationFile> = {
   prestige_migrate: "office-systems-migration.sql",
   get_player_card: "office-systems-migration.sql",
   admin_set_systems: "office-systems-migration.sql",
+  admin_catalog_usage: "catalog-delete-migration.sql",
+  admin_delete_catalog_item: "catalog-delete-migration.sql",
 };
 
 export interface ISupabaseErrorLike {
@@ -120,7 +123,7 @@ export function migrationHintFor(error: ISupabaseErrorLike | null | undefined): 
     const rpc = findName(text, RPC_SOURCES);
     return rpc
       ? `Серверная функция ${rpc} не найдена или устарела. Выполните supabase/${RPC_SOURCES[rpc]} в Supabase SQL Editor.`
-      : "Серверная функция не найдена. Выполните миграции из supabase/ по порядку (последней — office-systems-migration.sql).";
+      : "Серверная функция не найдена. Выполните миграции из supabase/ по порядку (последней — catalog-delete-migration.sql).";
   }
   return "В таблице не хватает колонки. Схема устарела — выполните миграции из supabase/ по порядку (см. README).";
 }

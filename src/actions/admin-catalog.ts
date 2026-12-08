@@ -29,6 +29,7 @@ export interface IAdminCatalogRow {
   price: number;
   image_url: string | null;
   fields?: Record<string, string>;
+  active?: boolean;
 }
 
 export interface IAdminCatalog {
@@ -87,6 +88,7 @@ export async function getAdminCatalog(): Promise<IAdminCatalog | null> {
       detail: `#${m.id} · ${m.rarity ?? `T${m.tier}`} · ${m.power_watts}W · ${Number(m.ovk_per_minute)}/мин`,
       price: Number(m.price_ovk),
       image_url: m.image_url ?? null,
+      active: m.is_active !== false,
       fields: {
         name: String(m.name ?? ""),
         rarity: String(m.rarity ?? "common"),
@@ -103,6 +105,7 @@ export async function getAdminCatalog(): Promise<IAdminCatalog | null> {
       detail: `#${g.id} · T${g.tier} · ${g.power_output_watts}W`,
       price: Number(g.price_ovk),
       image_url: g.image_url ?? null,
+      active: g.is_active !== false,
     })),
     decor: (decor.data ?? []).map((d) => ({
       id: d.key,
@@ -110,6 +113,7 @@ export async function getAdminCatalog(): Promise<IAdminCatalog | null> {
       detail: `${d.kind} · +${Number(d.bonus_percent)}%`,
       price: Number(d.price_ovk),
       image_url: d.image_url ?? null,
+      active: d.is_active !== false,
     })),
     racks: (racks.data ?? []).map((r) => ({
       id: String(r.id),
@@ -117,6 +121,7 @@ export async function getAdminCatalog(): Promise<IAdminCatalog | null> {
       detail: `#${r.id} · ${r.capacity} мест`,
       price: Number(r.price_ovk),
       image_url: r.image_url ?? null,
+      active: r.is_active !== false,
     })),
     nextMinerId,
     error: firstError ? describeDbError(firstError) : undefined,

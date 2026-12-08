@@ -80,7 +80,7 @@ export function GeneratorShopSection() {
     }
   };
 
-  const sortedGenerators = [...generators].sort((a, b) => a.id - b.id);
+  const sortedGenerators = generators.filter((g) => g.is_active !== false).sort((a, b) => a.id - b.id);
 
   return (
     <div className="pxl-section">

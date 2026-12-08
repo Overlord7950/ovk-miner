@@ -25,6 +25,7 @@ export interface UserMiner {
 }
 
 export interface Generator {
+  is_active?: boolean | null;
   id: number;
   name: string;
   tier: GeneratorTier;
@@ -141,6 +142,7 @@ export interface ActiveBoost {
 export type DecorKind = "poster" | "rug" | "neon" | "wall" | "floor";
 
 export interface DecorItem {
+  is_active?: boolean | null;
   key: string;
   name: string;
   kind: DecorKind;
@@ -152,6 +154,7 @@ export interface DecorItem {
 }
 
 export interface RackItem {
+  is_active?: boolean | null;
   id: number;
   name: string;
   capacity: number;

@@ -1,10 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Cpu, Loader2, Save, Search, Server, Settings2, Sparkles, Trash2, Zap } from "lucide-react";
+import { Cpu, Eye, EyeOff, Loader2, Save, Search, Server, Settings2, Sparkles, Trash2, Zap } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
+import { CatalogDeleteDialog } from "@/components/admin/CatalogDeleteDialog";
 import {
+  adminSetCatalogActive,
   deleteGameSetting,
   getGameSettings,
   listCatalogForEdit,
@@ -13,7 +15,7 @@ import {
   type ICatalogEditRow,
   type IGameSettingRow,
 } from "@/actions/admin-tools";
-import { CATALOG_FIELDS, PROTECTED_SETTING_KEYS, type TCatalogKind } from "@/lib/admin/tools";
+import { CATALOG_FIELDS, PROTECTED_SETTING_KEYS, getCatalogDeletePolicy, type TCatalogKind } from "@/lib/admin/tools";
 
 const KINDS: { key: TCatalogKind; label: string; icon: typeof Cpu }[] = [
   { key: "miners", label: "Майнеры", icon: Cpu },
@@ -166,6 +168,7 @@ function CatalogEditor() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [deleting, setDeleting] = useState<{ id: string; name: string } | null>(null);
 
   const load = useCallback(async (k: TCatalogKind, term: string) => {
     setLoading(true);
@@ -211,8 +214,36 @@ function CatalogEditor() {
     await load(kind, search);
   };
 
+  const toggleActive = async (row: ICatalogEditRow) => {
+    setBusyId(row.id);
+    setError("");
+    setMessage("");
+    const result = await adminSetCatalogActive(kind, row.id, !row.active);
+    setBusyId(null);
+    if (!result.success) {
+      setError(result.error ?? "Ошибка");
+      return;
+    }
+    setMessage(result.message ?? "Готово");
+    await load(kind, search);
+  };
+
   return (
     <div className="space-y-3">
+      {deleting && (
+        <CatalogDeleteDialog
+          kind={kind}
+          id={deleting.id}
+          name={deleting.name}
+          onClose={() => setDeleting(null)}
+          onDone={(text) => {
+            setDeleting(null);
+            setError("");
+            setMessage(text);
+            void load(kind, search);
+          }}
+        />
+      )}
       <div className="flex flex-wrap gap-2">
         {KINDS.map(({ key, label, icon: Icon }) => (
           <button
@@ -268,8 +299,11 @@ function CatalogEditor() {
                 const draft = drafts[row.id] ?? {};
                 const dirty = fields.some((f) => draft[f.key] !== String(row.values[f.key]));
                 return (
-                  <tr key={row.id} className="border-t border-gray-800">
-                    <td className="p-1 text-amber-300 font-mono">{row.id}</td>
+                  <tr key={row.id} className={cn("border-t border-gray-800", !row.active && "adm-row-hidden")}>
+                    <td className="p-1 text-amber-300 font-mono" title={row.active ? "В продаже" : "Снят с продажи"}>
+                      {row.id}
+                      {!row.active && <EyeOff className="w-3 h-3 inline ml-1 text-gray-500" />}
+                    </td>
                     {fields.map((f) => (
                       <td key={f.key} className="p-1">
                         <input
@@ -286,9 +320,31 @@ function CatalogEditor() {
                       </td>
                     ))}
                     <td className="p-1">
-                      <Button size="sm" onClick={() => void save(row)} disabled={!dirty || busyId !== null}>
-                        {busyId === row.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
-                      </Button>
+                      <div className="flex gap-1">
+                        <Button size="sm" onClick={() => void save(row)} disabled={!dirty || busyId !== null} title="Сохранить">
+                          {busyId === row.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => void toggleActive(row)}
+                          disabled={busyId !== null || (row.active && !getCatalogDeletePolicy(kind, row.id, row.starter).canHide)}
+                          title={row.active ? "Снять с продажи" : "Вернуть в продажу"}
+                          aria-label={row.active ? "Снять с продажи" : "Вернуть в продажу"}
+                        >
+                          {row.active ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          onClick={() => setDeleting({ id: row.id, name: String(row.values.name ?? "") })}
+                          disabled={busyId !== null}
+                          title="Удалить"
+                          aria-label={`Удалить ${row.values.name ?? row.id}`}
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </Button>
+                      </div>
                     </td>
                   </tr>
                 );

@@ -136,7 +136,7 @@ export function RoomRacks({ scene, blockFloat, onNotify }: RoomRacksProps) {
           },
         ]
       : []),
-    ...rackCatalog.map((r) => ({
+    ...rackCatalog.filter((r) => r.is_active !== false).map((r) => ({
       key: `rack-${r.id}`,
       id: r.id,
       name: r.name,

@@ -81,7 +81,7 @@ describe("supabase schema map", () => {
     const files = readdirSync(sqlDir).filter((f) => f.endsWith(".sql")).sort();
     assert.deepEqual([...SUPABASE_MIGRATION_ORDER].sort(), files);
     assert.equal(SUPABASE_MIGRATION_ORDER[0], "schema.sql");
-    assert.equal(SUPABASE_MIGRATION_ORDER[SUPABASE_MIGRATION_ORDER.length - 1], "office-systems-migration.sql");
+    assert.equal(SUPABASE_MIGRATION_ORDER[SUPABASE_MIGRATION_ORDER.length - 1], "catalog-delete-migration.sql");
   });
 
   it("points every table and rpc at a file that defines it", () => {

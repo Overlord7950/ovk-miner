@@ -15,6 +15,8 @@ import {
   validateProgress,
   validateSettingKey,
   validateSettingValue,
+  getCatalogDeletePolicy,
+  type ICatalogDeletePolicy,
   type TCatalogKind,
 } from "@/lib/admin/tools";
 
@@ -33,6 +35,20 @@ export interface IGameSettingRow {
 export interface ICatalogEditRow {
   id: string;
   values: Record<string, string | number>;
+  active: boolean;
+  starter: boolean;
+}
+
+export interface ICatalogUsage {
+  kind: TCatalogKind;
+  id: string;
+  name: string;
+  active: boolean;
+  players: number;
+  items: number;
+  placed: number;
+  price: number;
+  policy: ICatalogDeletePolicy;
 }
 
 const ECONOMY_HINT = "Выполните supabase/economy-hardening-migration.sql в Supabase SQL Editor";
@@ -106,16 +122,21 @@ export async function listCatalogForEdit(
   if (!session) return null;
   if (!isCatalogKind(kind)) return { rows: [], error: "Неизвестный каталог" };
   const spec = CATALOG_TABLES[kind];
-  const columns = [spec.idColumn, ...CATALOG_FIELDS[kind].map((f) => f.key)].join(", ");
+  const baseColumns = [spec.idColumn, ...CATALOG_FIELDS[kind].map((f) => f.key)].join(", ");
   const supabase = getServiceSupabase();
-  let query = supabase.from(spec.table).select(columns).order(spec.idColumn, { ascending: true }).limit(60);
   const term = String(search ?? "").trim().slice(0, 48);
-  if (term) {
-    const asId = Number(term);
-    if (spec.numericId && Number.isInteger(asId) && asId > 0) query = query.gte(spec.idColumn, asId);
-    else query = query.ilike("name", `%${term.replace(/[%_\\]/g, "")}%`);
-  }
-  const { data, error } = await query;
+  const run = (columns: string) => {
+    let query = supabase.from(spec.table).select(columns).order(spec.idColumn, { ascending: true }).limit(60);
+    if (term) {
+      const asId = Number(term);
+      if (spec.numericId && Number.isInteger(asId) && asId > 0) query = query.gte(spec.idColumn, asId);
+      else query = query.ilike("name", `%${term.replace(/[%_\\]/g, "")}%`);
+    }
+    return query;
+  };
+  const extra = kind === "generators" ? ", is_active, is_starter" : ", is_active";
+  const full = await run(baseColumns + extra);
+  const { data, error } = full.error ? await run(baseColumns) : full;
   if (error) return { rows: [], error: dbError(error, "Не удалось загрузить каталог") };
   const rows = ((data ?? []) as unknown as Array<Record<string, unknown>>).map((r) => {
     const values: Record<string, string | number> = {};
@@ -123,7 +144,7 @@ export async function listCatalogForEdit(
       const v = r[f.key];
       values[f.key] = f.type === "text" ? String(v ?? "") : Number(v ?? 0);
     }
-    return { id: String(r[spec.idColumn]), values };
+    return { id: String(r[spec.idColumn]), values, active: r.is_active !== false, starter: r.is_starter === true };
   });
   return { rows };
 }
@@ -261,5 +282,121 @@ export async function adminListSecurityEvents(limit = 50): Promise<{ rows: ISecu
       detail: JSON.stringify(r.detail ?? {}),
       createdAt: r.created_at,
     })),
+  };
+}
+
+function rowName(row: Record<string, unknown> | null): string {
+  return row && typeof row.name === "string" ? row.name : "";
+}
+
+export async function getCatalogUsage(kind: TCatalogKind, rawId: string): Promise<{ data?: ICatalogUsage; error?: string }> {
+  const session = await getAdminSession();
+  if (!session) return { error: "Нет доступа" };
+  if (!isCatalogKind(kind)) return { error: "Неизвестный каталог" };
+  const id = validateCatalogId(kind, rawId);
+  if (!id.ok) return { error: id.error };
+  const spec = CATALOG_TABLES[kind];
+  const supabase = getServiceSupabase();
+  const { data: item, error: itemError } = await supabase.from(spec.table).select("*").eq(spec.idColumn, id.value).maybeSingle();
+  if (itemError) return { error: dbError(itemError, "Не удалось загрузить позицию") };
+  if (!item) return { error: "Запись не найдена" };
+  const row = item as Record<string, unknown>;
+  const { data, error } = await supabase.rpc("admin_catalog_usage", { p_kind: kind, p_id: String(id.value) });
+  if (error) {
+    return {
+      error:
+        error.code === "42883" || error.code === "PGRST202"
+          ? "Нет функции admin_catalog_usage — выполните supabase/catalog-delete-migration.sql"
+          : dbError(error, "Не удалось проверить использование"),
+    };
+  }
+  const usage = (Array.isArray(data) ? data[0] : data) as { players?: number; items?: number; placed?: number } | null;
+  return {
+    data: {
+      kind,
+      id: String(id.value),
+      name: rowName(row),
+      active: row.is_active !== false,
+      players: Number(usage?.players ?? 0),
+      items: Number(usage?.items ?? 0),
+      placed: Number(usage?.placed ?? 0),
+      price: Number(row.price_ovk ?? 0),
+      policy: getCatalogDeletePolicy(kind, id.value, row.is_starter === true),
+    },
+  };
+}
+
+export async function adminSetCatalogActive(kind: TCatalogKind, rawId: string, active: boolean): Promise<IAdminToolResult> {
+  const session = await getAdminSession();
+  if (!session) return { success: false, error: "Нет доступа" };
+  if (!isCatalogKind(kind)) return { success: false, error: "Неизвестный каталог" };
+  const id = validateCatalogId(kind, rawId);
+  if (!id.ok) return { success: false, error: id.error };
+  if (typeof active !== "boolean") return { success: false, error: "Некорректное значение" };
+  const spec = CATALOG_TABLES[kind];
+  const supabase = getServiceSupabase();
+  if (!active) {
+    const { data: item } = await supabase.from(spec.table).select("*").eq(spec.idColumn, id.value).maybeSingle();
+    const policy = getCatalogDeletePolicy(kind, id.value, (item as Record<string, unknown> | null)?.is_starter === true);
+    if (!policy.canHide) return { success: false, error: policy.reason ?? "Эту позицию нельзя скрыть" };
+  }
+  const { data, error } = await supabase
+    .from(spec.table)
+    .update({ is_active: active })
+    .eq(spec.idColumn, id.value)
+    .select(spec.idColumn);
+  if (error) {
+    return {
+      success: false,
+      error: error.code === "42703" || error.code === "PGRST204"
+        ? "Нет колонки is_active — выполните supabase/catalog-delete-migration.sql"
+        : dbError(error, "Не удалось изменить видимость"),
+    };
+  }
+  if (!data || data.length === 0) return { success: false, error: "Запись не найдена" };
+  revalidateGame();
+  return { success: true, message: active ? `#${id.value} снова в продаже` : `#${id.value} снят с продажи — у игроков остаётся и работает` };
+}
+
+export async function adminDeleteCatalogItem(kind: TCatalogKind, rawId: string, force: boolean): Promise<IAdminToolResult> {
+  const session = await getAdminSession();
+  if (!session) return { success: false, error: "Нет доступа" };
+  if (!isCatalogKind(kind)) return { success: false, error: "Неизвестный каталог" };
+  const id = validateCatalogId(kind, rawId);
+  if (!id.ok) return { success: false, error: id.error };
+  const supabase = getServiceSupabase();
+  const spec = CATALOG_TABLES[kind];
+  const { data: item } = await supabase.from(spec.table).select("*").eq(spec.idColumn, id.value).maybeSingle();
+  if (!item) return { success: false, error: "Запись не найдена" };
+  const policy = getCatalogDeletePolicy(kind, id.value, (item as Record<string, unknown>).is_starter === true);
+  if (!policy.canDelete) return { success: false, error: policy.reason ?? "Эту позицию нельзя удалить" };
+  const { data, error } = await supabase.rpc("admin_delete_catalog_item", {
+    p_kind: kind,
+    p_id: String(id.value),
+    p_force: force === true,
+  });
+  if (error) {
+    return {
+      success: false,
+      error:
+        error.code === "42883" || error.code === "PGRST202"
+          ? "Нет функции admin_delete_catalog_item — выполните supabase/catalog-delete-migration.sql"
+          : error.code === "23503"
+          ? "На позицию ссылаются другие данные — снимите её с продажи"
+          : dbError(error, "Не удалось удалить позицию"),
+    };
+  }
+  const row = (Array.isArray(data) ? data[0] : data) as { affected_players?: number; removed_items?: number; refunded?: number | string } | null;
+  const players = Number(row?.affected_players ?? 0);
+  const removed = Number(row?.removed_items ?? 0);
+  const refunded = Number(row?.refunded ?? 0);
+  revalidateGame();
+  const name = rowName(item as Record<string, unknown>);
+  return {
+    success: true,
+    message:
+      removed > 0
+        ? `«${name}» удалён: у ${players} игрок(ов) убрано ${removed} шт.${refunded > 0 ? `, возвращено ${refunded} OVK` : ""}`
+        : `«${name}» удалён из каталога`,
   };
 }

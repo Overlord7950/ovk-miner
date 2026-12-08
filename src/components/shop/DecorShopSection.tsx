@@ -111,7 +111,7 @@ export function DecorShopSection() {
       )}
 
       {DECOR_KINDS.map((kind) => {
-        const items = decorCatalog.filter((d) => d.kind === kind);
+        const items = decorCatalog.filter((d) => d.kind === kind && (d.is_active !== false || owned.has(d.key)));
         if (items.length === 0) return null;
         return (
           <section key={kind}>
