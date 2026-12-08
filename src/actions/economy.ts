@@ -156,7 +156,7 @@ export async function releaseMinerBuffer(userMinerId: string): Promise<IClaimBuf
     return { success: false, message: isMissing(error) ? MIGRATION_HINT : rpcErrorMessage(error, "Не удалось освободить буфер майнера") };
   }
   const row = first<{ amount: number | string; new_balance: number | string; exp_gained: number; new_exp: number | string; new_level: number; parts_gained?: number; released_count?: number }>(data);
-  if (!row) return { success: false, message: "Не удалось освободить буфер майнера" };
+  if (!row) return { success: false, message: "Майнер не найден или не принадлежит вам" };
   revalidatePath("/office");
   return {
     success: true,

@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { useGame } from "@/context/GameContext";
 import { useProgress } from "@/context/ProgressContext";
 import { Building2, Store, Package, Target } from "lucide-react";
+import { useOfficeUi } from "@/context/OfficeUiContext";
 
 const authRoutes = ["/login", "/register"];
 
@@ -13,6 +14,7 @@ export function MobileNav() {
   const pathname = usePathname();
   const { user, stats } = useGame();
   const { counts } = useProgress();
+  const { inventoryOpen, openInventory, closeInventory } = useOfficeUi();
 
   const isAuthPage = authRoutes.some((route) => pathname.startsWith(route));
 
@@ -38,7 +40,7 @@ export function MobileNav() {
       badge: null,
     },
     {
-      href: "/office#inventory",
+      href: "/office?inventory",
       label: "Инвентарь",
       icon: Package,
       badge: stats?.inventoryMiners.length ? String(stats.inventoryMiners.length) : null,
@@ -50,14 +52,18 @@ export function MobileNav() {
       <div className="flex items-center justify-around h-16 px-1">
         {navItems.map((item) => {
           const Icon = item.icon;
-          const isActive =
-            pathname === item.href ||
-            (item.href.includes("#") && pathname === "/office");
+          const isInventory = item.href === "/office?inventory";
+          const isActive = isInventory ? inventoryOpen : pathname === item.href && !inventoryOpen;
 
           return (
             <Link
               key={item.href}
-              href={item.href}
+              href={isInventory ? "/office" : item.href}
+              onClick={() => {
+                if (isInventory) openInventory();
+                else closeInventory();
+              }}
+              aria-pressed={isInventory ? inventoryOpen : undefined}
               className={cn(
                 "px-mobile-tab",
                 isActive && "px-mobile-tab-active",

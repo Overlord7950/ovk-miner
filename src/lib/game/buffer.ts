@@ -120,10 +120,29 @@ export function getMinerReleaseExp(tier: number, upgradeLevel: number): number {
   return Math.round(MINER_RELEASE_BASE_EXP * (1 + (t - 1) * 0.5) * (1 + 0.25 * l));
 }
 
-export function getMinerReleaseGain(expFull: number, amount: number, cap: number): number {
+export function getMinerReleaseGain(expFull: number, amount: number, cap: number, expFactor = 1): number {
   const claimable = getClaimableAmount(amount);
   if (!Number.isFinite(cap) || cap <= 0 || claimable <= 0 || !Number.isFinite(expFull) || expFull <= 0) return 0;
-  return Math.floor(expFull * Math.min(1, claimable / cap));
+  const factor = Number.isFinite(expFactor) && expFactor > 0 ? expFactor : 1;
+  return Math.floor(expFull * factor * Math.min(1, claimable / cap));
+}
+
+export const OFFICE_SYNC_TIMEOUT_MS = 12_000;
+
+export function withTimeout<T>(promise: Promise<T>, ms: number, message = "Сервер не ответил вовремя"): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const id = setTimeout(() => reject(new Error(message)), Math.max(1, ms));
+    promise.then(
+      (value) => {
+        clearTimeout(id);
+        resolve(value);
+      },
+      (err) => {
+        clearTimeout(id);
+        reject(err);
+      }
+    );
+  });
 }
 
 export function projectMinerBuffer(snapshot: IMinerBufferSnapshot, at: number, now: number, boostUntil: number | null): IMinerBufferProjection {

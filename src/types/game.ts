@@ -96,6 +96,8 @@ export interface IBufferView {
   perMiner: boolean;
   pool: number;
   fullMiners: number;
+  syncError: string | null;
+  syncing: boolean;
 }
 
 export interface GameState {

@@ -7,7 +7,7 @@ import { getMinerCapacity } from "@/lib/game/placement";
 import { StatsPanel2D } from "@/components/office/StatsPanel2D";
 import { PixelRoom } from "@/components/room/PixelRoom";
 import { OfflineEarningsModal } from "@/components/office/OfflineEarningsModal";
-import { OfficeSystemsPanel } from "@/components/office/OfficeSystemsPanel";
+import { InventoryDock } from "@/components/office/InventoryDock";
 import { Card, CardContent } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Loader2, AlertTriangle, RefreshCw, Cpu, Wifi } from "lucide-react";
@@ -89,8 +89,8 @@ export default function OfficePage() {
   return (
     <div className="min-h-screen">
       <div className="container mx-auto px-2 md:px-4 py-4 md:py-6">
-        <div className="grid lg:grid-cols-[1fr_320px] gap-4 md:gap-6">
-          <main className="order-1 space-y-4">
+        <div className="office-layout">
+          <main className="office-main space-y-4">
             <div className="flex items-center gap-3 mb-2">
               <div className="px-icon !w-10 !h-10 md:!w-12 md:!h-12">
                 <Cpu className="w-5 h-5 md:w-6 md:h-6" />
@@ -111,11 +111,11 @@ export default function OfficePage() {
             </div>
 
             <PixelRoom />
-            <OfficeSystemsPanel />
           </main>
 
-          <aside className="order-2 lg:order-2">
-            <StatsPanel2D />
+          <aside className="office-side" aria-label="Инвентарь и показатели">
+            <InventoryDock />
+            <StatsPanel2D className="office-side-stats" />
           </aside>
         </div>
       </div>

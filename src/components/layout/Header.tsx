@@ -6,7 +6,9 @@ import { cn } from "@/lib/utils";
 import { formatOVK, formatOVKRate } from "@/lib/utils";
 import { useGame } from "@/context/GameContext";
 import { useSettings } from "@/context/SettingsContext";
-import { Building2, Store, User, LogOut, Settings, Cpu, Target } from "lucide-react";
+import { Building2, Store, User, LogOut, Settings, Cpu, Target, Server } from "lucide-react";
+import { useOfficeUi } from "@/context/OfficeUiContext";
+import { useDatacenterAlerts } from "@/hooks/useDatacenterAlerts";
 import { LevelBar } from "@/components/progress/LevelBar";
 import { useProgress } from "@/context/ProgressContext";
 import { signOut } from "@/actions/auth";
@@ -18,6 +20,8 @@ export function Header() {
   const { user, profile, stats, isLoading } = useGame();
   const { openSettings, settings } = useSettings();
   const { counts } = useProgress();
+  const { openDatacenter, datacenterOpen } = useOfficeUi();
+  const dcAlerts = useDatacenterAlerts();
 
   const isAuthPage = authRoutes.some((route) => pathname.startsWith(route));
   const showGameUI = user && profile && !isAuthPage;
@@ -63,6 +67,21 @@ export function Header() {
                   </Link>
                 );
               })}
+              <button
+                type="button"
+                onClick={openDatacenter}
+                className={cn("px-tab relative", datacenterOpen && "px-tab-active", dcAlerts.count > 0 && "px-tab-claim")}
+                title={dcAlerts.title}
+                aria-haspopup="dialog"
+              >
+                <Server className="w-4 h-4" />
+                Дата-центр
+                {dcAlerts.count > 0 && (
+                  <span className={cn("px-claim-badge", dcAlerts.overheated && "dc-badge-hot")}>
+                    {dcAlerts.fullBuffers > 0 ? (dcAlerts.fullBuffers > 99 ? "99+" : dcAlerts.fullBuffers) : "!"}
+                  </span>
+                )}
+              </button>
             </nav>
           )}
 
@@ -97,6 +116,21 @@ export function Header() {
                   </span>
                   <span className="font-pixel text-[7px] text-dark-muted hidden sm:inline">OVK</span>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={openDatacenter}
+                  className={cn("px-btn px-btn-secondary px-btn-icon relative md:hidden", dcAlerts.count > 0 && "px-tab-claim")}
+                  title={dcAlerts.title}
+                  aria-label="Дата-центр"
+                >
+                  <Server className="w-4 h-4" />
+                  {dcAlerts.count > 0 && (
+                    <span className={cn("px-claim-badge", dcAlerts.overheated && "dc-badge-hot")}>
+                      {dcAlerts.fullBuffers > 0 ? (dcAlerts.fullBuffers > 99 ? "99+" : dcAlerts.fullBuffers) : "!"}
+                    </span>
+                  )}
+                </button>
 
                 <button
                   onClick={openSettings}

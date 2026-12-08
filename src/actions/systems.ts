@@ -98,6 +98,7 @@ export async function setPoolMode(mode: string): Promise<ISystemsResult> {
   const { data, error } = await supabase.rpc("set_pool_mode", { p_mode: mode });
   if (error) return { success: false, message: describe(error, "Не удалось сменить режим") };
   const row = firstRow<{ pool_mode: string; pool_mode_at: string }>(data);
+  if (!row) return { success: false, message: "Неизвестный режим пула" };
   revalidatePath("/office");
   return {
     success: true,
@@ -149,7 +150,7 @@ export async function disassembleMiners(ids: string[]): Promise<ISystemsResult> 
   const { data, error } = await supabase.rpc("disassemble_miners", { p_ids: Array.from(new Set(ids)) });
   if (error) return { success: false, message: describe(error, "Не удалось разобрать майнеры") };
   const row = firstRow<{ parts_gained: number; new_parts: number | string; removed: number }>(data);
-  if (!row) return { success: false, message: "Не удалось разобрать майнеры" };
+  if (!row) return { success: false, message: "Разбирать можно только свои майнеры из инвентаря" };
   revalidatePath("/office");
   return {
     success: true,
@@ -166,7 +167,7 @@ export async function upgradeMinerWithParts(userMinerId: string): Promise<ISyste
   const { data, error } = await supabase.rpc("upgrade_miner_with_parts", { p_user_miner_id: userMinerId });
   if (error) return { success: false, message: describe(error, "Не удалось улучшить майнер") };
   const row = firstRow<{ new_level: number; cost_parts: number; new_parts: number | string; new_exp: number | string; player_level_after: number }>(data);
-  if (!row) return { success: false, message: "Не удалось улучшить майнер" };
+  if (!row) return { success: false, message: "Майнер не найден или не принадлежит вам" };
   revalidatePath("/office");
   return {
     success: true,

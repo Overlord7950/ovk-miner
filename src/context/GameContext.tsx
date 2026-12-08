@@ -55,7 +55,7 @@ import {
   upgradeMinerWithParts,
   type ISystemsResult,
 } from "@/actions/systems";
-import { DEFAULT_SYSTEMS, type IOfficeSystems, type TPoolMode } from "@/lib/game/systems";
+import { DEFAULT_SYSTEMS, POOL_MODE_INFO, type IOfficeSystems, type TPoolMode } from "@/lib/game/systems";
 import {
   BOOST_PERCENT,
   getAveragePlacedTier,
@@ -66,8 +66,11 @@ import {
   type IMinerBufferProjection,
   type IMinerBufferSnapshot,
   getBufferFill,
+  getMinerReleaseGain,
   isBufferFull,
   projectBuffer,
+  OFFICE_SYNC_TIMEOUT_MS,
+  withTimeout,
 } from "@/lib/game/buffer";
 import { DEFAULT_DECOR_CATALOG, getDecorBonusPercent } from "@/lib/game/decor";
 import { getMinerCapacity } from "@/lib/game/placement";
@@ -176,6 +179,9 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const [offlineReport, setOfflineReport] = useState<OfflineReport | null>(null);
   const [lastSavedAt, setLastSavedAt] = useState<number | null>(null);
   const [office, setOffice] = useState<IOfficeSnapshot>(EMPTY_OFFICE);
+  const [officeSyncError, setOfficeSyncError] = useState<string | null>(null);
+  const [officeSyncing, setOfficeSyncing] = useState(false);
+  const officeSyncSeq = useRef(0);
   const [now, setNow] = useState(() => Date.now());
   const [systems, setSystems] = useState<IOfficeSystems>(DEFAULT_SYSTEMS);
   const userIdRef = useRef<string | null>(null);
@@ -253,10 +259,26 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
 
   const refreshOfficeState = useCallback(async (): Promise<void> => {
     if (!userIdRef.current) return;
+    const seq = ++officeSyncSeq.current;
+    setOfficeSyncing(true);
     try {
-      const [res] = await Promise.all([getOfficeState(), refreshSystems()]);
-      if (res.data) applyOfficeState(res.data);
-    } catch {
+      const [res] = await withTimeout(
+        Promise.all([getOfficeState(), refreshSystems()]),
+        OFFICE_SYNC_TIMEOUT_MS,
+        "Сервер не ответил за 12 секунд"
+      );
+      if (seq !== officeSyncSeq.current) return;
+      if (res.data) {
+        applyOfficeState(res.data);
+        setOfficeSyncError(null);
+      } else {
+        setOfficeSyncError(res.error ?? "Не удалось получить состояние буфера");
+      }
+    } catch (err) {
+      if (seq !== officeSyncSeq.current) return;
+      setOfficeSyncError(err instanceof Error && err.message ? err.message : "Ошибка соединения");
+    } finally {
+      if (seq === officeSyncSeq.current) setOfficeSyncing(false);
     }
   }, [applyOfficeState, refreshSystems]);
   const refreshOfficeStateRef = useRef(refreshOfficeState);
@@ -590,6 +612,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         setUserDecor([]);
         setOfflineReport(null);
         setOffice(EMPTY_OFFICE);
+        setOfficeSyncError(null);
         setSystems(DEFAULT_SYSTEMS);
       }
     });
@@ -678,13 +701,14 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   let minerExp = 0;
   let fullMiners = 0;
   let activeMiners = 0;
+  const poolExpFactor = POOL_MODE_INFO[systems.poolMode]?.exp ?? 1;
   if (office.ready && office.miners) {
     for (const snap of office.miners) {
       const view = projectMinerBuffer(snap, office.at, now, office.boostUntil);
       minerBuffers[snap.userMinerId] = view;
       minerTotal += view.amount;
       minerRate += view.rate;
-      minerExp += view.expGain;
+      minerExp += getMinerReleaseGain(view.expFull, view.amount, view.cap, poolExpFactor);
       if (view.rate > 0) {
         activeMiners += 1;
         minerCap += view.cap;
@@ -719,6 +743,8 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     perMiner,
     pool: perMiner ? office.pool : 0,
     fullMiners,
+    syncError: office.ready ? null : officeSyncError,
+    syncing: officeSyncing,
   };
 
 
@@ -727,7 +753,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     if (busyRef.current) return { success: false, message: "Операция уже выполняется" };
     busyRef.current = true;
     try {
-      const result = await claimBuffer();
+      const result = await withTimeout(claimBuffer(), OFFICE_SYNC_TIMEOUT_MS + 8_000, "Сервер не ответил — проверьте баланс через минуту");
       if (result.success) {
         const at = Date.now();
         const stamp = new Date().toISOString();
@@ -754,8 +780,9 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         void refreshOfficeState();
       }
       return result;
-    } catch {
-      return { success: false, message: "Ошибка соединения" };
+    } catch (err) {
+      void refreshOfficeState();
+      return { success: false, message: err instanceof Error && err.message ? err.message : "Ошибка соединения" };
     } finally {
       busyRef.current = false;
     }

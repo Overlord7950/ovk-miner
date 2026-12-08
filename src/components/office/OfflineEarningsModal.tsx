@@ -5,28 +5,55 @@ import { useSettings } from "@/context/SettingsContext";
 import { useSfx } from "@/hooks/useSfx";
 import { formatOVK } from "@/lib/utils";
 import { formatOfflineTime } from "@/lib/game/offline";
-import { BUFFER_CAP_MINUTES, MINER_BUFFER_MINUTES } from "@/lib/game/buffer";
-import { Moon } from "lucide-react";
-import { useState } from "react";
+import { BUFFER_CAP_MINUTES, MINER_BUFFER_MINUTES, OFFICE_SYNC_TIMEOUT_MS } from "@/lib/game/buffer";
+import { Loader2, Moon, RefreshCw } from "lucide-react";
+import { useEffect, useState } from "react";
 
 export function OfflineEarningsModal() {
-  const { offlineReport, dismissOfflineReport, claimEarnings, buffer } = useGame();
+  const { offlineReport, dismissOfflineReport, claimEarnings, buffer, refreshOfficeState } = useGame();
   const { settings } = useSettings();
   const sfx = useSfx();
   const [claiming, setClaiming] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [stalled, setStalled] = useState(false);
+  const open = Boolean(offlineReport && settings.offlineNotifications);
 
-  if (!offlineReport || !settings.offlineNotifications) return null;
+  useEffect(() => {
+    if (!open || buffer.ready) {
+      setStalled(false);
+      return;
+    }
+    const id = setTimeout(() => setStalled(true), OFFICE_SYNC_TIMEOUT_MS + 1_000);
+    return () => clearTimeout(id);
+  }, [open, buffer.ready]);
+
+  if (!offlineReport || !open) return null;
+
+  const syncFailed = !buffer.ready && (Boolean(buffer.syncError) || stalled);
+  const canClaim = buffer.ready ? buffer.claimable : syncFailed;
 
   const close = () => {
     dismissOfflineReport();
   };
 
+  const retry = () => {
+    setStalled(false);
+    setMessage(null);
+    void refreshOfficeState();
+  };
+
   const claim = async () => {
-    if (claiming || !buffer.claimable) return;
+    if (claiming || !canClaim) return;
     setClaiming(true);
-    const result = await claimEarnings();
-    setClaiming(false);
+    setMessage(null);
+    let result: Awaited<ReturnType<typeof claimEarnings>>;
+    try {
+      result = await claimEarnings();
+    } catch {
+      result = { success: false, message: "Ошибка соединения" };
+    } finally {
+      setClaiming(false);
+    }
     if (result.success) {
       sfx("coin");
       setMessage(null);
@@ -63,7 +90,9 @@ export function OfflineEarningsModal() {
               : `Буфер вмещает до ${BUFFER_CAP_MINUTES / 60} часов добычи. Сбор начисляет EXP по тиру майнеров.`}
           </p>
           <p className="text-[11px] text-dark-muted" aria-live="polite">
-            {!buffer.ready
+            {syncFailed
+              ? `Не удалось синхронизировать буфер${buffer.syncError ? `: ${buffer.syncError}` : ""}. Сбор всё равно проверит сервер.`
+              : !buffer.ready
               ? "Синхронизация буфера…"
               : buffer.claimable
               ? `В буфере: ${formatOVK(buffer.amount)} OVK (${Math.round(buffer.fill * 100)}%) · ${
@@ -78,12 +107,18 @@ export function OfflineEarningsModal() {
               : "Буфер пуст — собирать пока нечего."}
           </p>
           {message && <p className="text-[11px] text-red-400">{message}</p>}
+          {syncFailed && (
+            <button className="px-btn px-btn-secondary px-btn-sm w-full" onClick={retry} disabled={buffer.syncing}>
+              {buffer.syncing ? <Loader2 className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3" />}
+              Повторить синхронизацию
+            </button>
+          )}
           <button
             className="px-btn px-btn-primary px-btn-md w-full"
             onClick={() => void claim()}
-            disabled={claiming || !buffer.claimable}
+            disabled={claiming || !canClaim}
           >
-            {claiming ? "Сбор..." : buffer.perMiner ? "Собрать всё" : "Собрать из буфера"}
+            {claiming ? "Сбор..." : buffer.perMiner || !buffer.ready ? "Собрать всё" : "Собрать из буфера"}
           </button>
           <button className="px-btn px-btn-md w-full" onClick={close}>
             Позже

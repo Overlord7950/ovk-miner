@@ -5,6 +5,7 @@ import {
   getMinerReleaseExp,
   getMinerReleaseGain,
   minerCycleId,
+  withTimeout,
   projectMinerBuffer,
 } from "../src/lib/game/buffer";
 import {
@@ -89,5 +90,28 @@ describe("admin tool validation", () => {
     assert.equal(validateGrant(1, 21).ok, false);
     assert.equal(validateGrant(1.5, 1).ok, false);
     assert.equal(validateGrant(3, 2).ok, true);
+  });
+});
+
+describe("buffer sync and pool EXP", () => {
+  it("applies the pool EXP factor like claim_buffer", () => {
+    assert.equal(getMinerReleaseGain(50, 5, 5, 2), 100);
+    assert.equal(getMinerReleaseGain(50, 2.5, 5, 2), 50);
+    assert.equal(getMinerReleaseGain(75, 1, 3, 2), 50);
+    assert.equal(getMinerReleaseGain(50, 5, 5, 0), 50);
+    assert.equal(getMinerReleaseGain(50, 5, 5, Number.NaN), 50);
+  });
+
+  it("resolves before the timeout", async () => {
+    assert.equal(await withTimeout(Promise.resolve(7), 50), 7);
+  });
+
+  it("rejects a hung request after the timeout", async () => {
+    const hung = new Promise<number>(() => undefined);
+    await assert.rejects(withTimeout(hung, 10, "timeout"), /timeout/);
+  });
+
+  it("passes through the original error", async () => {
+    await assert.rejects(withTimeout(Promise.reject(new Error("boom")), 50), /boom/);
   });
 });

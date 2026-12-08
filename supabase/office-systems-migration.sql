@@ -544,7 +544,7 @@ BEGIN
 
     IF NOT EXISTS (SELECT 1 FROM user_miners um WHERE um.id = p_user_miner_id AND um.user_id = v_uid) THEN
         PERFORM public.log_security_event(v_uid, 'release_foreign_miner', jsonb_build_object('user_miner_id', p_user_miner_id));
-        RAISE EXCEPTION 'Майнер не найден';
+        RETURN;
     END IF;
 
     SELECT COALESCE(p.pool_mode, 'ovk') INTO v_mode FROM profiles p WHERE p.id = v_uid;
@@ -702,7 +702,7 @@ BEGIN
     PERFORM public.lock_active_profile(v_uid);
     IF p_mode IS NULL OR p_mode NOT IN ('ovk', 'exp', 'parts') THEN
         PERFORM public.log_security_event(v_uid, 'bad_pool_mode', jsonb_build_object('mode', p_mode));
-        RAISE EXCEPTION 'Неизвестный режим пула';
+        RETURN;
     END IF;
     SELECT p.pool_mode, p.pool_mode_at INTO v_current, v_at FROM profiles p WHERE p.id = v_uid;
     IF v_current = p_mode THEN
@@ -815,7 +815,7 @@ BEGIN
 
     IF v_found <> array_length(v_ids, 1) THEN
         PERFORM public.log_security_event(v_uid, 'disassemble_invalid', jsonb_build_object('requested', array_length(v_ids, 1), 'valid', v_found));
-        RAISE EXCEPTION 'Разбирать можно только свои майнеры из инвентаря';
+        RETURN;
     END IF;
 
     DELETE FROM user_miners um WHERE um.id = ANY(v_ids) AND um.user_id = v_uid AND um.slot_index IS NULL;
@@ -845,7 +845,7 @@ BEGIN
     FOR UPDATE OF um;
     IF NOT FOUND THEN
         PERFORM public.log_security_event(v_uid, 'upgrade_foreign_miner', jsonb_build_object('user_miner_id', p_user_miner_id));
-        RAISE EXCEPTION 'Майнер не найден';
+        RETURN;
     END IF;
     IF v_level >= 3 THEN
         RAISE EXCEPTION 'Уже максимальный уровень +3';
@@ -1030,7 +1030,58 @@ REVOKE ALL ON FUNCTION public.office_systems(UUID) FROM PUBLIC, anon, authentica
 REVOKE ALL ON FUNCTION public.player_rate(UUID) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.miner_buffer_state(UUID) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.service_cost(UUID) FROM PUBLIC, anon, authenticated;
+CREATE OR REPLACE FUNCTION public.sync_player_state(p_user_id UUID)
+RETURNS TABLE (balance DECIMAL, offline_earnings DECIMAL, minutes_offline DECIMAL) AS $$
+DECLARE
+    v_last TIMESTAMPTZ;
+    v_since TIMESTAMPTZ;
+    v_balance DECIMAL;
+    v_minutes NUMERIC;
+    v_earned NUMERIC := 0;
+BEGIN
+    IF auth.uid() IS NOT NULL AND auth.uid() <> p_user_id THEN
+        PERFORM public.log_security_event(auth.uid(), 'sync_foreign_profile', jsonb_build_object('target', p_user_id));
+        RETURN;
+    END IF;
+
+    SELECT p.last_sync_at, p.balance_ovk INTO v_last, v_balance
+    FROM profiles p WHERE p.id = p_user_id
+    FOR UPDATE;
+    IF NOT FOUND THEN
+        RETURN;
+    END IF;
+
+    v_since := LEAST(COALESCE(v_last, NOW()), NOW());
+    v_minutes := LEAST(1440, GREATEST(0, EXTRACT(EPOCH FROM (NOW() - v_since)) / 60));
+
+    IF v_minutes > 0 THEN
+        SELECT COALESCE(SUM(
+                   LEAST(
+                       s.rate * v_minutes * 1.5,
+                       GREATEST(0, s.amount - LEAST(
+                           s.cap,
+                           GREATEST(0, COALESCE(mb.buffer_ovk, 0))
+                           + s.rate * GREATEST(0, EXTRACT(EPOCH FROM (GREATEST(v_since, COALESCE(mb.buffer_at, v_since)) - COALESCE(mb.buffer_at, v_since))) / 60)
+                       ))
+                   )
+               ), 0)
+        INTO v_earned
+        FROM public.miner_buffer_state(p_user_id) s
+        LEFT JOIN miner_buffers mb ON mb.user_miner_id = s.user_miner_id
+        WHERE s.rate > 0;
+    END IF;
+
+    UPDATE profiles SET last_sync_at = NOW() WHERE id = p_user_id;
+
+    RETURN QUERY SELECT
+        v_balance,
+        (FLOOR(GREATEST(0, COALESCE(v_earned, 0)) * 100000000) / 100000000)::DECIMAL,
+        v_minutes::DECIMAL;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
+
 REVOKE ALL ON FUNCTION public.claim_buffer() FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.sync_player_state(UUID) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.release_miner(UUID) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.release_full_miners() FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.get_office_systems() FROM PUBLIC, anon;
@@ -1045,6 +1096,7 @@ REVOKE ALL ON FUNCTION public.get_player_card(INTEGER) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.admin_set_systems(UUID, BIGINT, INTEGER, INTEGER) FROM PUBLIC, anon, authenticated;
 
 GRANT EXECUTE ON FUNCTION public.claim_buffer() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.sync_player_state(UUID) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.release_miner(UUID) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.release_full_miners() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.get_office_systems() TO authenticated;

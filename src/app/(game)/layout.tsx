@@ -7,6 +7,8 @@ import { MusicProvider } from "@/context/MusicContext";
 import { Header } from "@/components/layout/Header";
 import { MobileNav } from "@/components/layout/MobileNav";
 import { SettingsModal } from "@/components/ui/SettingsModal";
+import { OfficeUiProvider } from "@/context/OfficeUiContext";
+import { DatacenterModal } from "@/components/office/DatacenterModal";
 
 export default function GameLayout({
   children,
@@ -18,6 +20,7 @@ export default function GameLayout({
       <MusicProvider>
         <GameProvider>
           <ProgressProvider>
+            <OfficeUiProvider>
             <div className="min-h-screen flex flex-col">
               <Header />
               <main className="flex-1 pb-20 md:pb-0">{children}</main>
@@ -26,6 +29,8 @@ export default function GameLayout({
             <ClaimToasts />
             <BufferFullAlert />
             <SettingsModal />
+            <DatacenterModal />
+            </OfficeUiProvider>
           </ProgressProvider>
         </GameProvider>
       </MusicProvider>

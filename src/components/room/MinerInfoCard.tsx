@@ -12,7 +12,7 @@ import { DEFICIT_INCOME_FACTOR, getMinerSellPrice } from "@/lib/game/economy";
 import { MinerSellConfirm } from "./MinerSellConfirm";
 import { UpgradeBadge } from "@/components/miners/UpgradeBadge";
 import { MERGE_COUNT, type IMergePlan } from "@/lib/game/merge";
-import { getMinerBufferCap, getMinerReleaseExp, type IMinerBufferProjection } from "@/lib/game/buffer";
+import { getMinerBufferCap, getMinerReleaseExp, getMinerReleaseGain, type IMinerBufferProjection } from "@/lib/game/buffer";
 import { InspectStage } from "./InspectStage";
 import {
   MAX_UPGRADE_LEVEL,
@@ -144,7 +144,9 @@ export function MinerInfoCard({
   const ownAmount = minerBuffer ? minerBuffer.amount : legacyBuffer;
   const ownFill = minerBuffer ? minerBuffer.fill : bufferFill;
   const ownCap = minerBuffer ? minerBuffer.cap : getMinerBufferCap(levelIncome);
-  const ownExp = minerBuffer ? minerBuffer.expGain : claimExp;
+  const ownExp = minerBuffer
+    ? getMinerReleaseGain(minerBuffer.expFull, minerBuffer.amount, minerBuffer.cap, POOL_MODE_INFO[poolMode].exp)
+    : claimExp;
   const expFull = minerBuffer ? minerBuffer.expFull : getMinerReleaseExp(miner.tier, level);
   const canClaim = perMiner ? Boolean(minerBuffer?.claimable) && !isReleasing && !isClaiming : canClaimBuffer && !isClaiming;
   const rarity = getRarityLabel(resolveRarity(miner.id, miner.rarity));

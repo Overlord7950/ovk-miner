@@ -8,12 +8,12 @@ import {
   Fan,
   Layers,
   Loader2,
-  Recycle,
   Snowflake,
   Sparkles,
   Thermometer,
   Wand2,
   Wrench,
+  X,
 } from "lucide-react";
 import { useGame } from "@/context/GameContext";
 import { useSfx } from "@/hooks/useSfx";
@@ -28,11 +28,10 @@ import {
   SERVICE_COOLDOWN_MS,
   SERVICE_PARTS_COST,
   cooldownLeft,
-  getDisassembleParts,
   getHeatState,
   type TPoolMode,
 } from "@/lib/game/systems";
-import { MinerVisual } from "@/components/miners/MinerVisual";
+import { MinerScrapCard } from "@/components/office/MinerScrapCard";
 
 function formatLeft(ms: number): string {
   const total = Math.ceil(ms / 1000);
@@ -43,30 +42,30 @@ function formatLeft(ms: number): string {
 
 const HEAT_LABELS = { cool: "Норма", warm: "Тепло", hot: "Перегрев −15%", critical: "Критично −30%" } as const;
 
-export function OfficeSystemsPanel() {
+interface OfficeSystemsPanelProps {
+  onClose?: () => void;
+}
+
+export function OfficeSystemsPanel({ onClose }: OfficeSystemsPanelProps) {
   const {
     profile,
     stats,
     buffer,
     systems,
     userMiners,
-    miners,
     claimEarnings,
     releaseFullBuffers,
     autoFillOffice,
     changePoolMode,
     serviceOfficeNow,
     buyOfficeCooler,
-    disassembleUserMiners,
     migrateDataCenter,
   } = useGame();
   const sfx = useSfx();
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const [now, setNow] = useState(() => Date.now());
-  const [picked, setPicked] = useState<Set<string>>(new Set());
   const [confirmPrestige, setConfirmPrestige] = useState(false);
-  const [confirmScrap, setConfirmScrap] = useState(false);
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
@@ -79,22 +78,7 @@ export function OfficeSystemsPanel() {
     return () => clearTimeout(id);
   }, [notice]);
 
-  const inventory = useMemo(
-    () =>
-      userMiners
-        .filter((um) => um.slot_index === null)
-        .map((um) => ({ ...um, miner: um.miner ?? miners.find((m) => m.id === um.miner_id) }))
-        .sort((a, b) => (a.miner?.id ?? 0) - (b.miner?.id ?? 0)),
-    [userMiners, miners]
-  );
-
-  useEffect(() => {
-    setPicked((prev) => {
-      const valid = new Set(inventory.map((um) => um.id));
-      const next = new Set(Array.from(prev).filter((id) => valid.has(id)));
-      return next.size === prev.size ? prev : next;
-    });
-  }, [inventory]);
+  const inventoryCount = useMemo(() => userMiners.filter((um) => um.slot_index === null).length, [userMiners]);
 
   if (!profile || !stats) return null;
 
@@ -117,13 +101,10 @@ export function OfficeSystemsPanel() {
   const serviceLeft = cooldownLeft(systems.servicedAt, SERVICE_COOLDOWN_MS, now);
   const level = profile.player_level || 1;
   const canPrestige = systems.prestigeLevel < MAX_PRESTIGE && level >= systems.prestigeRequired;
-  const pickedParts = inventory
-    .filter((um) => picked.has(um.id))
-    .reduce((sum, um) => sum + getDisassembleParts(um.miner?.tier ?? 1, um.upgrade_level), 0);
   const heatPct = Math.min(100, Math.max(0, ((systems.temp - 20) / 80) * 100));
 
   return (
-    <section id="office-systems" className="px-panel osys">
+    <section id="office-systems" className={cn("px-panel osys", onClose && "osys-modal")}>
       <div className="px-panel-head">
         <div className="flex items-center gap-2">
           <span className="px-icon" style={{ "--px-icon": "var(--px-cyan-dk)" } as React.CSSProperties}>
@@ -131,9 +112,16 @@ export function OfficeSystemsPanel() {
           </span>
           <span className="px-title text-[10px]">Управление дата-центром</span>
         </div>
-        <span className="font-pixel text-[9px] text-px-yellow">
-          ×{systems.systemMult.toFixed(2)}
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="font-pixel text-[9px] text-px-yellow" title="Множитель систем: пул × нагрев × престиж × стойки">
+            ×{systems.systemMult.toFixed(2)}
+          </span>
+          {onClose && (
+            <button type="button" className="px-btn px-btn-ghost px-btn-icon" onClick={onClose} aria-label="Закрыть">
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
       </div>
 
       {notice && (
@@ -185,11 +173,11 @@ export function OfficeSystemsPanel() {
           <button
             type="button"
             className="px-btn px-btn-sm px-btn-secondary w-full"
-            disabled={!!busy || freeSlots === 0 || inventory.length === 0}
+            disabled={!!busy || freeSlots === 0 || inventoryCount === 0}
             onClick={() => void run("fill", autoFillOffice, "equip")}
           >
             {busy === "fill" ? <Loader2 className="w-3 h-3 animate-spin" /> : <Wand2 className="w-3 h-3" />}
-            Авто-заполнить ({Math.min(freeSlots, inventory.length)})
+            Авто-заполнить ({Math.min(freeSlots, inventoryCount)})
           </button>
         </div>
 
@@ -273,87 +261,7 @@ export function OfficeSystemsPanel() {
           </p>
         </div>
 
-        <div className="osys-card osys-card-wide">
-          <div className="osys-card-title">
-            <Recycle className="w-3.5 h-3.5" /> Разбор на детали · у вас {systems.parts} дет.
-          </div>
-          {inventory.length === 0 ? (
-            <p className="osys-hint">Инвентарь пуст — разбирать нечего. Детали идут на прокачку майнеров (кнопка «Улучшить за детали» в карточке) и обслуживание.</p>
-          ) : (
-            <>
-              <div className="osys-scrap-list">
-                {inventory.map((um) => {
-                  const on = picked.has(um.id);
-                  const parts = getDisassembleParts(um.miner?.tier ?? 1, um.upgrade_level);
-                  return (
-                    <button
-                      key={um.id}
-                      type="button"
-                      className={cn("osys-scrap", on && "osys-scrap-on")}
-                      onClick={() => {
-                        setConfirmScrap(false);
-                        setPicked((prev) => {
-                          const next = new Set(prev);
-                          if (next.has(um.id)) next.delete(um.id);
-                          else if (next.size < 50) next.add(um.id);
-                          return next;
-                        });
-                      }}
-                      title={`${um.miner?.name ?? "Майнер"} → ${parts} дет.`}
-                    >
-                      {um.miner && (
-                        <MinerVisual
-                          minerId={um.miner.id}
-                          tier={um.miner.tier}
-                          rarity={um.miner.rarity}
-                          imageUrl={um.miner.image_url}
-                          upgradeLevel={um.upgrade_level}
-                          size="xs"
-                        />
-                      )}
-                      <span className="osys-scrap-meta">#{um.miner_id} · {parts}</span>
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="flex gap-1">
-                {confirmScrap ? (
-                  <>
-                    <button
-                      type="button"
-                      className="px-btn px-btn-sm px-btn-danger flex-1"
-                      disabled={!!busy || picked.size === 0}
-                      onClick={() =>
-                        void run("scrap", async () => {
-                          const r = await disassembleUserMiners(Array.from(picked));
-                          if (r.success) setPicked(new Set());
-                          setConfirmScrap(false);
-                          return r;
-                        }, "merge")
-                      }
-                    >
-                      {busy === "scrap" ? <Loader2 className="w-3 h-3 animate-spin" /> : <Recycle className="w-3 h-3" />}
-                      Разобрать {picked.size} шт. навсегда
-                    </button>
-                    <button type="button" className="px-btn px-btn-sm px-btn-ghost" onClick={() => setConfirmScrap(false)}>
-                      Отмена
-                    </button>
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    className="px-btn px-btn-sm px-btn-secondary flex-1"
-                    disabled={!!busy || picked.size === 0}
-                    onClick={() => setConfirmScrap(true)}
-                  >
-                    <Recycle className="w-3 h-3" />
-                    Разобрать выбранные ({picked.size}) → +{pickedParts} дет.
-                  </button>
-                )}
-              </div>
-            </>
-          )}
-        </div>
+        <MinerScrapCard />
 
         <div className={cn("osys-card osys-card-wide", systems.prestigeLevel > 0 && "osys-prestige")}>
           <div className="osys-card-title">

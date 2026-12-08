@@ -8,6 +8,10 @@ import { getHeatState } from "@/lib/game/systems";
 import { useGame } from "@/context/GameContext";
 import { useSettings } from "@/context/SettingsContext";
 import { RoomInventory } from "./RoomInventory";
+import { RackInventoryList } from "./RackInventoryList";
+import { MinerScrapCard } from "@/components/office/MinerScrapCard";
+import { PixelCrateIcon } from "@/components/office/InventoryDock";
+import { useOfficeUi } from "@/context/OfficeUiContext";
 import { RoomRacks } from "./RoomRacks";
 import { RoomDecor } from "./RoomDecor";
 import { SceneSlot, type ISlotScene } from "./SceneSlot";
@@ -31,6 +35,7 @@ import {
   getMinerStatus,
   getMinerCapacity,
   getRackIndex,
+  getRackSlotRanges,
 } from "@/lib/game/placement";
 import { useBlockTimer, BLOCK_SECONDS } from "@/hooks/useBlockTimer";
 import { useSfx } from "@/hooks/useSfx";
@@ -92,6 +97,8 @@ export function PixelRoom() {
   const router = useRouter();
   const [eventBusy, setEventBusy] = useState<string | null>(null);
   const { settings } = useSettings();
+  const { inventoryOpen, openInventory, closeInventory, openDatacenter } = useOfficeUi();
+  const [invTab, setInvTab] = useState<"miners" | "racks">("miners");
   const sfx = useSfx();
   const placement = useMinerPlacement();
   const [selectedMinerSlot, setSelectedMinerSlot] = useState<number | null>(null);
@@ -563,7 +570,7 @@ export function PixelRoom() {
   };
 
   const scrollToSystems = () => {
-    document.getElementById("office-systems")?.scrollIntoView({ behavior: settings.animations ? "smooth" : "auto", block: "start" });
+    openDatacenter();
   };
 
   const runEvent = async (key: string, op: () => Promise<{ success: boolean; message: string }>) => {
@@ -651,6 +658,7 @@ export function PixelRoom() {
     setSelectedMinerSlot(null);
     setFocusedId(null);
     setArmedId(userMinerId);
+    if (userMinerId) closeInventory();
   };
 
   const handleDragStart = (userMinerId: string) => {
@@ -683,6 +691,13 @@ export function PixelRoom() {
   };
 
   const handleMinerPlaced = () => {
+    setSelectedMinerSlot(null);
+    closeInventory();
+  };
+
+  const drawerOpen = inventoryOpen || selectedMinerSlot !== null;
+  const closeDrawer = () => {
+    closeInventory();
     setSelectedMinerSlot(null);
   };
 
@@ -1057,16 +1072,64 @@ export function PixelRoom() {
         />
       )}
 
-      <RoomInventory
-        selectedSlot={selectedMinerSlot}
-        onPlaced={handleMinerPlaced}
-        onCancel={() => setSelectedMinerSlot(null)}
-        placement={placement}
-        armedId={armedMiner && armedMiner.slot_index === null ? armedMiner.id : null}
-        onArm={handleArm}
-        onDragStartMiner={handleDragStart}
-        onDragEndMiner={() => setDraggingId(null)}
-      />
+      {drawerOpen && (
+        <>
+          <div className="inv-drawer-backdrop" onClick={closeDrawer} aria-hidden />
+          <aside className="inv-drawer" role="dialog" aria-label="Инвентарь">
+            <div className="inv-drawer-head">
+              <PixelCrateIcon className="inv-drawer-icon" />
+              <div className="inv-drawer-tabs" role="tablist">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={invTab === "miners" || selectedMinerSlot !== null}
+                  className={cn("inv-chip", (invTab === "miners" || selectedMinerSlot !== null) && "inv-chip-on")}
+                  onClick={() => setInvTab("miners")}
+                >
+                  Майнеры · {stats.inventoryMiners.length}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={invTab === "racks" && selectedMinerSlot === null}
+                  className={cn("inv-chip", invTab === "racks" && selectedMinerSlot === null && "inv-chip-on")}
+                  onClick={() => {
+                    setSelectedMinerSlot(null);
+                    setInvTab("racks");
+                    openInventory();
+                  }}
+                >
+                  Стойки · {getRackSlotRanges(profile).length}
+                </button>
+              </div>
+              <button type="button" className="px-btn px-btn-ghost px-btn-icon ml-auto" onClick={closeDrawer} aria-label="Закрыть инвентарь">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="inv-drawer-body">
+              {invTab === "racks" && selectedMinerSlot === null ? (
+                <RackInventoryList />
+              ) : (
+                <>
+                  <RoomInventory
+                    selectedSlot={selectedMinerSlot}
+                    onPlaced={handleMinerPlaced}
+                    onCancel={closeDrawer}
+                    placement={placement}
+                    armedId={armedMiner && armedMiner.slot_index === null ? armedMiner.id : null}
+                    onArm={handleArm}
+                    onDragStartMiner={handleDragStart}
+                    onDragEndMiner={() => setDraggingId(null)}
+                  />
+                  <div className="osys-grid inv-drawer-scrap">
+                    <MinerScrapCard />
+                  </div>
+                </>
+              )}
+            </div>
+          </aside>
+        </>
+      )}
     </>
   );
 }
