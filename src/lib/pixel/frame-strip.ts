@@ -1,7 +1,6 @@
-import { MAX_SHEET_FRAMES } from "@/lib/pixel/sprite-sheet";
-
-export const MAX_UPLOAD_FRAMES = 16;
 export const MAX_FRAME_SIDE = 256;
+export const MAX_STRIP_SIDE = 8192;
+export const MAX_STRIP_AREA = 7_500_000;
 
 export interface IFrameSize {
   width: number;
@@ -18,37 +17,62 @@ export interface IFramePlacement {
 export interface IStripLayout {
   cellWidth: number;
   cellHeight: number;
+  columns: number;
+  rows: number;
   scale: number;
   stripWidth: number;
   stripHeight: number;
   placements: IFramePlacement[];
 }
 
+function gridFor(count: number, cellW: number, cellH: number): { columns: number; rows: number } {
+  const maxCols = Math.max(1, Math.floor(MAX_STRIP_SIDE / cellW));
+  const columns = Math.min(count, maxCols);
+  return { columns, rows: Math.ceil(count / columns) };
+}
+
 export function computeStripLayout(sizes: IFrameSize[], maxSide = MAX_FRAME_SIDE): IStripLayout | null {
-  if (sizes.length === 0 || sizes.length > Math.min(MAX_UPLOAD_FRAMES, MAX_SHEET_FRAMES)) return null;
+  if (sizes.length === 0) return null;
   if (sizes.some((s) => !Number.isFinite(s.width) || !Number.isFinite(s.height) || s.width <= 0 || s.height <= 0)) return null;
+  const count = sizes.length;
   const rawW = Math.max(...sizes.map((s) => s.width));
   const rawH = Math.max(...sizes.map((s) => s.height));
-  const longest = Math.max(rawW, rawH);
-  const scale = longest > maxSide ? maxSide / longest : 1;
-  const cellWidth = Math.max(1, Math.round(rawW * scale));
-  const cellHeight = Math.max(1, Math.round(rawH * scale));
+  let scale = Math.min(1, maxSide / Math.max(rawW, rawH));
+  let cellWidth = 1;
+  let cellHeight = 1;
+  let grid = { columns: 1, rows: 1 };
+  for (let attempt = 0; attempt < 64; attempt++) {
+    cellWidth = Math.max(1, Math.round(rawW * scale));
+    cellHeight = Math.max(1, Math.round(rawH * scale));
+    grid = gridFor(count, cellWidth, cellHeight);
+    const w = grid.columns * cellWidth;
+    const h = grid.rows * cellHeight;
+    if (h <= MAX_STRIP_SIDE && w * h <= MAX_STRIP_AREA) break;
+    const byArea = Math.sqrt(MAX_STRIP_AREA / (w * h));
+    const bySide = MAX_STRIP_SIDE / h;
+    scale *= Math.min(0.95, byArea, bySide);
+    if (cellWidth === 1 && cellHeight === 1) break;
+  }
   const placements = sizes.map((s, k) => {
     const width = Math.max(1, Math.round(s.width * scale));
     const height = Math.max(1, Math.round(s.height * scale));
+    const col = k % grid.columns;
+    const row = Math.floor(k / grid.columns);
     return {
-      x: k * cellWidth + Math.floor((cellWidth - width) / 2),
-      y: cellHeight - height,
-      width,
-      height,
+      x: col * cellWidth + Math.floor((cellWidth - Math.min(width, cellWidth)) / 2),
+      y: row * cellHeight + cellHeight - Math.min(height, cellHeight),
+      width: Math.min(width, cellWidth),
+      height: Math.min(height, cellHeight),
     };
   });
   return {
     cellWidth,
     cellHeight,
+    columns: grid.columns,
+    rows: grid.rows,
     scale,
-    stripWidth: cellWidth * sizes.length,
-    stripHeight: cellHeight,
+    stripWidth: grid.columns * cellWidth,
+    stripHeight: grid.rows * cellHeight,
     placements,
   };
 }

@@ -4,6 +4,12 @@ const nextConfig = {
   images: {
     domains: [],
   },
+
+  experimental: {
+    serverActions: {
+      bodySizeLimit: "6mb",
+    },
+  },
 };
 
 module.exports = nextConfig;

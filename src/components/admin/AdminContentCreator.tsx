@@ -23,7 +23,7 @@ import { calculateROI, formatDuration, formatOVKRate } from "@/lib/utils";
 import { DECOR_KINDS, DECOR_KIND_LABELS } from "@/lib/game/decor";
 import { MAX_RACK_CAPACITY, MIN_RACK_CAPACITY } from "@/lib/game/placement";
 import { SpriteImage } from "@/components/ui/SpriteImage";
-import { SpriteFramesEditor } from "@/components/admin/SpriteFramesEditor";
+import { FramesInput, SpriteFramesEditor } from "@/components/admin/SpriteFramesEditor";
 import { parseFramesHint, withFramesHint } from "@/lib/pixel/sprite-sheet";
 
 type TSection = "miners" | "generators" | "decor" | "racks";
@@ -52,28 +52,6 @@ function PxField({ label, children }: { label: string; children: React.ReactNode
 }
 
 const inputClass = "adm-input";
-
-const FRAME_OPTIONS = Array.from({ length: 12 }, (_, i) => i + 1);
-
-function FramesSelect({ value, onChange, disabled }: { value: number | null; onChange: (v: number | null) => void; disabled?: boolean }) {
-  return (
-    <select
-      className="adm-input adm-frames"
-      value={value === null ? "" : String(value)}
-      disabled={disabled}
-      onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))}
-      title="Сколько кадров в спрайт-листе"
-      aria-label="Кадров в спрайт-листе"
-    >
-      <option value="">Кадры: авто</option>
-      {FRAME_OPTIONS.map((n) => (
-        <option key={n} value={n}>
-          {n === 1 ? "1 кадр" : `${n} кадр.`}
-        </option>
-      ))}
-    </select>
-  );
-}
 
 function CatalogList({
   rows,
@@ -114,7 +92,7 @@ function CatalogList({
             <div className="text-[10px] text-[var(--px-muted)] truncate">{row.detail}</div>
           </div>
           {onFrames && row.image_url && (
-            <FramesSelect value={parseFramesHint(row.image_url)} disabled={busyId === row.id} onChange={(n) => onFrames(row, n)} />
+            <FramesInput value={parseFramesHint(row.image_url)} disabled={busyId === row.id} onCommit={(n) => onFrames(row, n)} />
           )}
           <span className="adm-price">{formatOVK(row.price)}</span>
           {onDuplicate && row.fields && (

@@ -1247,3 +1247,7 @@ html[data-motion="on"] .dc-modal {
   border: 3px solid var(--px-cyan);
   background: rgba(10, 12, 28, 0.6);
 }
+
+input.adm-frames {
+  width: 104px;
+}

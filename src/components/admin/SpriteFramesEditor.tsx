@@ -5,17 +5,17 @@ import { ArrowLeft, ArrowRight, ImagePlus, Loader2, Plus, X } from "lucide-react
 import { cn } from "@/lib/utils";
 import { useSettings } from "@/context/SettingsContext";
 import { SpriteImage, usePrefersReducedMotion } from "@/components/ui/SpriteImage";
-import { MAX_SPRITE_BYTES } from "@/lib/admin/catalog";
+import { MAX_ANIMATION_BYTES, MAX_SPRITE_BYTES } from "@/lib/admin/catalog";
 import {
   SHEET_FRAME_MS,
   parseFramesHint,
+  parseStripColumns,
   spriteLoadUrl,
   stripFramesHint,
   withFramesHint,
   withStripHint,
 } from "@/lib/pixel/sprite-sheet";
 import {
-  MAX_UPLOAD_FRAMES,
   computeStripLayout,
   dataUrlBytes,
   moveItem,
@@ -27,7 +27,6 @@ interface IFrame {
   src: string;
 }
 
-const FRAME_OPTIONS = Array.from({ length: 12 }, (_, i) => i + 1);
 const ACCEPT = "image/png,image/gif,image/webp,image/jpeg";
 let frameSeq = 0;
 
@@ -55,10 +54,16 @@ function readFile(file: File): Promise<string> {
   });
 }
 
-async function splitStrip(value: string, count: number): Promise<IFrame[]> {
+function formatBytes(bytes: number): string {
+  return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(0)} МБ` : `${Math.round(bytes / 1024)} КБ`;
+}
+
+async function splitStrip(value: string, count: number, columns: number): Promise<IFrame[]> {
   const image = await loadImage(value);
-  const cellW = Math.floor(image.naturalWidth / count);
-  const h = image.naturalHeight;
+  const cols = Math.max(1, Math.min(count, columns));
+  const rows = Math.ceil(count / cols);
+  const cellW = Math.floor(image.naturalWidth / cols);
+  const h = Math.floor(image.naturalHeight / rows);
   if (cellW < 1 || h < 1) throw new Error("size");
   const out: IFrame[] = [];
   for (let k = 0; k < count; k++) {
@@ -68,7 +73,9 @@ async function splitStrip(value: string, count: number): Promise<IFrame[]> {
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("ctx");
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(image, Math.round((k * image.naturalWidth) / count), 0, cellW, h, 0, 0, cellW, h);
+    const sx = Math.round(((k % cols) * image.naturalWidth) / cols);
+    const sy = Math.round((Math.floor(k / cols) * image.naturalHeight) / rows);
+    ctx.drawImage(image, sx, sy, cellW, h, 0, 0, cellW, h);
     out.push(newFrame(canvas.toDataURL("image/png")));
   }
   return out;
@@ -88,11 +95,59 @@ async function composeStrip(frames: IFrame[]): Promise<string> {
     const p = layout.placements[k];
     ctx.drawImage(img, p.x, p.y, p.width, p.height);
   });
-  return withStripHint(canvas.toDataURL("image/png"), frames.length);
+  return withStripHint(canvas.toDataURL("image/png"), frames.length, layout.columns);
 }
 
 function isImageFile(file: File): boolean {
   return /^image\/(png|gif|webp|jpeg)$/.test(file.type);
+}
+
+export function FramesInput({
+  value,
+  disabled,
+  onCommit,
+}: {
+  value: number | null;
+  disabled?: boolean;
+  onCommit: (v: number | null) => void;
+}) {
+  const [text, setText] = useState(value === null ? "" : String(value));
+  useEffect(() => setText(value === null ? "" : String(value)), [value]);
+  const apply = () => {
+    const trimmed = text.trim();
+    if (!trimmed) {
+      if (value !== null) onCommit(null);
+      return;
+    }
+    const n = Number(trimmed);
+    if (!Number.isSafeInteger(n) || n < 1) {
+      setText(value === null ? "" : String(value));
+      return;
+    }
+    if (n !== value) onCommit(n);
+  };
+  return (
+    <input
+      type="number"
+      min={1}
+      step={1}
+      inputMode="numeric"
+      className="adm-input adm-frames"
+      placeholder="Кадры: авто"
+      value={text}
+      disabled={disabled}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={apply}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          apply();
+        }
+      }}
+      title="Сколько кадров в готовом спрайт-листе (пусто — автоопределение)"
+      aria-label="Кадров в спрайт-листе"
+    />
+  );
 }
 
 export function SpriteFramesEditor({ value, onChange }: { value: string; onChange: (v: string) => void }) {
@@ -122,7 +177,7 @@ export function SpriteFramesEditor({ value, onChange }: { value: string; onChang
     const count = parseFramesHint(value);
     if (count && count > 1 && value.startsWith("data:")) {
       let cancelled = false;
-      splitStrip(value, count)
+      splitStrip(value, count, parseStripColumns(value) ?? count)
         .then((list) => {
           if (cancelled) return;
           setFrames(list);
@@ -160,7 +215,7 @@ export function SpriteFramesEditor({ value, onChange }: { value: string; onChang
     if (next.length === 1) {
       const single = next[0].src;
       if (dataUrlBytes(single) > MAX_SPRITE_BYTES) {
-        setError(`Кадр больше ${Math.round(MAX_SPRITE_BYTES / 1024)} КБ`);
+        setError(`Кадр больше ${formatBytes(MAX_SPRITE_BYTES)}`);
         return;
       }
       setFrames(next);
@@ -172,8 +227,8 @@ export function SpriteFramesEditor({ value, onChange }: { value: string; onChang
     setBusy(true);
     try {
       const strip = await composeStrip(next);
-      if (dataUrlBytes(strip) > MAX_SPRITE_BYTES) {
-        setError(`Анимация больше ${Math.round(MAX_SPRITE_BYTES / 1024)} КБ — уменьшите кадры или их число`);
+      if (dataUrlBytes(strip) > MAX_ANIMATION_BYTES) {
+        setError(`Анимация больше ${formatBytes(MAX_ANIMATION_BYTES)} — уменьшите размер кадров`);
         return;
       }
       setFrames(next);
@@ -196,10 +251,6 @@ export function SpriteFramesEditor({ value, onChange }: { value: string; onChang
       return;
     }
     const base = replace ? [] : frames;
-    if (base.length + files.length > MAX_UPLOAD_FRAMES) {
-      setError(`Не больше ${MAX_UPLOAD_FRAMES} кадров`);
-      return;
-    }
     try {
       const urls = await Promise.all(files.map(readFile));
       const next = [...base, ...urls.map(newFrame)];
@@ -265,7 +316,7 @@ export function SpriteFramesEditor({ value, onChange }: { value: string; onChang
           <button
             type="button"
             className="px-btn px-btn-sm px-btn-secondary"
-            disabled={busy || frames.length >= MAX_UPLOAD_FRAMES}
+            disabled={busy}
             onClick={() => addInput.current?.click()}
             title="Добавить PNG-кадры в конец анимации"
           >
@@ -283,21 +334,11 @@ export function SpriteFramesEditor({ value, onChange }: { value: string; onChang
             }}
           />
           {value && !multi && (
-            <select
-              className="adm-input adm-frames"
-              value={parseFramesHint(value) === null ? "" : String(parseFramesHint(value))}
+            <FramesInput
+              value={parseFramesHint(value)}
               disabled={busy}
-              onChange={(e) => onChange(withFramesHint(value, e.target.value === "" ? null : Number(e.target.value)))}
-              title="Сколько кадров в готовом спрайт-листе"
-              aria-label="Кадров в спрайт-листе"
-            >
-              <option value="">Кадры: авто</option>
-              {FRAME_OPTIONS.map((n) => (
-                <option key={n} value={n}>
-                  {n === 1 ? "1 кадр" : `${n} кадр.`}
-                </option>
-              ))}
-            </select>
+              onCommit={(n) => onChange(withFramesHint(value, n))}
+            />
           )}
           {value && (
             <button type="button" className="px-btn px-btn-sm px-btn-ghost" disabled={busy} onClick={() => void commit([], 0)}>

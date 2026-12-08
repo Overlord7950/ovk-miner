@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getAdminSession } from "@/lib/admin/session";
 import { getServiceSupabase } from "@/lib/admin/service";
 import { CATALOG_TABLES, isCatalogKind, validateCatalogId } from "@/lib/admin/tools";
-import { MAX_SHEET_FRAMES, parseFramesHint, withFramesHint } from "@/lib/pixel/sprite-sheet";
+import { parseFramesHint, withFramesHint } from "@/lib/pixel/sprite-sheet";
 import {
   makeDecorKey,
   parseSprite,
@@ -233,8 +233,8 @@ export async function adminSetSpriteFrames(kind: unknown, rawId: unknown, rawFra
   const id = validateCatalogId(kind, rawId);
   if (!id.ok) return { success: false, error: id.error };
   const frames = rawFrames === null || rawFrames === "" ? null : Number(rawFrames);
-  if (frames !== null && (!Number.isInteger(frames) || frames < 1 || frames > MAX_SHEET_FRAMES)) {
-    return { success: false, error: `Кадров: от 1 до ${MAX_SHEET_FRAMES} или авто` };
+  if (frames !== null && (!Number.isSafeInteger(frames) || frames < 1)) {
+    return { success: false, error: "Кадров: целое число от 1 или авто" };
   }
   const { table, idColumn } = CATALOG_TABLES[kind];
   const supabase = getServiceSupabase();

@@ -9,6 +9,7 @@ import {
   prepareSprite,
   resolveSpriteUrl,
   isExactStrip,
+  parseStripColumns,
   sheetFrameIndex,
   spriteLoadUrl,
   type ISheetAnalysis,
@@ -86,6 +87,7 @@ function readCanvas(image: HTMLImageElement): { canvas: HTMLCanvasElement; data:
 async function buildAsset(raw: string, mode: TSheetMode, hint: number | null): Promise<ISpriteAsset> {
   const url = spriteLoadUrl(raw);
   const exact = isExactStrip(raw);
+  const columns = exact ? parseStripColumns(raw) : null;
   let image: HTMLImageElement;
   if (isCrossOrigin(url)) {
     try {
@@ -98,11 +100,11 @@ async function buildAsset(raw: string, mode: TSheetMode, hint: number | null): P
   }
   const read = mode === "off" ? null : readCanvas(image);
   if (!read) {
-    const prepared = prepareSprite(null, image.naturalWidth, image.naturalHeight, { mode, hint, exact });
+    const prepared = prepareSprite(null, image.naturalWidth, image.naturalHeight, { mode, hint, exact, columns });
     return { url, image, source: image, analysis: prepared.analysis, canvas: prepared.analysis.frames > 1 };
   }
   const { canvas, data } = read;
-  const prepared = prepareSprite(data, canvas.width, canvas.height, { mode, hint, exact });
+  const prepared = prepareSprite(data, canvas.width, canvas.height, { mode, hint, exact, columns });
   if (prepared.keyed && prepared.pixels) {
     const ctx = canvas.getContext("2d");
     if (ctx) ctx.putImageData(new ImageData(new Uint8ClampedArray(prepared.pixels), canvas.width, canvas.height), 0, 0);

@@ -21,6 +21,7 @@ export const MINER_RARITIES = [
 export type TMinerRarity = (typeof MINER_RARITIES)[number];
 
 export const MAX_SPRITE_BYTES = 150 * 1024;
+export const MAX_ANIMATION_BYTES = 3 * 1024 * 1024;
 export const MAX_NAME_LENGTH = 48;
 
 export type TValidation<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -110,14 +111,18 @@ function parseNumber(raw: string, label: string, min: number, max = Number.MAX_S
 export function parseSprite(raw: string): TValidation<string | null> {
   const sprite = (raw ?? "").trim();
   if (!sprite) return { ok: true, value: null };
-  if (/^data:image\/(png|gif|webp|jpeg);base64,[A-Za-z0-9+/=]+(#(?:frames|strip)=\d{1,2})?$/.test(sprite)) {
-    const bytes = Math.floor(((sprite.length - sprite.indexOf(",") - 1) * 3) / 4);
-    if (bytes > MAX_SPRITE_BYTES) {
-      return { ok: false, error: `Спрайт: файл больше ${Math.round(MAX_SPRITE_BYTES / 1024)} КБ` };
+  if (/^data:image\/(png|gif|webp|jpeg);base64,[A-Za-z0-9+/=]+(#(?:frames=\d+|strip=\d+(?::\d+)?))?$/.test(sprite)) {
+    const body = sprite.replace(/#.*$/, "");
+    const bytes = Math.floor(((body.length - body.indexOf(",") - 1) * 3) / 4);
+    const animated = /#strip=\d+/.test(sprite);
+    const limit = animated ? MAX_ANIMATION_BYTES : MAX_SPRITE_BYTES;
+    if (bytes > limit) {
+      const size = limit >= 1024 * 1024 ? `${(limit / 1024 / 1024).toFixed(0)} МБ` : `${Math.round(limit / 1024)} КБ`;
+      return { ok: false, error: animated ? `Спрайт: анимация больше ${size}` : `Спрайт: файл больше ${size}` };
     }
     return { ok: true, value: sprite };
   }
-  if (/^https:\/\/[^\s"'<>]+$/i.test(sprite) || /^\/[A-Za-z0-9._\-/]+([?#]frames=\d{1,2}|#strip=\d{1,2})?$/.test(sprite)) {
+  if (/^https:\/\/[^\s"'<>]+$/i.test(sprite) || /^\/[A-Za-z0-9._\-/]+([?#]frames=\d+|#strip=\d+(?::\d+)?)?$/.test(sprite)) {
     return { ok: true, value: sprite };
   }
   return { ok: false, error: "Спрайт: https-ссылка, путь /miners/... или PNG/GIF/WEBP файл" };

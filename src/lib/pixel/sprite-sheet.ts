@@ -11,8 +11,24 @@ export const SHEET_FRAME_MS = 120;
 export const MAX_SHEET_FRAMES = 32;
 const MIN_SHEET_RATIO = 1.75;
 
-const DATA_FRAMES = /#(?:frames|strip)=(\d{1,2})$/i;
-const EXACT_STRIP = /#strip=(\d{1,2})$/i;
+const DATA_FRAMES = /#(?:frames=(\d+)|strip=(\d+)(?::\d+)?)$/i;
+const EXACT_STRIP = /#strip=(\d+)(?::(\d+))?$/i;
+
+function validCount(raw: string | undefined): number | null {
+  if (!raw) return null;
+  const n = Number(raw);
+  return Number.isSafeInteger(n) && n >= 1 ? n : null;
+}
+
+export function parseStripColumns(src: string | null | undefined): number | null {
+  if (!src) return null;
+  const m = EXACT_STRIP.exec(src);
+  if (!m) return null;
+  const frames = validCount(m[1]);
+  const cols = validCount(m[2]);
+  if (!frames) return null;
+  return cols ? Math.min(cols, frames) : frames;
+}
 
 export function isExactStrip(src: string | null | undefined): boolean {
   return Boolean(src && EXACT_STRIP.test(src));
@@ -23,26 +39,19 @@ export function parseFramesHint(src: string | null | undefined): number | null {
   if (src.startsWith("data:")) {
     const m = DATA_FRAMES.exec(src);
     if (!m) return null;
-    const n = Number(m[1]);
-    return Number.isInteger(n) && n >= 1 && n <= MAX_SHEET_FRAMES ? n : null;
+    return validCount(m[1] ?? m[2]);
   }
   const exact = EXACT_STRIP.exec(src);
-  if (exact) {
-    const n = Number(exact[1]);
-    return Number.isInteger(n) && n >= 1 && n <= MAX_SHEET_FRAMES ? n : null;
-  }
-  const query = /[?#&]frames=(\d{1,2})\b/i.exec(src);
-  const strip = /[_-]strip(\d{1,2})(?=\.[a-z0-9]+(?:[?#]|$))/i.exec(src);
-  const raw = query?.[1] ?? strip?.[1];
-  if (!raw) return null;
-  const n = Number(raw);
-  return Number.isInteger(n) && n >= 1 && n <= MAX_SHEET_FRAMES ? n : null;
+  if (exact) return validCount(exact[1]);
+  const query = /[?#&]frames=(\d+)\b/i.exec(src);
+  const strip = /[_-]strip(\d+)(?=\.[a-z0-9]+(?:[?#]|$))/i.exec(src);
+  return validCount(query?.[1] ?? strip?.[1]);
 }
 
 export function detectSheetLayout(
   width: number,
   height: number,
-  options: { mode?: TSheetMode; hint?: number | null; expectedAspect?: number; exact?: boolean } = {}
+  options: { mode?: TSheetMode; hint?: number | null; expectedAspect?: number; exact?: boolean; columns?: number | null } = {}
 ): ISheetLayout {
   const single: ISheetLayout = { frames: 1, frameWidth: Math.max(1, width), frameHeight: Math.max(1, height) };
   if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return single;
@@ -91,21 +100,22 @@ export function resolveSpriteUrl(raw: string | null | undefined): string | null 
 export function stripFramesHint(src: string): string {
   if (src.startsWith("data:")) return src.replace(/#.*$/, "");
   return src
-    .replace(/#(?:frames|strip)=\d{1,2}$/i, "")
-    .replace(/([?&])frames=\d{1,2}(&|$)/i, (_m: string, lead: string, tail: string) => (tail ? lead : ""))
+    .replace(/#(?:frames=\d+|strip=\d+(?::\d+)?)$/i, "")
+    .replace(/([?&])frames=\d+(&|$)/i, (_m: string, lead: string, tail: string) => (tail ? lead : ""))
     .replace(/[?&]$/, "");
 }
 
 export function withFramesHint(src: string, frames: number | null): string {
   const base = stripFramesHint(src.trim());
-  if (!base || frames === null || !Number.isInteger(frames) || frames < 1 || frames > MAX_SHEET_FRAMES) return base;
+  if (!base || frames === null || !Number.isSafeInteger(frames) || frames < 1) return base;
   return `${base}#frames=${frames}`;
 }
 
-export function withStripHint(src: string, frames: number): string {
+export function withStripHint(src: string, frames: number, columns = frames): string {
   const base = stripFramesHint(src.trim());
-  if (!base || !Number.isInteger(frames) || frames < 2 || frames > MAX_SHEET_FRAMES) return base;
-  return `${base}#strip=${frames}`;
+  if (!base || !Number.isSafeInteger(frames) || frames < 2) return base;
+  const cols = Number.isSafeInteger(columns) && columns >= 1 && columns < frames ? columns : frames;
+  return cols === frames ? `${base}#strip=${frames}` : `${base}#strip=${frames}:${cols}`;
 }
 
 export function spriteLoadUrl(src: string): string {
@@ -473,6 +483,52 @@ export function findContentCrop(data: ArrayLike<number>, width: number, height: 
   return { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 };
 }
 
+function exactGrid(data: ArrayLike<number> | null, w: number, h: number, frames: number, columns: number): ISheetAnalysis {
+  const cols = Math.max(1, Math.min(frames, Math.floor(columns) || frames));
+  const rows = Math.ceil(frames / cols);
+  const cellW = w / cols;
+  const cellH = h / rows;
+  const cw = Math.max(1, Math.floor(cellW));
+  const ch = Math.max(1, Math.floor(cellH));
+  let minX = cw;
+  let minY = ch;
+  let maxX = -1;
+  let maxY = -1;
+  if (data) {
+    for (let k = 0; k < frames; k++) {
+      const x0 = Math.round((k % cols) * cellW);
+      const y0 = Math.round(Math.floor(k / cols) * cellH);
+      for (let y = 0; y < ch && y0 + y < h; y++) {
+        for (let x = 0; x < cw && x0 + x < w; x++) {
+          if (data[((y0 + y) * w + x0 + x) * 4 + 3] < 16) continue;
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+  }
+  const crop = maxX < 0 ? { x: 0, y: 0, w: cw, h: ch } : { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 };
+  const rects = Array.from({ length: frames }, (_, k) => ({
+    x: Math.round((k % cols) * cellW) + crop.x,
+    y: Math.round(Math.floor(k / cols) * cellH) + crop.y,
+    w: crop.w,
+    h: crop.h,
+  }));
+  return {
+    frames,
+    frameWidth: cw,
+    frameHeight: ch,
+    stride: cellW,
+    crop,
+    rects,
+    outW: crop.w,
+    outH: crop.h,
+    source: "hint",
+  };
+}
+
 function uniformRects(frames: number, stride: number, crop: ISpriteCrop): IFrameRect[] {
   return Array.from({ length: frames }, (_, k) => ({ x: frameStart(k, stride) + crop.x, y: crop.y, w: crop.w, h: crop.h }));
 }
@@ -504,7 +560,7 @@ export function analyzeSpriteSheet(
   data: ArrayLike<number> | null,
   width: number,
   height: number,
-  options: { mode?: TSheetMode; hint?: number | null; expectedAspect?: number; exact?: boolean } = {}
+  options: { mode?: TSheetMode; hint?: number | null; expectedAspect?: number; exact?: boolean; columns?: number | null } = {}
 ): ISheetAnalysis {
   const w = Math.max(1, Math.floor(width) || 1);
   const h = Math.max(1, Math.floor(height) || 1);
@@ -514,12 +570,7 @@ export function analyzeSpriteSheet(
     usable && data ? findContentCrop(data, w, h, frames) : { x: 0, y: 0, w: Math.max(1, Math.floor(w / frames)), h };
   if (hint === 1) return finish(1, w, h, cropFor(1), "hint");
   if (hint && hint > 1 && w >= hint) {
-    if (options.exact) {
-      const stride = w / hint;
-      const cell = { x: 0, y: 0, w: Math.max(1, Math.floor(stride)), h };
-      const crop = usable && data ? findContentCrop(data, w, h, hint) : cell;
-      return finish(hint, w, h, crop, "hint");
-    }
+    if (options.exact) return exactGrid(usable ? data : null, w, h, hint, options.columns ?? hint);
     if (usable && data) {
       const rects = segmentFrameRects(data, w, h);
       if (rects && rects.length === hint) return finish(hint, w, h, rects[0], "hint", rects);
@@ -544,7 +595,7 @@ export function prepareSprite(
   data: Uint8ClampedArray | null,
   width: number,
   height: number,
-  options: { mode?: TSheetMode; hint?: number | null; expectedAspect?: number; exact?: boolean } = {}
+  options: { mode?: TSheetMode; hint?: number | null; expectedAspect?: number; exact?: boolean; columns?: number | null } = {}
 ): IPreparedSprite {
   if (!data || options.mode === "off" || data.length < width * height * 4) {
     return { analysis: analyzeSpriteSheet(data, width, height, options), pixels: data, keyed: false };
