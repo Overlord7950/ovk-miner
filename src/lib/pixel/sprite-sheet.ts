@@ -159,79 +159,199 @@ export function frameStart(index: number, stride: number): number {
   return Math.round(index * stride);
 }
 
-function borderIndices(width: number, height: number): number[] {
+interface IRegion {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+function regionBorder(width: number, r: IRegion): number[] {
   const out: number[] = [];
-  for (let x = 0; x < width; x++) {
-    out.push(x);
-    if (height > 1) out.push((height - 1) * width + x);
+  const x1 = r.x + r.w - 1;
+  const y1 = r.y + r.h - 1;
+  for (let x = r.x; x <= x1; x++) {
+    out.push(r.y * width + x);
+    if (y1 > r.y) out.push(y1 * width + x);
   }
-  for (let y = 1; y < height - 1; y++) {
-    out.push(y * width);
-    if (width > 1) out.push(y * width + width - 1);
+  for (let y = r.y + 1; y < y1; y++) {
+    out.push(y * width + r.x);
+    if (x1 > r.x) out.push(y * width + x1);
   }
   return out;
 }
 
-export function buildContentMask(data: ArrayLike<number>, width: number, height: number): { mask: Uint8Array; keyed: boolean } {
-  const total = width * height;
-  const mask = new Uint8Array(total);
-  for (let i = 0; i < total; i++) mask[i] = data[i * 4 + 3] >= ALPHA_SOLID ? 1 : 0;
-  const border = borderIndices(width, height);
-  if (border.length === 0) return { mask, keyed: false };
+function keyRegion(
+  data: ArrayLike<number>,
+  width: number,
+  mask: Uint8Array,
+  r: IRegion,
+  requireThick: boolean
+): boolean {
+  if (r.w < 3 || r.h < 3) return false;
+  const border = regionBorder(width, r);
   let transparent = 0;
   const buckets = new Map<number, { count: number; r: number; g: number; b: number }>();
   for (const i of border) {
-    if (data[i * 4 + 3] < ALPHA_SOLID) {
+    if (!mask[i]) {
       transparent += 1;
       continue;
     }
-    const r = data[i * 4];
-    const g = data[i * 4 + 1];
-    const b = data[i * 4 + 2];
-    const key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
+    const cr = data[i * 4];
+    const cg = data[i * 4 + 1];
+    const cb = data[i * 4 + 2];
+    const key = ((cr >> 4) << 8) | ((cg >> 4) << 4) | (cb >> 4);
     const bucket = buckets.get(key) ?? { count: 0, r: 0, g: 0, b: 0 };
     bucket.count += 1;
-    bucket.r += r;
-    bucket.g += g;
-    bucket.b += b;
+    bucket.r += cr;
+    bucket.g += cg;
+    bucket.b += cb;
     buckets.set(key, bucket);
   }
-  if (transparent >= border.length * 0.5) return { mask, keyed: false };
+  if (transparent >= border.length * 0.5) return false;
   let top: { count: number; r: number; g: number; b: number } | null = null;
   buckets.forEach((bucket) => {
     if (!top || bucket.count > top.count) top = bucket;
   });
   const best = top as { count: number; r: number; g: number; b: number } | null;
-  if (!best || best.count < border.length * 0.45) return { mask, keyed: false };
+  if (!best || best.count < border.length * 0.45) return false;
   const br = best.r / best.count;
   const bg = best.g / best.count;
   const bb = best.b / best.count;
-  const isBackground = (i: number) => {
-    if (data[i * 4 + 3] < ALPHA_SOLID) return true;
-    return Math.abs(data[i * 4] - br) + Math.abs(data[i * 4 + 1] - bg) + Math.abs(data[i * 4 + 2] - bb) <= BG_DISTANCE;
-  };
-  const visited = new Uint8Array(total);
-  const stack = new Int32Array(total);
-  let sp = 0;
+  const x1 = r.x + r.w - 1;
+  const y1 = r.y + r.h - 1;
+  const isBackground = (i: number) =>
+    mask[i] === 1 && Math.abs(data[i * 4] - br) + Math.abs(data[i * 4 + 1] - bg) + Math.abs(data[i * 4 + 2] - bb) <= BG_DISTANCE;
+  const visited = new Uint8Array(mask.length);
+  const stack: number[] = [];
   for (const i of border) {
     if (!visited[i] && isBackground(i)) {
       visited[i] = 1;
-      stack[sp++] = i;
+      stack.push(i);
     }
   }
-  while (sp > 0) {
-    const i = stack[--sp];
+  const removed: number[] = [];
+  while (stack.length > 0) {
+    const i = stack.pop() as number;
+    removed.push(i);
     const x = i % width;
     const y = (i - x) / width;
-    const next = [x > 0 ? i - 1 : -1, x < width - 1 ? i + 1 : -1, y > 0 ? i - width : -1, y < height - 1 ? i + width : -1];
+    const next = [x > r.x ? i - 1 : -1, x < x1 ? i + 1 : -1, y > r.y ? i - width : -1, y < y1 ? i + width : -1];
     for (const n of next) {
       if (n < 0 || visited[n] || !isBackground(n)) continue;
       visited[n] = 1;
-      stack[sp++] = n;
+      stack.push(n);
     }
   }
-  for (let i = 0; i < total; i++) if (visited[i]) mask[i] = 0;
-  return { mask, keyed: true };
+  let solid = 0;
+  for (let y = r.y; y <= y1; y++) for (let x = r.x; x <= x1; x++) solid += mask[y * width + x];
+  if (removed.length === 0 || removed.length > solid * 0.97) return false;
+  if (requireThick && removed.length < (r.w + r.h) * 2 * 3) return false;
+  for (const i of removed) mask[i] = 0;
+  return true;
+}
+
+function solidBox(width: number, mask: Uint8Array, r: IRegion): IRegion | null {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -1;
+  let maxY = -1;
+  for (let y = r.y; y < r.y + r.h; y++) {
+    for (let x = r.x; x < r.x + r.w; x++) {
+      if (!mask[y * width + x]) continue;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+  }
+  return maxX < 0 ? null : { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 };
+}
+
+function keyCell(data: ArrayLike<number>, width: number, mask: Uint8Array, r: IRegion): boolean {
+  if (keyRegion(data, width, mask, r, false)) return true;
+  const box = solidBox(width, mask, r);
+  if (!box || (box.w === r.w && box.h === r.h)) return false;
+  return keyRegion(data, width, mask, box, true);
+}
+
+export function buildContentMask(
+  data: ArrayLike<number>,
+  width: number,
+  height: number,
+  cells?: { frames: number; columns: number } | null
+): { mask: Uint8Array; keyed: boolean } {
+  const total = width * height;
+  const mask = new Uint8Array(total);
+  for (let i = 0; i < total; i++) mask[i] = data[i * 4 + 3] >= ALPHA_SOLID ? 1 : 0;
+  if (width < 1 || height < 1) return { mask, keyed: false };
+  if (cells && cells.frames > 1) {
+    const cols = Math.max(1, Math.min(cells.frames, cells.columns));
+    const rows = Math.ceil(cells.frames / cols);
+    const cw = width / cols;
+    const ch = height / rows;
+    let keyed = false;
+    for (let k = 0; k < cells.frames; k++) {
+      const x = Math.round((k % cols) * cw);
+      const y = Math.round(Math.floor(k / cols) * ch);
+      const region = { x, y, w: Math.min(width - x, Math.round(cw)), h: Math.min(height - y, Math.round(ch)) };
+      if (keyCell(data, width, mask, region)) keyed = true;
+    }
+    return { mask, keyed };
+  }
+  return { mask, keyed: keyCell(data, width, mask, { x: 0, y: 0, w: width, h: height }) };
+}
+
+export const PIXEL_TARGET = 64;
+
+export function pixelTargetSize(w: number, h: number, max = PIXEL_TARGET): { w: number; h: number } {
+  const longest = Math.max(w, h);
+  if (longest <= max) return { w: Math.max(1, w), h: Math.max(1, h) };
+  const k = max / longest;
+  return { w: Math.max(1, Math.round(w * k)), h: Math.max(1, Math.round(h * k)) };
+}
+
+export function downsampleFrame(
+  data: ArrayLike<number>,
+  width: number,
+  rect: { x: number; y: number; w: number; h: number },
+  outW: number,
+  outH: number
+): Uint8ClampedArray {
+  const out = new Uint8ClampedArray(outW * outH * 4);
+  const sx = rect.w / outW;
+  const sy = rect.h / outH;
+  for (let oy = 0; oy < outH; oy++) {
+    const y0 = rect.y + Math.floor(oy * sy);
+    const y1 = Math.max(y0 + 1, rect.y + Math.floor((oy + 1) * sy));
+    for (let ox = 0; ox < outW; ox++) {
+      const x0 = rect.x + Math.floor(ox * sx);
+      const x1 = Math.max(x0 + 1, rect.x + Math.floor((ox + 1) * sx));
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      let a = 0;
+      let n = 0;
+      for (let y = y0; y < y1; y++) {
+        for (let x = x0; x < x1; x++) {
+          const i = (y * width + x) * 4;
+          const alpha = data[i + 3];
+          r += data[i] * alpha;
+          g += data[i + 1] * alpha;
+          b += data[i + 2] * alpha;
+          a += alpha;
+          n += 1;
+        }
+      }
+      const o = (oy * outW + ox) * 4;
+      if (n === 0 || a / n < 128) continue;
+      out[o] = Math.round(r / a);
+      out[o + 1] = Math.round(g / a);
+      out[o + 2] = Math.round(b / a);
+      out[o + 3] = 255;
+    }
+  }
+  return out;
 }
 
 export function applyMask(data: ArrayLike<number>, mask: Uint8Array): Uint8ClampedArray {
@@ -600,7 +720,8 @@ export function prepareSprite(
   if (!data || options.mode === "off" || data.length < width * height * 4) {
     return { analysis: analyzeSpriteSheet(data, width, height, options), pixels: data, keyed: false };
   }
-  const { mask, keyed } = buildContentMask(data, width, height);
+  const cells = options.exact && options.hint && options.hint > 1 ? { frames: options.hint, columns: options.columns ?? options.hint } : null;
+  const { mask, keyed } = buildContentMask(data, width, height, cells);
   const pixels = keyed ? applyMask(data, mask) : data;
   return { analysis: analyzeSpriteSheet(pixels, width, height, options), pixels, keyed };
 }

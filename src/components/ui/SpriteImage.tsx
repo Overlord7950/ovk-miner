@@ -8,7 +8,9 @@ import {
   parseFramesHint,
   prepareSprite,
   resolveSpriteUrl,
+  downsampleFrame,
   isExactStrip,
+  pixelTargetSize,
   parseStripColumns,
   sheetFrameIndex,
   spriteLoadUrl,
@@ -38,6 +40,27 @@ interface ISpriteAsset {
   source: CanvasImageSource;
   analysis: ISheetAnalysis;
   canvas: boolean;
+  frames: HTMLCanvasElement[] | null;
+  outW: number;
+  outH: number;
+}
+
+function renderFrames(pixels: Uint8ClampedArray, width: number, analysis: ISheetAnalysis): { frames: HTMLCanvasElement[]; w: number; h: number } | null {
+  const first = analysis.rects[0];
+  if (!first) return null;
+  const size = pixelTargetSize(first.w, first.h);
+  const frames: HTMLCanvasElement[] = [];
+  for (const rect of analysis.rects) {
+    const out = downsampleFrame(pixels, width, rect, size.w, size.h);
+    const frame = document.createElement("canvas");
+    frame.width = size.w;
+    frame.height = size.h;
+    const ctx = frame.getContext("2d");
+    if (!ctx) return null;
+    ctx.putImageData(new ImageData(new Uint8ClampedArray(out), size.w, size.h), 0, 0);
+    frames.push(frame);
+  }
+  return { frames, w: size.w, h: size.h };
 }
 
 const MAX_ANALYZE_PIXELS = 8_000_000;
@@ -101,15 +124,38 @@ async function buildAsset(raw: string, mode: TSheetMode, hint: number | null): P
   const read = mode === "off" ? null : readCanvas(image);
   if (!read) {
     const prepared = prepareSprite(null, image.naturalWidth, image.naturalHeight, { mode, hint, exact, columns });
-    return { url, image, source: image, analysis: prepared.analysis, canvas: prepared.analysis.frames > 1 };
+    return {
+      url,
+      image,
+      source: image,
+      analysis: prepared.analysis,
+      canvas: prepared.analysis.frames > 1,
+      frames: null,
+      outW: prepared.analysis.outW,
+      outH: prepared.analysis.outH,
+    };
   }
   const { canvas, data } = read;
   const prepared = prepareSprite(data, canvas.width, canvas.height, { mode, hint, exact, columns });
-  if (prepared.keyed && prepared.pixels) {
-    const ctx = canvas.getContext("2d");
-    if (ctx) ctx.putImageData(new ImageData(new Uint8ClampedArray(prepared.pixels), canvas.width, canvas.height), 0, 0);
+  const pixels = prepared.pixels ?? data;
+  const rendered = renderFrames(pixels, canvas.width, prepared.analysis);
+  if (rendered) {
+    return { url, image, source: canvas, analysis: prepared.analysis, canvas: true, frames: rendered.frames, outW: rendered.w, outH: rendered.h };
   }
-  return { url, image, source: canvas, analysis: prepared.analysis, canvas: true };
+  if (prepared.keyed) {
+    const ctx = canvas.getContext("2d");
+    if (ctx) ctx.putImageData(new ImageData(new Uint8ClampedArray(pixels), canvas.width, canvas.height), 0, 0);
+  }
+  return {
+    url,
+    image,
+    source: canvas,
+    analysis: prepared.analysis,
+    canvas: true,
+    frames: null,
+    outW: prepared.analysis.outW,
+    outH: prepared.analysis.outH,
+  };
 }
 
 function getAsset(url: string, mode: TSheetMode, hint: number | null): Promise<ISpriteAsset> {
@@ -212,11 +258,16 @@ export function SpriteImage({
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    const { rects, outW, outH } = ready.analysis;
-    const rect = rects[sheetFrameIndex(tick, rects.length)] ?? rects[0];
-    if (!rect) return;
+    const { outW, outH } = ready;
     ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, outW, outH);
+    if (ready.frames && ready.frames.length > 0) {
+      ctx.drawImage(ready.frames[sheetFrameIndex(tick, ready.frames.length)], 0, 0);
+      return;
+    }
+    const { rects } = ready.analysis;
+    const rect = rects[sheetFrameIndex(tick, rects.length)] ?? rects[0];
+    if (!rect) return;
     ctx.drawImage(ready.source, rect.x, rect.y, rect.w, rect.h, 0, 0, outW, outH);
   }, [ready, tick]);
 
@@ -237,8 +288,8 @@ export function SpriteImage({
   return (
     <canvas
       ref={canvasRef}
-      width={ready.analysis.outW}
-      height={ready.analysis.outH}
+      width={ready.outW}
+      height={ready.outH}
       role={alt ? "img" : undefined}
       aria-label={alt || undefined}
       aria-hidden={alt ? undefined : true}

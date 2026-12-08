@@ -4853,8 +4853,8 @@
   @apply relative w-full overflow-hidden;
   border: 4px solid #1b181d;
   background: #0a0a0f;
-  image-rendering: pixelated;
   image-rendering: crisp-edges;
+  image-rendering: pixelated;
 }
 
 .rc-room {
@@ -4972,8 +4972,8 @@
   position: absolute;
   overflow: visible;
   pointer-events: none;
-  image-rendering: pixelated;
   image-rendering: crisp-edges;
+  image-rendering: pixelated;
 }
 
 .pxo-poster-ovk {
