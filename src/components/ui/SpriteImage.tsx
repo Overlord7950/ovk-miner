@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { useSettings } from "@/context/SettingsContext";
 import {
@@ -9,6 +9,8 @@ import {
   prepareSprite,
   resolveSpriteUrl,
   downsampleFrame,
+  fitInside,
+  frameDelay,
   integerFit,
   isExactStrip,
   pixelTargetSize,
@@ -44,12 +46,38 @@ interface ISpriteAsset {
   frames: HTMLCanvasElement[] | null;
   outW: number;
   outH: number;
+  pixels: Uint8ClampedArray | null;
+  pixelWidth: number;
+  sized: Map<string, IRendered>;
 }
 
-function renderFrames(pixels: Uint8ClampedArray, width: number, analysis: ISheetAnalysis): { frames: HTMLCanvasElement[]; w: number; h: number } | null {
+interface IRendered {
+  frames: HTMLCanvasElement[];
+  w: number;
+  h: number;
+}
+
+function sizedFrames(asset: ISpriteAsset, w: number, h: number): IRendered | null {
+  if (!asset.pixels) return null;
+  const key = `${w}x${h}`;
+  const cached = asset.sized.get(key);
+  if (cached) return cached;
+  const rendered = renderFrames(asset.pixels, asset.pixelWidth, asset.analysis, { w, h });
+  if (!rendered) return null;
+  if (asset.sized.size > 6) asset.sized.clear();
+  asset.sized.set(key, rendered);
+  return rendered;
+}
+
+function renderFrames(
+  pixels: Uint8ClampedArray,
+  width: number,
+  analysis: ISheetAnalysis,
+  target?: { w: number; h: number }
+): IRendered | null {
   const first = analysis.rects[0];
   if (!first) return null;
-  const size = pixelTargetSize(first.w, first.h);
+  const size = target ?? pixelTargetSize(first.w, first.h);
   const frames: HTMLCanvasElement[] = [];
   for (const rect of analysis.rects) {
     const out = downsampleFrame(pixels, width, rect, size.w, size.h);
@@ -134,6 +162,9 @@ async function buildAsset(raw: string, mode: TSheetMode, hint: number | null): P
       frames: null,
       outW: prepared.analysis.outW,
       outH: prepared.analysis.outH,
+      pixels: null,
+      pixelWidth: 0,
+      sized: new Map(),
     };
   }
   const { canvas, data } = read;
@@ -141,7 +172,19 @@ async function buildAsset(raw: string, mode: TSheetMode, hint: number | null): P
   const pixels = prepared.pixels ?? data;
   const rendered = renderFrames(pixels, canvas.width, prepared.analysis);
   if (rendered) {
-    return { url, image, source: canvas, analysis: prepared.analysis, canvas: true, frames: rendered.frames, outW: rendered.w, outH: rendered.h };
+    return {
+      url,
+      image,
+      source: canvas,
+      analysis: prepared.analysis,
+      canvas: true,
+      frames: rendered.frames,
+      outW: rendered.w,
+      outH: rendered.h,
+      pixels,
+      pixelWidth: canvas.width,
+      sized: new Map(),
+    };
   }
   if (prepared.keyed) {
     const ctx = canvas.getContext("2d");
@@ -156,6 +199,9 @@ async function buildAsset(raw: string, mode: TSheetMode, hint: number | null): P
     frames: null,
     outW: prepared.analysis.outW,
     outH: prepared.analysis.outH,
+    pixels: null,
+    pixelWidth: 0,
+    sized: new Map(),
   };
 }
 
@@ -212,7 +258,7 @@ export function SpriteImage({
   const [state, setState] = useState<TLoadState>({ status: "loading", key });
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [tick, setTick] = useState(0);
-  const [box, setBox] = useState<{ w: number; h: number } | null>(null);
+  const [box, setBox] = useState<{ w: number; h: number; dpr: number } | null>(null);
   const callbacks = useRef({ onError, onLayout });
   callbacks.current = { onError, onLayout };
 
@@ -250,28 +296,9 @@ export function SpriteImage({
       setTick(0);
       return;
     }
-    const interval = window.setInterval(() => setTick((t) => t + 1), Math.min(400, Math.max(60, Math.round(frameMs))));
+    const interval = window.setInterval(() => setTick((t) => t + 1), frameDelay(frameCount, frameMs));
     return () => window.clearInterval(interval);
-  }, [playing, frameMs]);
-
-  useEffect(() => {
-    if (!ready || !ready.canvas) return;
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    const { outW, outH } = ready;
-    ctx.imageSmoothingEnabled = false;
-    ctx.clearRect(0, 0, outW, outH);
-    if (ready.frames && ready.frames.length > 0) {
-      ctx.drawImage(ready.frames[sheetFrameIndex(tick, ready.frames.length)], 0, 0);
-      return;
-    }
-    const { rects } = ready.analysis;
-    const rect = rects[sheetFrameIndex(tick, rects.length)] ?? rects[0];
-    if (!rect) return;
-    ctx.drawImage(ready.source, rect.x, rect.y, rect.w, rect.h, 0, 0, outW, outH);
-  }, [ready, tick]);
+  }, [playing, frameMs, frameCount]);
 
   const outW = ready?.outW ?? 0;
   const outH = ready?.outH ?? 0;
@@ -286,7 +313,8 @@ export function SpriteImage({
       const style = window.getComputedStyle(parent);
       const w = rect.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth);
       const h = rect.height - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - parseFloat(style.borderTopWidth) - parseFloat(style.borderBottomWidth);
-      setBox((prev) => (prev && prev.w === w && prev.h === h ? prev : { w, h }));
+      const dpr = window.devicePixelRatio || 1;
+      setBox((prev) => (prev && prev.w === w && prev.h === h && prev.dpr === dpr ? prev : { w, h, dpr }));
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -295,6 +323,37 @@ export function SpriteImage({
   }, [hasCanvas, outW, outH]);
 
   const pixelSize = box && outW > 0 && outH > 0 ? integerFit(outW, outH, box.w, box.h) : null;
+  const shrink = !pixelSize && box && ready?.pixels && outW > 0 && outH > 0 ? fitInside(outW, outH, box.w * box.dpr, box.h * box.dpr) : null;
+  const shrinkW = shrink?.w ?? 0;
+  const shrinkH = shrink?.h ?? 0;
+  const small = useMemo(() => (ready && shrinkW > 0 && shrinkH > 0 ? sizedFrames(ready, shrinkW, shrinkH) : null), [ready, shrinkW, shrinkH]);
+  const drawW = small ? small.w : outW;
+  const drawH = small ? small.h : outH;
+
+  useEffect(() => {
+    if (!ready || !ready.canvas) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const list = small?.frames ?? ready.frames;
+    if (list && list.length > 0) {
+      ctx.drawImage(list[sheetFrameIndex(tick, list.length)], 0, 0);
+      return;
+    }
+    const { rects } = ready.analysis;
+    const rect = rects[sheetFrameIndex(tick, rects.length)] ?? rects[0];
+    if (!rect) return;
+    ctx.drawImage(ready.source, rect.x, rect.y, rect.w, rect.h, 0, 0, canvas.width, canvas.height);
+  }, [ready, tick, small, drawW, drawH]);
+
+  const cssSize = pixelSize
+    ? { width: `${pixelSize.w}px`, height: `${pixelSize.h}px` }
+    : small && box
+      ? { width: `${small.w / box.dpr}px`, height: `${small.h / box.dpr}px` }
+      : undefined;
 
   if (state.status === "error" && state.key === key) return <>{fallback}</>;
   if (!ready) return <span className={cn("px-sprite-img px-sprite-loading", className)} aria-hidden />;
@@ -313,13 +372,13 @@ export function SpriteImage({
   return (
     <canvas
       ref={canvasRef}
-      width={ready.outW}
-      height={ready.outH}
+      width={drawW}
+      height={drawH}
       role={alt ? "img" : undefined}
       aria-label={alt || undefined}
       aria-hidden={alt ? undefined : true}
-      className={cn("px-sprite-img px-sprite-sheet", pixelSize && "px-sprite-int", bob && motion && frameCount <= 1 && "px-sprite-bob", className)}
-      style={pixelSize ? { width: `${pixelSize.w}px`, height: `${pixelSize.h}px` } : undefined}
+      className={cn("px-sprite-img px-sprite-sheet", cssSize && "px-sprite-int", bob && motion && frameCount <= 1 && "px-sprite-bob", className)}
+      style={cssSize}
       data-frames={frameCount}
     />
   );

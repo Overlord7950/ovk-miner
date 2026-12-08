@@ -12,6 +12,7 @@ export const SUPABASE_MIGRATION_ORDER = [
   "economy-hardening-migration.sql",
   "office-systems-migration.sql",
   "catalog-delete-migration.sql",
+  "bloom-core-sprite.sql",
 ] as const;
 
 export type TMigrationFile = (typeof SUPABASE_MIGRATION_ORDER)[number];

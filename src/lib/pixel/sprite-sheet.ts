@@ -7,6 +7,14 @@ export interface ISheetLayout {
 }
 
 export const SHEET_FRAME_MS = 120;
+export const LONG_SHEET_FRAME_MS = 83;
+export const LONG_SHEET_MIN_FRAMES = 12;
+
+export function frameDelay(frames: number, frameMs = SHEET_FRAME_MS): number {
+  const base = Number.isFinite(frameMs) ? frameMs : SHEET_FRAME_MS;
+  const ms = frames >= LONG_SHEET_MIN_FRAMES ? Math.min(base, LONG_SHEET_FRAME_MS) : base;
+  return Math.min(400, Math.max(60, Math.round(ms)));
+}
 
 export const MAX_SHEET_FRAMES = 32;
 const MIN_SHEET_RATIO = 1.75;
@@ -307,6 +315,12 @@ export function integerFit(w: number, h: number, boxW: number, boxH: number): { 
   const scale = Math.floor(Math.min(boxW / w, boxH / h));
   if (scale < 1) return null;
   return { w: w * scale, h: h * scale };
+}
+
+export function fitInside(w: number, h: number, boxW: number, boxH: number): { w: number; h: number } | null {
+  if (!(w > 0 && h > 0 && boxW >= 1 && boxH >= 1)) return null;
+  const scale = Math.min(boxW / w, boxH / h, 1);
+  return { w: Math.max(1, Math.floor(w * scale)), h: Math.max(1, Math.floor(h * scale)) };
 }
 
 export const PIXEL_TARGET = 64;
