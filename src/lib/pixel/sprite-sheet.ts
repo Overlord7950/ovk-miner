@@ -82,17 +82,115 @@ export interface ISpriteCrop {
   h: number;
 }
 
+export type IFrameRect = ISpriteCrop;
+
 export interface ISheetAnalysis extends ISheetLayout {
   stride: number;
   crop: ISpriteCrop;
+  rects: IFrameRect[];
+  outW: number;
+  outH: number;
   source: "hint" | "gaps" | "pixels" | "ratio" | "single";
+}
+
+export interface IPreparedSprite {
+  analysis: ISheetAnalysis;
+  pixels: Uint8ClampedArray | null;
+  keyed: boolean;
 }
 
 const ALPHA_SOLID = 16;
 const MATCH_LIMIT = 0.22;
+const BG_DISTANCE = 60;
 
 export function frameStart(index: number, stride: number): number {
   return Math.round(index * stride);
+}
+
+function borderIndices(width: number, height: number): number[] {
+  const out: number[] = [];
+  for (let x = 0; x < width; x++) {
+    out.push(x);
+    if (height > 1) out.push((height - 1) * width + x);
+  }
+  for (let y = 1; y < height - 1; y++) {
+    out.push(y * width);
+    if (width > 1) out.push(y * width + width - 1);
+  }
+  return out;
+}
+
+export function buildContentMask(data: ArrayLike<number>, width: number, height: number): { mask: Uint8Array; keyed: boolean } {
+  const total = width * height;
+  const mask = new Uint8Array(total);
+  for (let i = 0; i < total; i++) mask[i] = data[i * 4 + 3] >= ALPHA_SOLID ? 1 : 0;
+  const border = borderIndices(width, height);
+  if (border.length === 0) return { mask, keyed: false };
+  let transparent = 0;
+  const buckets = new Map<number, { count: number; r: number; g: number; b: number }>();
+  for (const i of border) {
+    if (data[i * 4 + 3] < ALPHA_SOLID) {
+      transparent += 1;
+      continue;
+    }
+    const r = data[i * 4];
+    const g = data[i * 4 + 1];
+    const b = data[i * 4 + 2];
+    const key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
+    const bucket = buckets.get(key) ?? { count: 0, r: 0, g: 0, b: 0 };
+    bucket.count += 1;
+    bucket.r += r;
+    bucket.g += g;
+    bucket.b += b;
+    buckets.set(key, bucket);
+  }
+  if (transparent >= border.length * 0.5) return { mask, keyed: false };
+  let top: { count: number; r: number; g: number; b: number } | null = null;
+  buckets.forEach((bucket) => {
+    if (!top || bucket.count > top.count) top = bucket;
+  });
+  const best = top as { count: number; r: number; g: number; b: number } | null;
+  if (!best || best.count < border.length * 0.45) return { mask, keyed: false };
+  const br = best.r / best.count;
+  const bg = best.g / best.count;
+  const bb = best.b / best.count;
+  const isBackground = (i: number) => {
+    if (data[i * 4 + 3] < ALPHA_SOLID) return true;
+    return Math.abs(data[i * 4] - br) + Math.abs(data[i * 4 + 1] - bg) + Math.abs(data[i * 4 + 2] - bb) <= BG_DISTANCE;
+  };
+  const visited = new Uint8Array(total);
+  const stack = new Int32Array(total);
+  let sp = 0;
+  for (const i of border) {
+    if (!visited[i] && isBackground(i)) {
+      visited[i] = 1;
+      stack[sp++] = i;
+    }
+  }
+  while (sp > 0) {
+    const i = stack[--sp];
+    const x = i % width;
+    const y = (i - x) / width;
+    const next = [x > 0 ? i - 1 : -1, x < width - 1 ? i + 1 : -1, y > 0 ? i - width : -1, y < height - 1 ? i + width : -1];
+    for (const n of next) {
+      if (n < 0 || visited[n] || !isBackground(n)) continue;
+      visited[n] = 1;
+      stack[sp++] = n;
+    }
+  }
+  for (let i = 0; i < total; i++) if (visited[i]) mask[i] = 0;
+  return { mask, keyed: true };
+}
+
+export function applyMask(data: ArrayLike<number>, mask: Uint8Array): Uint8ClampedArray {
+  const out = new Uint8ClampedArray(mask.length * 4);
+  for (let i = 0; i < mask.length; i++) {
+    out[i * 4] = data[i * 4];
+    out[i * 4 + 1] = data[i * 4 + 1];
+    out[i * 4 + 2] = data[i * 4 + 2];
+    out[i * 4 + 3] = mask[i] ? data[i * 4 + 3] : 0;
+  }
+  return out;
 }
 
 function pixelDiff(data: ArrayLike<number>, width: number, ax: number, bx: number, y: number): number {
@@ -139,13 +237,15 @@ function hasContent(data: ArrayLike<number>, width: number, height: number): boo
 }
 
 export function columnSegments(data: ArrayLike<number>, width: number, height: number): { start: number; end: number }[] {
+  const minSolid = Math.max(1, Math.floor(height * 0.01));
   const segments: { start: number; end: number }[] = [];
   let start = -1;
   for (let x = 0; x <= width; x++) {
     let solid = false;
     if (x < width) {
+      let count = 0;
       for (let y = 0; y < height; y++) {
-        if (data[(y * width + x) * 4 + 3] >= ALPHA_SOLID) {
+        if (data[(y * width + x) * 4 + 3] >= ALPHA_SOLID && ++count >= minSolid) {
           solid = true;
           break;
         }
@@ -160,28 +260,57 @@ export function columnSegments(data: ArrayLike<number>, width: number, height: n
   return segments;
 }
 
-export function detectFramesFromGaps(data: ArrayLike<number>, width: number, height: number): number | null {
-  const segments = columnSegments(data, width, height);
+export function segmentFrameRects(data: ArrayLike<number>, width: number, height: number): IFrameRect[] | null {
+  const raw = columnSegments(data, width, height);
+  if (raw.length < 2) return null;
+  const mergeGap = Math.max(2, Math.round(width * 0.012));
+  const merged: { start: number; end: number }[] = [];
+  for (const sg of raw) {
+    const last = merged[merged.length - 1];
+    if (last && sg.start - last.end - 1 < mergeGap) last.end = sg.end;
+    else merged.push({ ...sg });
+  }
+  const widths = merged.map((sg) => sg.end - sg.start + 1).sort((a, b) => a - b);
+  const median = widths[Math.floor(widths.length / 2)];
+  const segments = merged.filter((sg) => sg.end - sg.start + 1 >= median * 0.3);
   const n = segments.length;
   if (n < 2 || n > MAX_SHEET_FRAMES) return null;
-  const stride = width / n;
-  const aspect = stride / height;
-  if (aspect < 0.25 || aspect > 4) return null;
-  const widths = segments.map((sg) => sg.end - sg.start + 1);
-  if (Math.max(...widths) > Math.min(...widths) * 2.5) return null;
-  for (let k = 0; k < n; k++) {
-    const lo = k * stride - 1;
-    const hi = (k + 1) * stride + 1;
-    if (segments[k].start < lo || segments[k].end > hi) return null;
+  const segWidths = segments.map((sg) => sg.end - sg.start + 1);
+  if (Math.max(...segWidths) > Math.min(...segWidths) * 2.2) return null;
+  let y0 = height;
+  let y1 = -1;
+  for (const sg of segments) {
+    for (let y = 0; y < height; y++) {
+      for (let x = sg.start; x <= sg.end; x++) {
+        if (data[(y * width + x) * 4 + 3] < ALPHA_SOLID) continue;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+        break;
+      }
+    }
   }
-  return n;
+  if (y1 < 0) return null;
+  const w = Math.max(...segWidths);
+  const h = y1 - y0 + 1;
+  if (w / h < 0.15 || w / h > 6) return null;
+  return segments.map((sg) => {
+    const center = (sg.start + sg.end + 1) / 2;
+    const x = Math.min(Math.max(0, Math.round(center - w / 2)), Math.max(0, width - w));
+    return { x, y: y0, w, h };
+  });
+}
+
+export function detectFramesFromGaps(data: ArrayLike<number>, width: number, height: number): number | null {
+  const rects = segmentFrameRects(data, width, height);
+  return rects ? rects.length : null;
 }
 
 export function detectFramesFromPixels(data: ArrayLike<number>, width: number, height: number): number {
   if (width <= 0 || height <= 0 || data.length < width * height * 4) return 1;
-  if (width / height < 1.1 || !hasContent(data, width, height)) return 1;
+  if (!hasContent(data, width, height)) return 1;
   const gaps = detectFramesFromGaps(data, width, height);
   if (gaps) return gaps;
+  if (width / height < 1.1) return 1;
   const scored: { n: number; score: number }[] = [];
   for (let n = 2; n <= MAX_SHEET_FRAMES; n++) {
     const aspect = width / n / height;
@@ -230,6 +359,33 @@ export function findContentCrop(data: ArrayLike<number>, width: number, height: 
   return { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 };
 }
 
+function uniformRects(frames: number, stride: number, crop: ISpriteCrop): IFrameRect[] {
+  return Array.from({ length: frames }, (_, k) => ({ x: frameStart(k, stride) + crop.x, y: crop.y, w: crop.w, h: crop.h }));
+}
+
+function finish(
+  frames: number,
+  w: number,
+  h: number,
+  crop: ISpriteCrop,
+  source: ISheetAnalysis["source"],
+  rects?: IFrameRect[]
+): ISheetAnalysis {
+  const stride = w / frames;
+  const list = rects ?? uniformRects(frames, stride, crop);
+  return {
+    frames,
+    frameWidth: Math.max(1, Math.floor(stride)),
+    frameHeight: h,
+    stride,
+    crop,
+    rects: list,
+    outW: list[0]?.w ?? crop.w,
+    outH: list[0]?.h ?? crop.h,
+    source,
+  };
+}
+
 export function analyzeSpriteSheet(
   data: ArrayLike<number> | null,
   width: number,
@@ -238,39 +394,33 @@ export function analyzeSpriteSheet(
 ): ISheetAnalysis {
   const w = Math.max(1, Math.floor(width) || 1);
   const h = Math.max(1, Math.floor(height) || 1);
+  const usable = data !== null && data.length >= w * h * 4 && options.mode !== "off";
   const hint = options.hint ?? null;
-  let frames = 1;
-  let source: ISheetAnalysis["source"] = "single";
-  if (hint && hint > 1 && w >= hint) {
-    frames = hint;
-    source = "hint";
-  } else if (options.mode !== "off") {
-    if (data && data.length >= w * h * 4) {
-      const gaps = detectFramesFromGaps(data, w, h);
-      if (gaps) {
-        frames = gaps;
-        source = "gaps";
-      } else {
-        const byPixels = detectFramesFromPixels(data, w, h);
-        if (byPixels > 1) {
-          frames = byPixels;
-          source = "pixels";
-        }
-      }
-    }
-    if (frames === 1) {
-      const byRatio = ratioFrames(w, h);
-      if (byRatio > 1) {
-        frames = byRatio;
-        source = "ratio";
-      }
-    }
+  const cropFor = (frames: number): ISpriteCrop =>
+    usable && data ? findContentCrop(data, w, h, frames) : { x: 0, y: 0, w: Math.max(1, Math.floor(w / frames)), h };
+  if (hint && hint > 1 && w >= hint) return finish(hint, w, h, cropFor(hint), "hint");
+  if (options.mode === "off") return finish(1, w, h, { x: 0, y: 0, w, h }, "single");
+  if (usable && data) {
+    const rects = segmentFrameRects(data, w, h);
+    if (rects) return finish(rects.length, w, h, rects[0], "gaps", rects);
+    const byPixels = detectFramesFromPixels(data, w, h);
+    if (byPixels > 1) return finish(byPixels, w, h, cropFor(byPixels), "pixels");
   }
-  const stride = w / frames;
-  const frameWidth = Math.max(1, Math.floor(stride));
-  const crop =
-    data && options.mode !== "off" && data.length >= w * h * 4
-      ? findContentCrop(data, w, h, frames)
-      : { x: 0, y: 0, w: frameWidth, h };
-  return { frames, frameWidth, frameHeight: h, stride, crop, source };
+  const byRatio = ratioFrames(w, h);
+  if (byRatio > 1) return finish(byRatio, w, h, cropFor(byRatio), "ratio");
+  return finish(1, w, h, cropFor(1), "single");
+}
+
+export function prepareSprite(
+  data: Uint8ClampedArray | null,
+  width: number,
+  height: number,
+  options: { mode?: TSheetMode; hint?: number | null; expectedAspect?: number } = {}
+): IPreparedSprite {
+  if (!data || options.mode === "off" || data.length < width * height * 4) {
+    return { analysis: analyzeSpriteSheet(data, width, height, options), pixels: data, keyed: false };
+  }
+  const { mask, keyed } = buildContentMask(data, width, height);
+  const pixels = keyed ? applyMask(data, mask) : data;
+  return { analysis: analyzeSpriteSheet(pixels, width, height, options), pixels, keyed };
 }

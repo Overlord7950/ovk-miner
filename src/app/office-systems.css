@@ -1071,26 +1071,30 @@ html[data-motion="on"] .dc-modal {
 }
 
 .shop-card-2d .shop-card-2d-header.shop-card-stage:has(.pmv-sprite) {
-  height: 168px;
+  height: 196px;
 }
 
 .shop-card-stage-miner:has(.pmv-sprite) {
-  margin-bottom: 10px;
+  margin: 26px 0 6px;
 }
 
 .shop-card-stage-miner .pmv-sprite {
-  width: 148px;
-  height: 148px;
+  width: min(156px, 70vw);
+  height: 156px;
+}
+
+.shop-card-stage-miner .pmv-sprite > .px-sprite-img {
+  object-position: center center;
 }
 
 @media (min-width: 768px) {
   .shop-card-2d .shop-card-2d-header.shop-card-stage:has(.pmv-sprite) {
-    height: 184px;
+    height: 212px;
   }
 
   .shop-card-stage-miner .pmv-sprite {
-    width: 164px;
-    height: 164px;
+    width: 172px;
+    height: 172px;
   }
 }
 

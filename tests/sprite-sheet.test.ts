@@ -2,6 +2,8 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   analyzeSpriteSheet,
+  buildContentMask,
+  prepareSprite,
   detectFramesFromGaps,
   detectFramesFromPixels,
   frameStart,
@@ -205,5 +207,76 @@ describe("multi-frame sheets play one frame at a time", () => {
 
   it("computes frame offsets without drifting into the neighbour", () => {
     assert.deepEqual([0, 1, 2, 3].map((k) => frameStart(k, 24.5)), [0, 25, 49, 74]);
+  });
+});
+
+function canvasOf(width: number, height: number, fill: [number, number, number, number] | null) {
+  const data = new Uint8ClampedArray(width * height * 4);
+  if (fill) {
+    for (let i = 0; i < width * height; i++) data.set(fill, i * 4);
+  }
+  const put = (x: number, y: number, px: [number, number, number, number]) => data.set(px, (y * width + x) * 4);
+  return { data, put };
+}
+
+function drawMiner(put: (x: number, y: number, px: [number, number, number, number]) => void, x0: number, y0: number, w: number, h: number, frame: number) {
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const edge = x === 0 || y === 0 || x === w - 1 || y === h - 1;
+      const fan = (x + y + frame) % 4 === 0;
+      put(x0 + x, y0 + y, edge ? [20, 20, 30, 255] : fan ? [60, 220, 255, 255] : [90, 100, 130, 255]);
+    }
+  }
+  put(x0 + Math.floor(w / 2), y0 + 2, [255, 255, 255, 255]);
+}
+
+describe("shop preview shows one frame of any sheet", () => {
+  it("splits two tall frames packed into a square image", () => {
+    const { data, put } = canvasOf(64, 64, null);
+    drawMiner(put, 4, 2, 22, 60, 0);
+    drawMiner(put, 36, 2, 22, 60, 1);
+    const a = analyzeSpriteSheet(data, 64, 64);
+    assert.equal(a.frames, 2);
+    assert.equal(a.outW, 22);
+    assert.equal(a.outH, 60);
+  });
+
+  it("keys out an opaque background and finds unevenly spaced frames", () => {
+    const { data, put } = canvasOf(150, 50, [250, 250, 250, 255]);
+    drawMiner(put, 6, 5, 28, 40, 0);
+    drawMiner(put, 52, 6, 28, 40, 1);
+    drawMiner(put, 101, 5, 28, 40, 2);
+    const prepared = prepareSprite(data, 150, 50);
+    assert.equal(prepared.keyed, true);
+    assert.equal(prepared.analysis.frames, 3);
+    assert.equal(prepared.analysis.source, "gaps");
+    const widths = new Set(prepared.analysis.rects.map((r) => r.w));
+    assert.equal(widths.size, 1);
+    for (const r of prepared.analysis.rects) assert.ok(r.x >= 0 && r.x + r.w <= 150);
+  });
+
+  it("keeps white details inside the miner when the white background is removed", () => {
+    const { data, put } = canvasOf(40, 40, [250, 250, 250, 255]);
+    drawMiner(put, 8, 8, 24, 24, 0);
+    const { mask, keyed } = buildContentMask(data, 40, 40);
+    assert.equal(keyed, true);
+    assert.equal(mask[0], 0);
+    assert.equal(mask[(8 + 2) * 40 + 8 + 12], 1);
+  });
+
+  it("does not key a picture without a dominant border colour", () => {
+    const { data } = canvasOf(32, 32, null);
+    let seed = 7;
+    for (let i = 0; i < 32 * 32; i++) {
+      seed = (seed * 1103515245 + 12345) >>> 0;
+      data.set([(seed >>> 8) & 255, (seed >>> 16) & 255, (seed >>> 24) & 255, 255], i * 4);
+    }
+    assert.equal(buildContentMask(data, 32, 32).keyed, false);
+  });
+
+  it("keeps a single square miner as one frame", () => {
+    const { data, put } = canvasOf(48, 48, null);
+    drawMiner(put, 6, 4, 36, 40, 0);
+    assert.equal(analyzeSpriteSheet(data, 48, 48).frames, 1);
   });
 });

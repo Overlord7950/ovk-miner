@@ -5,9 +5,8 @@ import { cn } from "@/lib/utils";
 import { useSettings } from "@/context/SettingsContext";
 import {
   SHEET_FRAME_MS,
-  analyzeSpriteSheet,
-  frameStart,
   parseFramesHint,
+  prepareSprite,
   resolveSpriteUrl,
   sheetFrameIndex,
   type ISheetAnalysis,
@@ -30,12 +29,16 @@ interface SpriteImageProps {
   onLayout?: (layout: ISheetLayout) => void;
 }
 
-type TLoadState =
-  | { status: "loading"; url: string | null }
-  | { status: "error"; url: string | null }
-  | { status: "ready"; url: string; image: HTMLImageElement; layout: ISheetAnalysis; pixels: boolean };
+interface ISpriteAsset {
+  url: string;
+  image: HTMLImageElement;
+  source: CanvasImageSource;
+  analysis: ISheetAnalysis;
+  canvas: boolean;
+}
 
-const MAX_ANALYZE_PIXELS = 4_000_000;
+const MAX_ANALYZE_PIXELS = 8_000_000;
+const assetCache = new Map<string, Promise<ISpriteAsset>>();
 
 function isCrossOrigin(url: string): boolean {
   if (!/^https?:\/\//i.test(url) || typeof window === "undefined") return false;
@@ -46,21 +49,75 @@ function isCrossOrigin(url: string): boolean {
   }
 }
 
-function readPixels(image: HTMLImageElement): Uint8ClampedArray | null {
+function loadImage(url: string, withCors: boolean): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.decoding = "async";
+    if (withCors) image.crossOrigin = "anonymous";
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error("load"));
+    image.src = url;
+  });
+}
+
+function readCanvas(image: HTMLImageElement): { canvas: HTMLCanvasElement; data: Uint8ClampedArray } | null {
   const w = image.naturalWidth;
   const h = image.naturalHeight;
-  if (w <= 0 || h <= 0 || w * h > MAX_ANALYZE_PIXELS) return null;
+  if (w <= 0 || h <= 0) return null;
+  const scale = w * h > MAX_ANALYZE_PIXELS ? Math.sqrt(MAX_ANALYZE_PIXELS / (w * h)) : 1;
+  const cw = Math.max(1, Math.floor(w * scale));
+  const ch = Math.max(1, Math.floor(h * scale));
   try {
     const canvas = document.createElement("canvas");
-    canvas.width = w;
-    canvas.height = h;
+    canvas.width = cw;
+    canvas.height = ch;
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
     if (!ctx) return null;
-    ctx.drawImage(image, 0, 0);
-    return ctx.getImageData(0, 0, w, h).data;
+    ctx.imageSmoothingEnabled = scale < 1;
+    ctx.drawImage(image, 0, 0, cw, ch);
+    return { canvas, data: ctx.getImageData(0, 0, cw, ch).data };
   } catch {
     return null;
   }
+}
+
+async function buildAsset(url: string, mode: TSheetMode, hint: number | null): Promise<ISpriteAsset> {
+  let image: HTMLImageElement;
+  if (isCrossOrigin(url)) {
+    try {
+      image = await loadImage(url, true);
+    } catch {
+      image = await loadImage(url, false);
+    }
+  } else {
+    image = await loadImage(url, false);
+  }
+  const read = mode === "off" ? null : readCanvas(image);
+  if (!read) {
+    const prepared = prepareSprite(null, image.naturalWidth, image.naturalHeight, { mode, hint });
+    return { url, image, source: image, analysis: prepared.analysis, canvas: prepared.analysis.frames > 1 };
+  }
+  const { canvas, data } = read;
+  const prepared = prepareSprite(data, canvas.width, canvas.height, { mode, hint });
+  if (prepared.keyed && prepared.pixels) {
+    const ctx = canvas.getContext("2d");
+    if (ctx) ctx.putImageData(new ImageData(new Uint8ClampedArray(prepared.pixels), canvas.width, canvas.height), 0, 0);
+  }
+  return { url, image, source: canvas, analysis: prepared.analysis, canvas: true };
+}
+
+function getAsset(url: string, mode: TSheetMode, hint: number | null): Promise<ISpriteAsset> {
+  const key = `${mode}|${hint ?? 0}|${url}`;
+  const cached = assetCache.get(key);
+  if (cached) return cached;
+  const promise = buildAsset(url, mode, hint);
+  assetCache.set(key, promise);
+  promise.catch(() => assetCache.delete(key));
+  if (assetCache.size > 200) {
+    const oldest = assetCache.keys().next().value;
+    if (oldest !== undefined && oldest !== key) assetCache.delete(oldest);
+  }
+  return promise;
 }
 
 function usePrefersReducedMotion(): boolean {
@@ -76,13 +133,17 @@ function usePrefersReducedMotion(): boolean {
   return reduced;
 }
 
+type TLoadState =
+  | { status: "loading"; key: string }
+  | { status: "error"; key: string }
+  | { status: "ready"; key: string; asset: ISpriteAsset };
+
 export function SpriteImage({
   src,
   alt = "",
   animate = false,
   sheet = "auto",
   frames,
-  expectedAspect = 1,
   frameMs = SHEET_FRAME_MS,
   bob = false,
   className,
@@ -91,9 +152,11 @@ export function SpriteImage({
   onLayout,
 }: SpriteImageProps) {
   const url = resolveSpriteUrl(src);
+  const hint = frames ?? parseFramesHint(url);
+  const key = `${sheet}|${hint ?? 0}|${url ?? ""}`;
   const { settings } = useSettings();
   const reduced = usePrefersReducedMotion();
-  const [state, setState] = useState<TLoadState>({ status: "loading", url });
+  const [state, setState] = useState<TLoadState>({ status: "loading", key });
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [tick, setTick] = useState(0);
   const callbacks = useRef({ onError, onLayout });
@@ -101,53 +164,30 @@ export function SpriteImage({
 
   useEffect(() => {
     if (!url) {
-      setState({ status: "error", url });
+      setState({ status: "error", key });
       callbacks.current.onError?.();
       return;
     }
     let cancelled = false;
-    let current: HTMLImageElement | null = null;
-    setState({ status: "loading", url });
-    const crossOrigin = isCrossOrigin(url);
-    const load = (withCors: boolean) => {
-      const image = new Image();
-      current = image;
-      image.decoding = "async";
-      if (withCors) image.crossOrigin = "anonymous";
-      image.onload = () => {
+    setState({ status: "loading", key });
+    getAsset(url, sheet, hint)
+      .then((asset) => {
         if (cancelled) return;
-        const data = sheet === "off" ? null : readPixels(image);
-        const layout = analyzeSpriteSheet(data, image.naturalWidth, image.naturalHeight, {
-          mode: sheet,
-          hint: frames ?? parseFramesHint(url),
-          expectedAspect,
-        });
-        setState({ status: "ready", url, image, layout, pixels: data !== null });
-        callbacks.current.onLayout?.(layout);
-      };
-      image.onerror = () => {
+        setState({ status: "ready", key, asset });
+        callbacks.current.onLayout?.(asset.analysis);
+      })
+      .catch(() => {
         if (cancelled) return;
-        if (withCors) {
-          load(false);
-          return;
-        }
-        setState({ status: "error", url });
+        setState({ status: "error", key });
         callbacks.current.onError?.();
-      };
-      image.src = url;
-    };
-    load(crossOrigin);
+      });
     return () => {
       cancelled = true;
-      if (current) {
-        current.onload = null;
-        current.onerror = null;
-      }
     };
-  }, [url, sheet, frames, expectedAspect]);
+  }, [url, sheet, hint, key]);
 
-  const ready = state.status === "ready" && state.url === url ? state : null;
-  const frameCount = ready?.layout.frames ?? 1;
+  const ready = state.status === "ready" && state.key === key ? state.asset : null;
+  const frameCount = ready?.analysis.frames ?? 1;
   const motion = animate && settings.animations && !reduced;
   const playing = motion && frameCount > 1;
 
@@ -160,25 +200,24 @@ export function SpriteImage({
     return () => window.clearInterval(interval);
   }, [playing, frameMs]);
 
-  const useCanvas = Boolean(ready && (ready.layout.frames > 1 || ready.pixels));
-
   useEffect(() => {
-    if (!ready || !useCanvas) return;
+    if (!ready || !ready.canvas) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    const { stride, crop } = ready.layout;
-    const index = sheetFrameIndex(tick, ready.layout.frames);
+    const { rects, outW, outH } = ready.analysis;
+    const rect = rects[sheetFrameIndex(tick, rects.length)] ?? rects[0];
+    if (!rect) return;
     ctx.imageSmoothingEnabled = false;
-    ctx.clearRect(0, 0, crop.w, crop.h);
-    ctx.drawImage(ready.image, frameStart(index, stride) + crop.x, crop.y, crop.w, crop.h, 0, 0, crop.w, crop.h);
-  }, [ready, tick, useCanvas]);
+    ctx.clearRect(0, 0, outW, outH);
+    ctx.drawImage(ready.source, rect.x, rect.y, rect.w, rect.h, 0, 0, outW, outH);
+  }, [ready, tick]);
 
-  if (state.status === "error" && state.url === url) return <>{fallback}</>;
+  if (state.status === "error" && state.key === key) return <>{fallback}</>;
   if (!ready) return <span className={cn("px-sprite-img px-sprite-loading", className)} aria-hidden />;
 
-  if (!useCanvas) {
+  if (!ready.canvas) {
     return (
       <img
         src={ready.url}
@@ -192,13 +231,13 @@ export function SpriteImage({
   return (
     <canvas
       ref={canvasRef}
-      width={ready.layout.crop.w}
-      height={ready.layout.crop.h}
+      width={ready.analysis.outW}
+      height={ready.analysis.outH}
       role={alt ? "img" : undefined}
       aria-label={alt || undefined}
       aria-hidden={alt ? undefined : true}
-      className={cn("px-sprite-img px-sprite-sheet", bob && motion && ready.layout.frames <= 1 && "px-sprite-bob", className)}
-      data-frames={ready.layout.frames}
+      className={cn("px-sprite-img px-sprite-sheet", bob && motion && frameCount <= 1 && "px-sprite-bob", className)}
+      data-frames={frameCount}
     />
   );
 }
