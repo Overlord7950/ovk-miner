@@ -12,6 +12,7 @@ export const SUPABASE_MIGRATION_ORDER = [
   "economy-hardening-migration.sql",
   "office-systems-migration.sql",
   "catalog-delete-migration.sql",
+  "donate-migration.sql",
   "bloom-core-sprite.sql",
 ] as const;
 
@@ -31,6 +32,17 @@ export const TABLE_SOURCES: Record<string, TMigrationFile> = {
   user_generators: "admin-catalog-migration.sql",
   rack_items: "admin-catalog-migration.sql",
   security_events: "office-systems-migration.sql",
+  payment_providers: "donate-migration.sql",
+  donate_packages: "donate-migration.sql",
+  donate_orders: "donate-migration.sql",
+  promo_codes: "donate-migration.sql",
+  promo_activations: "donate-migration.sql",
+  seasons: "donate-migration.sql",
+  season_levels: "donate-migration.sql",
+  user_season_progress: "donate-migration.sql",
+  loot_boxes: "donate-migration.sql",
+  loot_box_items: "donate-migration.sql",
+  loot_box_opens: "donate-migration.sql",
 };
 
 export const RPC_SOURCES: Record<string, TMigrationFile> = {
@@ -75,6 +87,21 @@ export const RPC_SOURCES: Record<string, TMigrationFile> = {
   admin_set_systems: "office-systems-migration.sql",
   admin_catalog_usage: "catalog-delete-migration.sql",
   admin_delete_catalog_item: "catalog-delete-migration.sql",
+  complete_donate_order: "donate-migration.sql",
+  revoke_donate_order: "donate-migration.sql",
+  add_season_points: "donate-migration.sql",
+  apply_vip_claim_bonus: "donate-migration.sql",
+  redeem_promo: "donate-migration.sql",
+  get_season_pass: "donate-migration.sql",
+  claim_season_reward: "donate-migration.sql",
+  buy_season_pass_gems: "donate-migration.sql",
+  open_loot_box: "donate-migration.sql",
+  buy_gem_booster: "donate-migration.sql",
+  admin_adjust_gems: "donate-migration.sql",
+  admin_grant_vip: "donate-migration.sql",
+  admin_set_season_pass: "donate-migration.sql",
+  admin_activate_season: "donate-migration.sql",
+  admin_create_season: "donate-migration.sql",
 };
 
 export interface ISupabaseErrorLike {

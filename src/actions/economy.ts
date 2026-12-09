@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { rpcErrorMessage } from "./rpc-errors";
+import { applyVipClaimBonus, awardSeasonPoints } from "@/lib/donate/server";
+import { SEASON_POINTS } from "@/lib/donate/catalog";
 
 const MIGRATION_HINT = "Выполните supabase/economy-hardening-migration.sql";
 
@@ -131,15 +133,17 @@ export async function claimBuffer(): Promise<IClaimBufferResult> {
   }
   const row = first<{ amount: number | string; new_balance: number | string; exp_gained: number; new_exp: number | string; new_level: number; parts_gained?: number; released_count?: number }>(data);
   if (!row) return { success: false, message: "Не удалось собрать OVK" };
+  const vip = await applyVipClaimBonus(user.id, Number(row.amount), Number(row.exp_gained) || 0);
+  await awardSeasonPoints(user.id, SEASON_POINTS.claimBuffer);
   revalidatePath("/office");
   return {
     success: true,
-    message: "OVK собран",
-    amount: Number(row.amount),
-    newBalance: Number(row.new_balance),
-    expGained: Number(row.exp_gained) || 0,
-    exp: Number(row.new_exp),
-    level: Number(row.new_level),
+    message: vip.bonusOvk > 0 ? `OVK собран · VIP +${vip.bonusOvk.toFixed(2)}` : "OVK собран",
+    amount: Number(row.amount) + vip.bonusOvk,
+    newBalance: vip.newBalance ?? Number(row.new_balance),
+    expGained: (Number(row.exp_gained) || 0) + vip.bonusExp,
+    exp: vip.exp ?? Number(row.new_exp),
+    level: vip.level ?? Number(row.new_level),
     partsGained: Number(row.parts_gained) || 0,
     releasedCount: Number(row.released_count) || 0,
   };

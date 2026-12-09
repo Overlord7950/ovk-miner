@@ -4,6 +4,7 @@ import "./globals.css";
 import "./pixel-ui.css";
 import "./night-cycle.css";
 import "./office-systems.css";
+import "./donate.css";
 
 const inter = Inter({ subsets: ["latin", "cyrillic"] });
 

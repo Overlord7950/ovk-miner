@@ -9,6 +9,7 @@ import { MobileNav } from "@/components/layout/MobileNav";
 import { SettingsModal } from "@/components/ui/SettingsModal";
 import { OfficeUiProvider } from "@/context/OfficeUiContext";
 import { DatacenterModal } from "@/components/office/DatacenterModal";
+import { VipAutoCollect } from "@/components/donate/VipAutoCollect";
 
 export default function GameLayout({
   children,
@@ -30,6 +31,7 @@ export default function GameLayout({
             <BufferFullAlert />
             <SettingsModal />
             <DatacenterModal />
+            <VipAutoCollect />
             </OfficeUiProvider>
           </ProgressProvider>
         </GameProvider>

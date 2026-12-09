@@ -7,6 +7,8 @@ import { MAX_MINER_ID, MERGE_DONORS, MERGE_STEP } from "@/lib/game/merge";
 import { rpcErrorMessage } from "./rpc-errors";
 import { trackPlayerEvent } from "@/lib/progress/track";
 import { EXP_REWARDS } from "@/lib/game/progression";
+import { awardSeasonPoints } from "@/lib/donate/server";
+import { SEASON_POINTS } from "@/lib/donate/catalog";
 
 export async function mergeMiners(
   minerId: number
@@ -29,6 +31,7 @@ export async function mergeMiners(
   }
 
   await trackPlayerEvent(user.id, "merge", 1, EXP_REWARDS.merge);
+  await awardSeasonPoints(user.id, SEASON_POINTS.merge);
   revalidatePath("/office");
   return { success: true, message: "Майнеры объединены!", newUserMinerId: data as string };
 }
@@ -82,6 +85,7 @@ export async function mergeIntoMiner(mainId: string, donorIds: string[]): Promis
     return { success: false, message: "Ошибка слияния майнеров" };
   }
 
+  await awardSeasonPoints(user.id, SEASON_POINTS.merge);
   revalidatePath("/office");
   return {
     success: true,

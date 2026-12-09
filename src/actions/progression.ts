@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { rpcErrorMessage } from "./rpc-errors";
 import { formatOVK } from "@/lib/utils";
+import { awardSeasonPoints } from "@/lib/donate/server";
+import { SEASON_POINTS } from "@/lib/donate/catalog";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MIGRATION_MESSAGE = "Прогрессия ещё не включена на сервере. Выполните supabase/progression-migration.sql";
@@ -129,7 +131,12 @@ async function runClaim(fn: string, args: Record<string, unknown>, label: string
 
 export async function claimMissionReward(key: string): Promise<IBalanceOpResult> {
   if (typeof key !== "string" || !/^[a-z0-9_]{1,40}$/.test(key)) return { success: false, message: "Некорректная миссия" };
-  return runClaim("claim_mission", { p_key: key }, "Миссия выполнена");
+  const result = await runClaim("claim_mission", { p_key: key }, "Миссия выполнена");
+  if (result.success) {
+    const { user } = await authed();
+    if (user) await awardSeasonPoints(user.id, SEASON_POINTS.mission);
+  }
+  return result;
 }
 
 export async function claimAchievementReward(key: string, tier: number): Promise<IBalanceOpResult> {

@@ -76,6 +76,8 @@ export interface Profile {
   prestige_level?: number | null;
   cooling_level?: number | null;
   serviced_at?: string | null;
+  gems?: number | null;
+  vip_until?: string | null;
   created_at: string;
   updated_at: string;
 }

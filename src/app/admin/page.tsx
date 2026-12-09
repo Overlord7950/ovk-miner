@@ -20,6 +20,8 @@ import { AdminContentCreator } from "@/components/admin/AdminContentCreator";
 import { AdminGameTools } from "@/components/admin/AdminGameTools";
 import { AdminPlayerTools } from "@/components/admin/AdminPlayerTools";
 import { AdminSecurityLog } from "@/components/admin/AdminSecurityLog";
+import { AdminDonatePanel } from "@/components/admin/donate/AdminDonatePanel";
+import { AdminPlayerDonate } from "@/components/admin/donate/AdminPlayerDonate";
 import {
   Shield,
   Users,
@@ -279,6 +281,7 @@ export default function AdminPage() {
       <main className="max-w-7xl mx-auto px-4 py-8">
         <AdminContentCreator />
 
+        <AdminDonatePanel />
         <AdminGameTools />
         <AdminSecurityLog />
 
@@ -687,6 +690,8 @@ export default function AdminPage() {
                 cooling={selectedPlayer.cooling_level}
                 onChanged={() => void loadPlayers()}
               />
+
+              <AdminPlayerDonate key={`donate-${selectedPlayer.id}`} playerId={selectedPlayer.id} />
 
               {error && (
                 <div className="p-3 bg-red-500/10 border border-red-500/30 rounded-lg text-red-400 text-sm">

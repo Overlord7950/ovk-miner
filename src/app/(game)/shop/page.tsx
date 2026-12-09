@@ -7,15 +7,16 @@ import { ShopGrid } from "@/components/shop/ShopGrid";
 import { LiveStatusBar } from "@/components/office/LiveStatusBar";
 import { GeneratorShopSection } from "@/components/shop/GeneratorShopSection";
 import { DecorShopSection } from "@/components/shop/DecorShopSection";
+import { LootBoxSection } from "@/components/shop/LootBoxSection";
 import { Card, CardContent } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { formatOVK } from "@/lib/utils";
-import { Coins, Loader2, Store, AlertTriangle, RefreshCw, Activity, Cpu, Zap, Sparkles } from "lucide-react";
+import { Coins, Loader2, Store, AlertTriangle, RefreshCw, Activity, Cpu, Zap, Sparkles, Box } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-type TabType = "miners" | "generators" | "decor";
+type TabType = "miners" | "generators" | "decor" | "cases";
 
-const TABS: TabType[] = ["miners", "generators", "decor"];
+const TABS: TabType[] = ["miners", "generators", "decor", "cases"];
 
 export default function ShopPage() {
   const { user, profile, stats, isLoading, error } = useGame();
@@ -135,12 +136,23 @@ export default function ShopPage() {
             <Sparkles className="w-4 h-4" />
             <span>Декор</span>
           </button>
+          <button
+            onClick={() => setActiveTab("cases")}
+            className={cn(
+              "pxl-tab",
+              activeTab === "cases" && "pxl-tab-active"
+            )}
+          >
+            <Box className="w-4 h-4" />
+            <span>Кейсы</span>
+          </button>
         </div>
 
         <div className="pxl-shop-content">
           {activeTab === "miners" && <ShopGrid />}
           {activeTab === "generators" && <GeneratorShopSection />}
           {activeTab === "decor" && <DecorShopSection />}
+          {activeTab === "cases" && <LootBoxSection />}
         </div>
       </div>
     </div>

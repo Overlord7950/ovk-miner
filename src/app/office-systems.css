@@ -533,7 +533,7 @@ html[data-motion="off"] .px-sprite-loading {
 
 @media (min-width: 1024px) {
   .office-layout {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr);
     gap: 16px;
   }
 
@@ -878,14 +878,14 @@ html[data-motion="off"] .px-sprite-loading {
 @media (min-width: 768px) {
   .inv-drawer {
     top: 64px;
-    left: auto;
-    right: 0;
+    left: 0;
+    right: auto;
     bottom: 0;
     width: min(420px, 100%);
     max-height: none;
     border-top: 0;
-    border-left: 3px solid var(--px-outline);
-    box-shadow: -4px 0 0 rgba(0, 0, 0, 0.35);
+    border-right: 3px solid var(--px-outline);
+    box-shadow: 4px 0 0 rgba(0, 0, 0, 0.35);
   }
 }
 
@@ -897,6 +897,14 @@ html[data-motion="off"] .px-sprite-loading {
   .inv-drawer {
     width: 440px;
   }
+
+  .office-page:has(.inv-drawer) {
+    padding-left: 440px;
+  }
+}
+
+html[data-motion="on"] .office-page {
+  transition: padding-left 0.18s steps(4);
 }
 
 html[data-motion="on"] .inv-drawer {
@@ -915,7 +923,7 @@ html[data-motion="on"] .inv-drawer {
 }
 
 @keyframes inv-drawer-left {
-  from { transform: translateX(24px); opacity: 0; }
+  from { transform: translateX(-24px); opacity: 0; }
   to { transform: none; opacity: 1; }
 }
 

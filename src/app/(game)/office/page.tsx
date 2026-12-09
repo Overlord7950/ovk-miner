@@ -87,9 +87,14 @@ export default function OfficePage() {
   }
 
   return (
-    <div className="min-h-screen">
+    <div className="min-h-screen office-page">
       <div className="container mx-auto px-2 md:px-4 py-4 md:py-6">
         <div className="office-layout">
+          <aside className="office-side" aria-label="Инвентарь и показатели">
+            <InventoryDock />
+            <StatsPanel2D className="office-side-stats" />
+          </aside>
+
           <main className="office-main space-y-4">
             <div className="flex items-center gap-3 mb-2">
               <div className="px-icon !w-10 !h-10 md:!w-12 md:!h-12">
@@ -112,11 +117,6 @@ export default function OfficePage() {
 
             <PixelRoom />
           </main>
-
-          <aside className="office-side" aria-label="Показатели и инвентарь">
-            <StatsPanel2D className="office-side-stats" />
-            <InventoryDock />
-          </aside>
         </div>
       </div>
       <OfflineEarningsModal />

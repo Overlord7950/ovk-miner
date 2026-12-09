@@ -2,7 +2,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { updateSession } from "@/lib/supabase/middleware";
 import { createHmac, timingSafeEqual } from "crypto";
 
-const protectedRoutes = ["/office", "/shop", "/missions"];
+const protectedRoutes = ["/office", "/shop", "/missions", "/donate", "/pass"];
 const authRoutes = ["/login", "/register"];
 const adminRoutes = ["/admin"];
 const adminPublicRoutes = ["/admin/login"];

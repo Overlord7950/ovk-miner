@@ -6,7 +6,8 @@ import { cn } from "@/lib/utils";
 import { formatOVK, formatOVKRate } from "@/lib/utils";
 import { useGame } from "@/context/GameContext";
 import { useSettings } from "@/context/SettingsContext";
-import { Building2, Store, User, LogOut, Settings, Cpu, Target, Server } from "lucide-react";
+import { Building2, Store, User, LogOut, Settings, Cpu, Target, Server, Ticket, Gem } from "lucide-react";
+import { PixelGem, VipBadge } from "@/components/donate/PixelIcons";
 import { useOfficeUi } from "@/context/OfficeUiContext";
 import { useDatacenterAlerts } from "@/hooks/useDatacenterAlerts";
 import { LevelBar } from "@/components/progress/LevelBar";
@@ -34,6 +35,8 @@ export function Header() {
     { href: "/office", label: "Офис", icon: Building2 },
     { href: "/shop", label: "Магазин", icon: Store },
     { href: "/missions", label: "Миссии", icon: Target },
+    { href: "/pass", label: "Пропуск", icon: Ticket },
+    { href: "/donate", label: "Донат", icon: Gem },
   ];
 
   return (
@@ -117,6 +120,14 @@ export function Header() {
                   <span className="font-pixel text-[7px] text-dark-muted hidden sm:inline">OVK</span>
                 </div>
 
+                <Link href="/donate" className="px-chip" title="Gems — открыть донат">
+                  <PixelGem size={14} />
+                  <span className="font-pixel text-[9px] md:text-[10px] text-px-cyan">
+                    {isLoading ? "..." : formatCompactInt(Number(profile?.gems ?? 0))}
+                  </span>
+                  <VipBadge vipUntil={profile?.vip_until} className="ml-1" />
+                </Link>
+
                 <button
                   type="button"
                   onClick={openDatacenter}
@@ -165,6 +176,12 @@ export function Header() {
       </div>
     </header>
   );
+}
+
+function formatCompactInt(value: number): string {
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
+  if (value >= 10_000) return `${(value / 1_000).toFixed(1)}K`;
+  return String(Math.max(0, Math.floor(value)));
 }
 
 function formatCompact(value: number): string {
