@@ -28,6 +28,7 @@ import {
   type IBalanceOpResult,
   type ILeaderboardRow,
 } from "@/actions/progression";
+import { passExpFor } from "@/lib/donate/catalog";
 import { LevelBar } from "./LevelBar";
 import { PlayerCardModal } from "./PlayerCardModal";
 import { useProgress } from "@/context/ProgressContext";
@@ -57,11 +58,16 @@ function ProgressRow({ value, target }: { value: number; target: number }) {
   );
 }
 
-function RewardTag({ ovk, exp }: { ovk: number; exp: number }) {
+function RewardTag({ ovk, exp, passExp = 0 }: { ovk: number; exp: number; passExp?: number }) {
   return (
     <span className="flex items-center gap-2 flex-wrap">
       {ovk > 0 && <span className="mission-reward text-px-yellow">+{formatOVK(ovk)} OVK</span>}
       {exp > 0 && <span className="mission-reward text-px-purple">+{exp} EXP</span>}
+      {passExp > 0 && (
+        <span className="mission-reward mission-reward-pass" title="Опыт Сезонного пропуска: начисляется при получении награды, если сезон активен">
+          +{passExp} Pass EXP
+        </span>
+      )}
     </span>
   );
 }
@@ -158,7 +164,7 @@ export function MissionsBoard() {
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <div className="text-sm font-bold text-px-text">{m.title}</div>
-                  <RewardTag ovk={m.rewardOvk} exp={m.rewardExp} />
+                  <RewardTag ovk={m.rewardOvk} exp={m.rewardExp} passExp={passExpFor(m.cycle)} />
                 </div>
                 {isClaimed ? (
                   <span className="mission-claimed">
@@ -222,7 +228,7 @@ export function MissionsBoard() {
                 </div>
                 <div className="mt-2 flex items-center justify-between gap-2">
                   <span className="px-label">Ступень {nextIndex + 1}/{a.tiers.length}</span>
-                  <RewardTag ovk={tier.rewardOvk} exp={tier.rewardExp} />
+                  <RewardTag ovk={tier.rewardOvk} exp={tier.rewardExp} passExp={passExpFor("achievement")} />
                   <Button
                     size="sm"
                     variant={ready ? "gold" : "secondary"}
@@ -267,7 +273,7 @@ export function MissionsBoard() {
             <li>Прокачка: 20 × новый уровень</li>
             <li>Слияние майнеров: 40</li>
             <li>Сбор OVK: 5 + бонус за сумму</li>
-            <li>Миссии и достижения</li>
+            <li>Миссии и достижения (+ Pass EXP сезона)</li>
           </ul>
         </div>
         <div className="mission-card">

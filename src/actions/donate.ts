@@ -6,11 +6,10 @@ import { rpcErrorMessage } from "./rpc-errors";
 import {
   GEM_BOOSTERS,
   SEASON_LEVELS,
-  type IDonateOrder,
-  type IDonatePackage,
+  promoGrantParts,
   type ILootBox,
   type ILootBoxItem,
-  type IPaymentProvider,
+  type IPromoGrant,
   type ISeasonPassView,
   type TBoosterKind,
   type TLootItemType,
@@ -18,7 +17,6 @@ import {
 } from "@/lib/donate/catalog";
 
 const MIGRATION_HINT = "Донат ещё не включён на сервере. Выполните supabase/donate-migration.sql";
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type TRpcError = { code?: string; message?: string } | null;
 
@@ -36,8 +34,6 @@ async function authed() {
 }
 
 export interface IDonateCatalog {
-  providers: IPaymentProvider[];
-  packages: IDonatePackage[];
   boxes: ILootBox[];
   error?: string;
 }
@@ -48,6 +44,17 @@ export interface IDonateOpResult {
   newGems?: number;
   newBalance?: number;
   vipUntil?: string | null;
+}
+
+export interface IPromoRedeemResult extends IDonateOpResult {
+  grant?: IPromoGrant;
+  title?: string;
+}
+
+export interface IPromoActivationView {
+  code: string;
+  activated_at: string;
+  grant: IPromoGrant | null;
 }
 
 export interface ILootOpenResult extends IDonateOpResult {
@@ -61,14 +68,12 @@ const num = (v: unknown) => Number(v ?? 0);
 
 export async function getDonateCatalog(): Promise<IDonateCatalog> {
   const { supabase } = await authed();
-  const [providers, packages, boxes, items] = await Promise.all([
-    supabase.from("payment_providers").select("*").eq("is_enabled", true).order("sort_order"),
-    supabase.from("donate_packages").select("*").eq("is_active", true).order("sort_order"),
+  const [boxes, items] = await Promise.all([
     supabase.from("loot_boxes").select("*").eq("is_active", true).order("sort_order"),
     supabase.from("loot_box_items").select("*").order("weight", { ascending: false }),
   ]);
-  const error = providers.error ?? packages.error ?? boxes.error ?? items.error;
-  if (error) return { providers: [], packages: [], boxes: [], error: describe(error, "Не удалось загрузить магазин доната") };
+  const error = boxes.error ?? items.error;
+  if (error) return { boxes: [], error: describe(error, "Не удалось загрузить магазин доната") };
 
   const itemRows: ILootBoxItem[] = (items.data ?? []).map((r) => ({
     id: num(r.id),
@@ -80,15 +85,6 @@ export async function getDonateCatalog(): Promise<IDonateCatalog> {
   }));
 
   return {
-    providers: (providers.data ?? []).map((r) => ({ ...r, min_amount: num(r.min_amount) })) as IPaymentProvider[],
-    packages: (packages.data ?? []).map((r) => ({
-      ...r,
-      price_uzs: num(r.price_uzs),
-      price_usd: num(r.price_usd),
-      gems_amount: num(r.gems_amount),
-      bonus_gems: num(r.bonus_gems),
-      vip_days: num(r.vip_days),
-    })) as IDonatePackage[],
     boxes: (boxes.data ?? []).map((r) => ({
       ...r,
       price_ovk: num(r.price_ovk),
@@ -96,26 +92,6 @@ export async function getDonateCatalog(): Promise<IDonateCatalog> {
       items: itemRows.filter((i) => i.box_id === num(r.id)),
     })) as ILootBox[],
   };
-}
-
-export async function getMyOrders(): Promise<IDonateOrder[]> {
-  const { supabase, user } = await authed();
-  if (!user) return [];
-  const { data } = await supabase
-    .from("donate_orders")
-    .select("*")
-    .eq("user_id", user.id)
-    .order("created_at", { ascending: false })
-    .limit(10);
-  return (data ?? []).map((r) => ({ ...r, amount: num(r.amount), order_no: num(r.order_no) })) as IDonateOrder[];
-}
-
-export async function getOrderStatus(orderId: string): Promise<IDonateOrder | null> {
-  if (!UUID_RE.test(orderId)) return null;
-  const { supabase, user } = await authed();
-  if (!user) return null;
-  const { data } = await supabase.from("donate_orders").select("*").eq("id", orderId).eq("user_id", user.id).maybeSingle();
-  return data ? ({ ...data, amount: num(data.amount), order_no: num(data.order_no) } as IDonateOrder) : null;
 }
 
 export async function getWallet(): Promise<{ gems: number; vipUntil: string | null } | null> {
@@ -126,27 +102,57 @@ export async function getWallet(): Promise<{ gems: number; vipUntil: string | nu
   return { gems: num(data.gems), vipUntil: (data.vip_until as string | null) ?? null };
 }
 
-export async function redeemPromoCode(code: string): Promise<IDonateOpResult> {
+function toGrant(raw: unknown): IPromoGrant | null {
+  if (!raw || typeof raw !== "object") return null;
+  const g = raw as Record<string, unknown>;
+  return {
+    gems: num(g.gems),
+    ovk: num(g.ovk),
+    vip_days: num(g.vip_days),
+    season_pass: Boolean(g.season_pass),
+    package_title: typeof g.package_title === "string" ? g.package_title : null,
+  };
+}
+
+export async function redeemPromoCode(code: string): Promise<IPromoRedeemResult> {
   const clean = typeof code === "string" ? code.trim().toUpperCase() : "";
   if (!/^[A-Z0-9_-]{3,32}$/.test(clean)) return { success: false, message: "Некорректный промокод" };
   const { supabase, user } = await authed();
   if (!user) return { success: false, message: "Необходимо войти в аккаунт" };
   const { data, error } = await supabase.rpc("redeem_promo", { p_code: clean });
   if (error) return { success: false, message: describe(error, "Не удалось активировать промокод") };
-  const row = data as { gems: number; ovk: number | string; vip_days: number; new_gems: number; new_balance: number | string; vip_until: string | null };
-  const parts = [
-    num(row.gems) > 0 ? `+${num(row.gems)} Gems` : "",
-    num(row.ovk) > 0 ? `+${num(row.ovk)} OVK` : "",
-    num(row.vip_days) > 0 ? `VIP +${num(row.vip_days)} дн.` : "",
-  ].filter(Boolean);
+  const row = (data ?? {}) as { title?: string; new_gems?: number; new_balance?: number | string; vip_until?: string | null };
+  const grant = toGrant(data) ?? { gems: 0, ovk: 0, vip_days: 0, season_pass: false };
+  const parts = promoGrantParts(grant);
   revalidatePath("/donate");
+  revalidatePath("/pass");
+  revalidatePath("/office");
   return {
     success: true,
-    message: `Промокод активирован: ${parts.join(" · ") || "награда получена"}`,
+    message: `Промокод ${clean} активирован: ${parts.join(" · ") || "награда получена"}`,
+    grant,
+    title: row.title || undefined,
     newGems: num(row.new_gems),
     newBalance: num(row.new_balance),
-    vipUntil: row.vip_until,
+    vipUntil: row.vip_until ?? null,
   };
+}
+
+export async function getMyPromoActivations(): Promise<IPromoActivationView[]> {
+  const { supabase, user } = await authed();
+  if (!user) return [];
+  const { data, error } = await supabase
+    .from("promo_activations")
+    .select("*")
+    .eq("user_id", user.id)
+    .order("activated_at", { ascending: false })
+    .limit(20);
+  if (error) return [];
+  return (data ?? []).map((r) => ({
+    code: String(r.code),
+    activated_at: String(r.activated_at),
+    grant: toGrant((r as { granted?: unknown }).granted),
+  }));
 }
 
 export async function buyGemBooster(kind: TBoosterKind): Promise<IDonateOpResult> {
@@ -178,8 +184,6 @@ export async function getSeasonPass(): Promise<{ data?: ISeasonPassView; error?:
         ? {
             ...raw.season,
             pass_price_gems: num(raw.season.pass_price_gems),
-            pass_price_uzs: num(raw.season.pass_price_uzs),
-            pass_price_usd: num(raw.season.pass_price_usd),
             points_per_level: Math.max(1, num(raw.season.points_per_level)),
           }
         : null,

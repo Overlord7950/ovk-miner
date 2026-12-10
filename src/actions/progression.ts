@@ -5,7 +5,8 @@ import { createClient } from "@/lib/supabase/server";
 import { rpcErrorMessage } from "./rpc-errors";
 import { formatOVK } from "@/lib/utils";
 import { awardSeasonPoints } from "@/lib/donate/server";
-import { SEASON_POINTS } from "@/lib/donate/catalog";
+import { SEASON_POINTS, passExpFor } from "@/lib/donate/catalog";
+import { MISSIONS } from "@/lib/game/progression-data";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MIGRATION_MESSAGE = "Прогрессия ещё не включена на сервере. Выполните supabase/progression-migration.sql";
@@ -19,6 +20,7 @@ export interface IBalanceOpResult {
   upgradeLevel?: number;
   amount?: number;
   freedSlot?: number | null;
+  passExp?: number;
 }
 
 export interface IProgressionSnapshot {
@@ -129,21 +131,28 @@ async function runClaim(fn: string, args: Record<string, unknown>, label: string
   };
 }
 
+async function withPassExp(result: IBalanceOpResult, passExp: number): Promise<IBalanceOpResult> {
+  if (!result.success || passExp <= 0) return result;
+  const { user } = await authed();
+  if (!user) return result;
+  const awarded = await awardSeasonPoints(user.id, passExp);
+  if (!awarded) return result;
+  return { ...result, passExp, message: `${result.message} · +${passExp} Pass EXP` };
+}
+
 export async function claimMissionReward(key: string): Promise<IBalanceOpResult> {
   if (typeof key !== "string" || !/^[a-z0-9_]{1,40}$/.test(key)) return { success: false, message: "Некорректная миссия" };
+  const mission = MISSIONS.find((m) => m.key === key);
   const result = await runClaim("claim_mission", { p_key: key }, "Миссия выполнена");
-  if (result.success) {
-    const { user } = await authed();
-    if (user) await awardSeasonPoints(user.id, SEASON_POINTS.mission);
-  }
-  return result;
+  return withPassExp(result, mission ? passExpFor(mission.cycle) : SEASON_POINTS.mission);
 }
 
 export async function claimAchievementReward(key: string, tier: number): Promise<IBalanceOpResult> {
   if (typeof key !== "string" || !/^[a-z0-9_]{1,40}$/.test(key) || !Number.isInteger(tier) || tier < 1 || tier > 20) {
     return { success: false, message: "Некорректное достижение" };
   }
-  return runClaim("claim_achievement", { p_key: key, p_tier: tier }, "Достижение");
+  const result = await runClaim("claim_achievement", { p_key: key, p_tier: tier }, "Достижение");
+  return withPassExp(result, passExpFor("achievement"));
 }
 
 export async function claimLevelReward(level: number): Promise<IBalanceOpResult> {

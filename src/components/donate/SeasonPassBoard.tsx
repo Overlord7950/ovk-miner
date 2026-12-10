@@ -5,18 +5,18 @@ import Link from "next/link";
 import { Check, Crown, Loader2, Lock, Ticket } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useGame } from "@/context/GameContext";
-import { buySeasonPassWithGems, claimSeasonReward, getDonateCatalog, getSeasonPass } from "@/actions/donate";
+import { buySeasonPassWithGems, claimSeasonReward, getSeasonPass } from "@/actions/donate";
 import {
   SEASON_LEVELS,
+  PASS_EXP_REWARDS,
   SEASON_POINTS,
   rewardText,
   seasonLevelFor,
-  type IDonatePackage,
-  type IPaymentProvider,
   type ISeasonPassView,
+  type TRewardType,
 } from "@/lib/donate/catalog";
-import { PaymentModal } from "./PaymentModal";
 import { PixelGem } from "./PixelIcons";
+import { RewardSprite } from "./RewardSprite";
 
 type TNote = { kind: "ok" | "err"; text: string } | null;
 
@@ -26,9 +26,6 @@ export function SeasonPassBoard() {
   const [error, setError] = useState("");
   const [note, setNote] = useState<TNote>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [passPkg, setPassPkg] = useState<IDonatePackage | null>(null);
-  const [providers, setProviders] = useState<IPaymentProvider[]>([]);
-  const [paying, setPaying] = useState(false);
 
   const load = useCallback(async () => {
     const result = await getSeasonPass();
@@ -38,10 +35,6 @@ export function SeasonPassBoard() {
 
   useEffect(() => {
     void load();
-    void getDonateCatalog().then((c) => {
-      setProviders(c.providers);
-      setPassPkg(c.packages.find((p) => p.type === "season_pass") ?? null);
-    });
   }, [load]);
 
   const season = view?.season ?? null;
@@ -145,7 +138,7 @@ export function SeasonPassBoard() {
             </span>
           </div>
           <p className="text-[11px] text-dark-muted">
-            Очки: сбор буфера +{SEASON_POINTS.claimBuffer}, миссия +{SEASON_POINTS.mission}, слияние майнеров +{SEASON_POINTS.merge}
+            Pass EXP: сбор буфера +{SEASON_POINTS.claimBuffer}, слияние майнеров +{SEASON_POINTS.merge}, миссии: день +{PASS_EXP_REWARDS.daily}, неделя +{PASS_EXP_REWARDS.weekly}, месяц +{PASS_EXP_REWARDS.monthly}, достижение +{PASS_EXP_REWARDS.achievement}
           </p>
         </div>
         <div className="flex flex-wrap gap-2 items-center">
@@ -167,12 +160,10 @@ export function SeasonPassBoard() {
                   {season.pass_price_gems}
                 </button>
               )}
-              {passPkg && (
-                <button type="button" className="px-btn px-btn-gold px-btn-sm" onClick={() => setPaying(true)}>
-                  <Crown className="w-4 h-4" />
-                  Купить VIP
-                </button>
-              )}
+              <Link href="/donate" className="px-btn px-btn-gold px-btn-sm" title="VIP-пропуск можно получить по промокоду">
+                <Ticket className="w-4 h-4" />
+                Промокод
+              </Link>
             </>
           )}
           <Link href="/donate" className="px-btn px-btn-secondary px-btn-sm">
@@ -199,6 +190,7 @@ export function SeasonPassBoard() {
               <RewardCell
                 key={`f${lvl}`}
                 text={row ? rewardText(row.free_reward_type, row.free_reward_amount) : "—"}
+                type={row?.free_reward_type ?? "none"}
                 empty={!row || row.free_reward_type === "none"}
                 reached={reached}
                 claimed={progress.claimed_free.includes(lvl)}
@@ -211,6 +203,7 @@ export function SeasonPassBoard() {
                 key={`v${lvl}`}
                 vip
                 text={row ? rewardText(row.vip_reward_type, row.vip_reward_amount) : "—"}
+                type={row?.vip_reward_type ?? "none"}
                 empty={!row || row.vip_reward_type === "none"}
                 reached={reached}
                 claimed={progress.claimed_vip.includes(lvl)}
@@ -223,27 +216,13 @@ export function SeasonPassBoard() {
           })}
         </div>
       </div>
-
-      {paying && passPkg && (
-        <PaymentModal
-          pkg={passPkg}
-          providers={providers}
-          priceOverride={{ uzs: season.pass_price_uzs, usd: season.pass_price_usd }}
-          onClose={() => setPaying(false)}
-          onPaid={(message) => {
-            setPaying(false);
-            setNote({ kind: "ok", text: message });
-            void load();
-            void refreshProfile();
-          }}
-        />
-      )}
     </div>
   );
 }
 
 function RewardCell(props: {
   text: string;
+  type: TRewardType;
   empty: boolean;
   reached: boolean;
   claimed: boolean;
@@ -253,9 +232,10 @@ function RewardCell(props: {
   vip?: boolean;
   onClaim: () => void;
 }) {
-  const { text, empty, reached, claimed, locked, busy, disabled, vip, onClaim } = props;
+  const { text, type, empty, reached, claimed, locked, busy, disabled, vip, onClaim } = props;
   return (
     <div className={cn("sp-cell", vip && "sp-cell-vip", (!reached || locked) && !claimed && "sp-cell-locked", claimed && "sp-cell-claimed")}>
+      <span className="sp-reward-art">{empty ? null : <RewardSprite type={type} size={36} />}</span>
       <span className="sp-reward">{text}</span>
       {empty ? null : claimed ? (
         <Check className="w-4 h-4 text-px-green" aria-label="Получено" />

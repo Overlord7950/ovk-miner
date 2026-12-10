@@ -519,34 +519,42 @@ html[data-motion="off"] .px-sprite-loading {
 }
 
 .office-side {
-  order: -1;
+  order: -2;
   display: flex;
   align-items: stretch;
   gap: 6px;
   min-width: 0;
 }
 
+.office-stats-col {
+  order: -1;
+  min-width: 0;
+}
+
 .office-side-stats {
-  flex: 1 1 auto;
+  width: 100%;
   min-width: 0;
 }
 
 @media (min-width: 1024px) {
   .office-layout {
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: auto minmax(0, 1fr) 212px;
     gap: 16px;
   }
 
-  .office-side {
+  .office-side,
+  .office-stats-col {
     order: 0;
     position: sticky;
     top: 80px;
     align-self: start;
+  }
+
+  .office-side {
     align-items: flex-start;
   }
 
-  .office-side-stats {
-    flex: 0 0 212px;
+  .office-stats-col {
     width: 212px;
   }
 }

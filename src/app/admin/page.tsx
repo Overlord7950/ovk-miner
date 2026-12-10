@@ -20,8 +20,12 @@ import { AdminContentCreator } from "@/components/admin/AdminContentCreator";
 import { AdminGameTools } from "@/components/admin/AdminGameTools";
 import { AdminPlayerTools } from "@/components/admin/AdminPlayerTools";
 import { AdminSecurityLog } from "@/components/admin/AdminSecurityLog";
-import { AdminDonatePanel } from "@/components/admin/donate/AdminDonatePanel";
+import { AdminPromoCodes } from "@/components/admin/donate/AdminPromoCodes";
+import { AdminPackages } from "@/components/admin/donate/AdminPackages";
+import { AdminSeasonPass } from "@/components/admin/donate/AdminSeasonPass";
+import { AdminLootBoxes } from "@/components/admin/donate/AdminLootBoxes";
 import { AdminPlayerDonate } from "@/components/admin/donate/AdminPlayerDonate";
+import { cn } from "@/lib/utils";
 import {
   Shield,
   Users,
@@ -40,7 +44,29 @@ import {
   AlertTriangle,
   Music,
   Link as LinkIcon,
+  Ticket,
+  Gift,
+  Box,
+  Sparkles,
+  Settings,
+  ShieldAlert,
 } from "lucide-react";
+
+type TAdminTab = "players" | "promo" | "season" | "boxes" | "content" | "game" | "security";
+
+const ADMIN_TABS: { key: TAdminTab; label: string; icon: typeof Users }[] = [
+  { key: "players", label: "Игроки", icon: Users },
+  { key: "promo", label: "Промокоды и донат", icon: Gift },
+  { key: "season", label: "Сезонный пропуск", icon: Ticket },
+  { key: "boxes", label: "Кейсы и пакеты", icon: Box },
+  { key: "content", label: "Контент", icon: Sparkles },
+  { key: "game", label: "Игра и музыка", icon: Settings },
+  { key: "security", label: "Безопасность", icon: ShieldAlert },
+];
+
+function isAdminTab(value: string): value is TAdminTab {
+  return ADMIN_TABS.some((t) => t.key === value);
+}
 
 interface Player {
   id: string;
@@ -86,6 +112,17 @@ export default function AdminPage() {
   const [musicSaving, setMusicSaving] = useState(false);
   const [musicError, setMusicError] = useState("");
   const [musicSuccess, setMusicSuccess] = useState("");
+  const [tab, setTab] = useState<TAdminTab>("players");
+
+  useEffect(() => {
+    const hash = window.location.hash.replace("#", "");
+    if (isAdminTab(hash)) setTab(hash);
+  }, []);
+
+  const selectTab = (next: TAdminTab) => {
+    setTab(next);
+    window.history.replaceState(null, "", `#${next}`);
+  };
 
   const loadPlayers = useCallback(async () => {
     setLoading(true);
@@ -279,11 +316,52 @@ export default function AdminPage() {
       </header>
 
       <main className="max-w-7xl mx-auto px-4 py-8">
-        <AdminContentCreator />
+        <nav className="adm-nav" aria-label="Разделы админ-панели">
+          {ADMIN_TABS.map((t) => {
+            const Icon = t.icon;
+            return (
+              <button
+                key={t.key}
+                type="button"
+                className={cn("px-tab", tab === t.key && "px-tab-active")}
+                aria-current={tab === t.key ? "page" : undefined}
+                onClick={() => selectTab(t.key)}
+              >
+                <Icon className="w-4 h-4" />
+                {t.label}
+              </button>
+            );
+          })}
+        </nav>
 
-        <AdminDonatePanel />
+        {tab === "promo" && (
+          <section className="mb-8 px-panel p-6">
+            <h2 className="px-title text-[10px] mb-1">Промокоды и донат</h2>
+            <p className="text-xs text-gray-400 mb-4">
+              Промокод — единственный способ получить Gems, VIP, VIP-пропуск и наборы. Внешние платёжные шлюзы отключены.
+            </p>
+            <AdminPromoCodes />
+          </section>
+        )}
+        {tab === "season" && (
+          <section className="mb-8 px-panel p-6">
+            <h2 className="px-title text-[10px] mb-4">Сезонный пропуск</h2>
+            <AdminSeasonPass />
+          </section>
+        )}
+        {tab === "boxes" && (
+          <section className="mb-8 px-panel p-6 space-y-8">
+            <h2 className="px-title text-[10px]">Кейсы и пакеты</h2>
+            <AdminLootBoxes />
+            <AdminPackages />
+          </section>
+        )}
+        {tab === "content" && <AdminContentCreator />}
+        {tab === "security" && <AdminSecurityLog />}
+
+        {tab === "game" && (
+        <>
         <AdminGameTools />
-        <AdminSecurityLog />
 
         <div className="mb-8 px-panel p-6">
           <div className="flex items-center gap-3 mb-4">
@@ -360,7 +438,11 @@ export default function AdminPage() {
             </Button>
           </div>
         </div>
+        </>
+        )}
 
+        {tab === "players" && (
+        <>
         <div className="mb-6">
           <div className="flex items-center gap-4 mb-4">
             <div className="flex items-center gap-2 text-gray-300">
@@ -591,6 +673,8 @@ export default function AdminPage() {
             </div>
           )}
         </div>
+        </>
+        )}
       </main>
 
       {selectedPlayer && (

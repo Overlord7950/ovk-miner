@@ -2,119 +2,104 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Crown, Gift, Loader2, Package, Rocket, Ticket } from "lucide-react";
+import { CheckCircle2, Crown, Loader2, Rocket, Ticket } from "lucide-react";
 import { cn, formatOVK } from "@/lib/utils";
 import { useGame } from "@/context/GameContext";
 import {
   buyGemBooster,
-  getDonateCatalog,
-  getOrderStatus,
+  getMyPromoActivations,
   redeemPromoCode,
-  type IDonateCatalog,
+  type IPromoActivationView,
 } from "@/actions/donate";
 import {
   GEM_BOOSTERS,
   VIP_BUFFER_BONUS_PERCENT,
   VIP_EXP_BONUS_PERCENT,
-  formatMoney,
   isVipActive,
-  type IDonatePackage,
+  promoGrantParts,
+  type IPromoGrant,
   type TBoosterKind,
 } from "@/lib/donate/catalog";
-import { PaymentModal } from "./PaymentModal";
 import { PixelGem, VipBadge } from "./PixelIcons";
+import { RewardSprite, type TSpriteKey } from "./RewardSprite";
 
-type TTab = "gems" | "vip" | "bundles" | "boosters" | "promo";
+type TTab = "promo" | "boosters";
 
-const TABS: { key: TTab; label: string; icon: typeof Gift }[] = [
-  { key: "gems", label: "Gems", icon: Gift },
-  { key: "vip", label: "VIP", icon: Crown },
-  { key: "bundles", label: "Наборы", icon: Package },
-  { key: "boosters", label: "Бустеры", icon: Rocket },
+const TABS: { key: TTab; label: string; icon: typeof Ticket }[] = [
   { key: "promo", label: "Промокод", icon: Ticket },
+  { key: "boosters", label: "Бустеры за Gems", icon: Rocket },
 ];
 
-type TNote = { kind: "ok" | "err" | "wait"; text: string } | null;
+const PERKS: { sprite: TSpriteKey; text: string }[] = [
+  { sprite: "gems", text: "Gems — для бустеров и кейсов" },
+  { sprite: "vip_days", text: `VIP: +${VIP_BUFFER_BONUS_PERCENT}% OVK и +${VIP_EXP_BONUS_PERCENT}% EXP` },
+  { sprite: "pass", text: "VIP-дорожка Сезонного пропуска" },
+  { sprite: "ovk", text: "OVK сразу на баланс" },
+  { sprite: "package", text: "Бонусные наборы" },
+];
+
+type TNote = { kind: "ok" | "err"; text: string } | null;
+
+interface IPromoSuccess {
+  code: string;
+  title?: string;
+  grant: IPromoGrant;
+}
+
+function grantItems(g: IPromoGrant): { sprite: TSpriteKey; text: string }[] {
+  const items: ({ sprite: TSpriteKey; text: string } | null)[] = [
+    g.package_title ? { sprite: "package", text: `Набор «${g.package_title}»` } : null,
+    g.gems > 0 ? { sprite: "gems", text: `+${g.gems.toLocaleString("ru-RU")} Gems` } : null,
+    g.ovk > 0 ? { sprite: "ovk", text: `+${formatOVK(g.ovk)} OVK` } : null,
+    g.vip_days > 0 ? { sprite: "vip_days", text: `VIP +${g.vip_days} дн.` } : null,
+    g.season_pass ? { sprite: "pass", text: "VIP-дорожка пропуска открыта" } : null,
+  ];
+  return items.filter((v): v is { sprite: TSpriteKey; text: string } => v !== null);
+}
 
 export function DonateBoard() {
   const { profile, updateProfile, refreshProfile } = useGame();
-  const [catalog, setCatalog] = useState<IDonateCatalog | null>(null);
-  const [tab, setTab] = useState<TTab>("gems");
-  const [buying, setBuying] = useState<IDonatePackage | null>(null);
+  const [tab, setTab] = useState<TTab>("promo");
   const [note, setNote] = useState<TNote>(null);
   const [promo, setPromo] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
+  const [success, setSuccess] = useState<IPromoSuccess | null>(null);
+  const [history, setHistory] = useState<IPromoActivationView[]>([]);
 
   const gems = Number(profile?.gems ?? 0);
   const vipUntil = profile?.vip_until ?? null;
 
-  const load = useCallback(async () => {
-    const data = await getDonateCatalog();
-    setCatalog(data);
+  const loadHistory = useCallback(async () => {
+    setHistory(await getMyPromoActivations());
   }, []);
 
   useEffect(() => {
-    void load();
-  }, [load]);
-
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
     const hash = window.location.hash.replace("#", "") as TTab;
     if (TABS.some((t) => t.key === hash)) setTab(hash);
-    if (params.get("canceled")) {
-      setNote({ kind: "err", text: "Оплата отменена" });
-      return;
-    }
-    const orderId = params.get("order");
-    if (!orderId) return;
-    setNote({ kind: "wait", text: "Проверяем оплату заказа..." });
-    let tries = 0;
-    let stopped = false;
-    const tick = async () => {
-      if (stopped) return;
-      tries += 1;
-      const order = await getOrderStatus(orderId);
-      if (order?.status === "paid") {
-        setNote({ kind: "ok", text: "Оплата получена — награда начислена!" });
-        void refreshProfile();
-        return;
-      }
-      if (order && (order.status === "canceled" || order.status === "failed")) {
-        setNote({ kind: "err", text: "Платёж не прошёл или был отменён" });
-        return;
-      }
-      if (tries >= 40) {
-        setNote({ kind: "wait", text: "Платёж ещё обрабатывается. Награда придёт автоматически после подтверждения" });
-        return;
-      }
-      window.setTimeout(() => void tick(), 3000);
-    };
-    void tick();
-    return () => {
-      stopped = true;
-    };
-  }, [refreshProfile]);
-
-  const handlePaid = (message: string) => {
-    setBuying(null);
-    setNote({ kind: "ok", text: message });
-    void refreshProfile();
-  };
+    void loadHistory();
+  }, [loadHistory]);
 
   const handlePromo = async (e: React.FormEvent) => {
     e.preventDefault();
+    const code = promo.trim().toUpperCase();
     setBusy("promo");
-    const result = await redeemPromoCode(promo);
+    setNote(null);
+    setSuccess(null);
+    const result = await redeemPromoCode(code);
     setBusy(null);
-    setNote({ kind: result.success ? "ok" : "err", text: result.message });
-    if (result.success) {
-      setPromo("");
-      updateProfile({
-        ...(result.newGems !== undefined ? { gems: result.newGems } : {}),
-        ...(result.newBalance !== undefined ? { balance_ovk: result.newBalance } : {}),
-        ...(result.vipUntil !== undefined ? { vip_until: result.vipUntil } : {}),
-      });
+    if (!result.success) {
+      setNote({ kind: "err", text: result.message });
+      return;
     }
+    setPromo("");
+    setSuccess({ code, title: result.title, grant: result.grant ?? { gems: 0, ovk: 0, vip_days: 0, season_pass: false } });
+    updateProfile({
+      ...(result.newGems !== undefined ? { gems: result.newGems } : {}),
+      ...(result.newBalance !== undefined ? { balance_ovk: result.newBalance } : {}),
+      ...(result.vipUntil !== undefined ? { vip_until: result.vipUntil } : {}),
+    });
+    void refreshProfile();
+    void loadHistory();
   };
 
   const handleBooster = async (kind: TBoosterKind) => {
@@ -131,15 +116,6 @@ export function DonateBoard() {
     }
   };
 
-  const packages = catalog?.packages ?? [];
-  const byTab: Record<TTab, IDonatePackage[]> = {
-    gems: packages.filter((p) => p.type === "gems"),
-    vip: packages.filter((p) => p.type === "vip"),
-    bundles: packages.filter((p) => p.type === "bundle" || p.type === "season_pass"),
-    boosters: [],
-    promo: [],
-  };
-
   return (
     <div className="dn-page">
       <div className="dn-head">
@@ -149,7 +125,7 @@ export function DonateBoard() {
           </span>
           <div>
             <h1 className="px-title text-[12px] md:text-[14px]">Донат</h1>
-            <p className="text-dark-muted text-xs mt-1">Gems, VIP, наборы и промокоды</p>
+            <p className="text-dark-muted text-xs mt-1">Пополнение только через промокоды</p>
           </div>
         </div>
         <div className="dn-wallet">
@@ -169,9 +145,6 @@ export function DonateBoard() {
         </div>
       </div>
 
-      {note && <div className={cn("dn-note", `dn-note-${note.kind}`)}>{note.text}</div>}
-      {catalog?.error && <div className="dn-note dn-note-err">{catalog.error}</div>}
-
       <div className="dn-tabs" role="tablist">
         {TABS.map((t) => {
           const Icon = t.icon;
@@ -182,7 +155,10 @@ export function DonateBoard() {
               role="tab"
               aria-selected={tab === t.key}
               className={cn("px-tab", tab === t.key && "px-tab-active")}
-              onClick={() => setTab(t.key)}
+              onClick={() => {
+                setTab(t.key);
+                setNote(null);
+              }}
             >
               <Icon className="w-4 h-4" />
               {t.label}
@@ -191,34 +167,89 @@ export function DonateBoard() {
         })}
       </div>
 
-      {!catalog && (
-        <div className="flex justify-center py-10">
-          <Loader2 className="w-6 h-6 animate-spin text-px-cyan" />
+      {note && <div className={cn("dn-note", `dn-note-${note.kind}`)}>{note.text}</div>}
+
+      {tab === "promo" && (
+        <div className="space-y-4">
+          <div className="dn-promo-hero">
+            <div className="px-label">Введите промокод, чтобы получить награду</div>
+            <form className="dn-promo" onSubmit={handlePromo}>
+              <input
+                className="dn-input"
+                value={promo}
+                onChange={(e) => setPromo(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ""))}
+                placeholder="ПРОМОКОД"
+                maxLength={32}
+                aria-label="Промокод"
+                autoComplete="off"
+              />
+              <button type="submit" className="px-btn px-btn-gold px-btn-md" disabled={busy !== null || promo.trim().length < 3}>
+                {busy === "promo" ? <Loader2 className="w-4 h-4 animate-spin" /> : <Ticket className="w-4 h-4" />}
+                Активировать
+              </button>
+            </form>
+            <div className="dn-promo-perks">
+              {PERKS.map((p) => (
+                <div key={p.sprite} className="dn-promo-perk">
+                  <RewardSprite type={p.sprite} size={24} />
+                  <span>{p.text}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {success && (
+            <div className="dn-promo-result" role="status">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-px-green" />
+                <span className="dn-promo-result-title">
+                  Промокод {success.code} активирован{success.title ? ` — ${success.title}` : ""}
+                </span>
+              </div>
+              <div className="dn-promo-grants">
+                {grantItems(success.grant).map((g) => (
+                  <span key={g.text} className="dn-promo-grant">
+                    <RewardSprite type={g.sprite} size={28} />
+                    {g.text}
+                  </span>
+                ))}
+              </div>
+              {success.grant.season_pass && (
+                <Link href="/pass" className="px-btn px-btn-purple px-btn-sm w-fit">
+                  <Crown className="w-4 h-4" />
+                  Открыть пропуск
+                </Link>
+              )}
+            </div>
+          )}
+
+          {isVipActive(vipUntil) && (
+            <div className="dn-note">VIP активен до {new Date(vipUntil as string).toLocaleString("ru-RU")}.</div>
+          )}
+
+          {history.length > 0 && (
+            <div className="mission-card">
+              <div className="px-label mb-2">Мои промокоды</div>
+              <ul className="dn-promo-history">
+                {history.map((h) => (
+                  <li key={h.code} className="flex flex-wrap gap-2">
+                    <span className="font-mono text-px-text">{h.code}</span>
+                    <span>{new Date(h.activated_at).toLocaleDateString("ru-RU")}</span>
+                    {h.grant && <span>{promoGrantParts(h.grant).join(" · ")}</span>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       )}
 
-      {catalog && tab === "vip" && (
-        <div className="dn-note">
-          VIP даёт +{VIP_BUFFER_BONUS_PERCENT}% OVK к каждому сбору буфера, +{VIP_EXP_BONUS_PERCENT}% EXP и авто-сбор буфера, пока игра открыта.
-          {isVipActive(vipUntil) && <> Активен до {new Date(vipUntil as string).toLocaleString("ru-RU")}.</>}
-        </div>
-      )}
-
-      {catalog && (tab === "gems" || tab === "vip" || tab === "bundles") && (
-        <div className="dn-grid">
-          {byTab[tab].map((pkg) => (
-            <PackageCard key={pkg.id} pkg={pkg} onBuy={() => setBuying(pkg)} />
-          ))}
-          {byTab[tab].length === 0 && <p className="text-dark-muted text-sm col-span-full">Пока нет предложений</p>}
-        </div>
-      )}
-
-      {catalog && tab === "boosters" && (
+      {tab === "boosters" && (
         <div className="dn-grid">
           {GEM_BOOSTERS.map((b) => (
             <div key={b.kind} className="dn-card">
               <div className="dn-card-art">
-                <Rocket className="w-8 h-8 text-px-green" />
+                <RewardSprite type={b.kind === "parts_pack" ? "parts" : "booster"} size={40} />
               </div>
               <div className="dn-card-title">{b.title}</div>
               <div className="dn-card-desc">{b.description}</div>
@@ -235,60 +266,6 @@ export function DonateBoard() {
           ))}
         </div>
       )}
-
-      {catalog && tab === "promo" && (
-        <form className="dn-promo" onSubmit={handlePromo}>
-          <input
-            className="dn-input"
-            value={promo}
-            onChange={(e) => setPromo(e.target.value.toUpperCase())}
-            placeholder="ПРОМОКОД"
-            maxLength={32}
-            aria-label="Промокод"
-          />
-          <button type="submit" className="px-btn px-btn-gold px-btn-md" disabled={busy !== null || promo.trim().length < 3}>
-            {busy === "promo" ? <Loader2 className="w-4 h-4 animate-spin" /> : <Ticket className="w-4 h-4" />}
-            OK
-          </button>
-        </form>
-      )}
-
-      {buying && catalog && (
-        <PaymentModal pkg={buying} providers={catalog.providers} onClose={() => setBuying(null)} onPaid={handlePaid} />
-      )}
-    </div>
-  );
-}
-
-function PackageCard({ pkg, onBuy }: { pkg: IDonatePackage; onBuy: () => void }) {
-  return (
-    <div className={cn("dn-card", pkg.is_popular && "dn-card-popular")}>
-      {pkg.is_popular && <span className="dn-ribbon">Хит</span>}
-      <div className="dn-card-art">
-        {pkg.type === "vip" ? (
-          <Crown className="w-9 h-9 text-px-yellow" />
-        ) : pkg.type === "season_pass" ? (
-          <Ticket className="w-9 h-9 text-px-purple" />
-        ) : (
-          <PixelGem size={40} />
-        )}
-      </div>
-      <div className="dn-card-title">{pkg.title}</div>
-      {pkg.gems_amount > 0 && (
-        <div className="dn-amount">
-          {pkg.gems_amount.toLocaleString("ru-RU")} Gems
-          {pkg.bonus_gems > 0 && <span className="dn-bonus"> +{pkg.bonus_gems}</span>}
-        </div>
-      )}
-      {pkg.vip_days > 0 && <div className="dn-bonus">VIP {pkg.vip_days} дн.</div>}
-      {pkg.description && <div className="dn-card-desc">{pkg.description}</div>}
-      <div className="dn-price">
-        {pkg.price_uzs > 0 && <span>{formatMoney(pkg.price_uzs, "UZS")}</span>}
-        {pkg.price_usd > 0 && <span className="dn-price-alt">{formatMoney(pkg.price_usd, "USD")}</span>}
-      </div>
-      <button type="button" className="px-btn px-btn-primary px-btn-sm w-full" onClick={onBuy}>
-        Купить
-      </button>
     </div>
   );
 }

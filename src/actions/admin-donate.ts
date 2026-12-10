@@ -3,25 +3,22 @@
 import { revalidatePath } from "next/cache";
 import { getVerifiedAdmin } from "@/lib/admin/guard";
 import { getServiceSupabase } from "@/lib/admin/service";
-import { completeOrder, isUuid, revokeOrder } from "@/lib/donate/server";
+import { isUuid } from "@/lib/donate/server";
 import {
   LOOT_BOX_COLORS,
   LOOT_ITEM_TYPES,
-  ORDER_STATUSES,
   PACKAGE_TYPES,
+  PROMO_REWARD_KINDS,
   REWARD_TYPES,
   SEASON_LEVELS,
-  isProviderId,
-  type IDonateOrder,
   type IDonatePackage,
   type ILootBox,
   type ILootBoxItem,
-  type IPaymentProvider,
   type IPromoCode,
+  type IPromoGrant,
   type ISeason,
   type ISeasonLevel,
-  type TOrderStatus,
-  type TPaymentProviderId,
+  type TPromoRewardKind,
 } from "@/lib/donate/catalog";
 
 export interface IAdminDonateResult {
@@ -33,6 +30,7 @@ export interface IAdminDonateResult {
 type TDbError = { code?: string; message?: string } | null;
 
 const MIGRATION = "Выполните supabase/donate-migration.sql в Supabase SQL Editor";
+const PROMO_MIGRATION = "Выполните supabase/promo-only-migration.sql в Supabase SQL Editor";
 const DENIED: IAdminDonateResult = { success: false, error: "Нет доступа администратора" };
 
 function dbError(error: TDbError, fallback: string): string {
@@ -71,121 +69,17 @@ function text(value: unknown, min: number, max: number): string | null {
 
 const n = (v: unknown) => Number(v ?? 0);
 
-export async function adminGetProviders(): Promise<{ rows: IPaymentProvider[]; error?: string } | null> {
-  if (!(await getVerifiedAdmin())) return null;
-  const { data, error } = await getServiceSupabase().from("payment_providers").select("*").order("sort_order");
-  if (error) return { rows: [], error: dbError(error, "Не удалось загрузить шлюзы") };
-  return { rows: (data ?? []).map((r) => ({ ...r, min_amount: n(r.min_amount) })) as IPaymentProvider[] };
-}
-
-export async function adminUpdateProvider(
-  id: TPaymentProviderId,
-  patch: { is_enabled?: boolean; min_amount?: number; sort_order?: number; name?: string }
-): Promise<IAdminDonateResult> {
-  if (!(await getVerifiedAdmin())) return DENIED;
-  if (!isProviderId(id)) return { success: false, error: "Неизвестный шлюз" };
-  const update: Record<string, unknown> = {};
-  if (typeof patch.is_enabled === "boolean") update.is_enabled = patch.is_enabled;
-  if (patch.min_amount !== undefined) {
-    const v = dec(patch.min_amount, 0, 1e9);
-    if (v === null) return { success: false, error: "Некорректная минимальная сумма" };
-    update.min_amount = v;
-  }
-  if (patch.sort_order !== undefined) {
-    const v = int(patch.sort_order, -1000, 1000);
-    if (v === null) return { success: false, error: "Некорректный порядок" };
-    update.sort_order = v;
-  }
-  if (patch.name !== undefined) {
-    const v = text(patch.name, 2, 40);
-    if (!v) return { success: false, error: "Название: 2–40 символов" };
-    update.name = v;
-  }
-  const { error } = await getServiceSupabase().from("payment_providers").update(update).eq("id", id);
-  if (error) return { success: false, error: dbError(error, "Не удалось сохранить шлюз") };
-  return done("Шлюз сохранён");
-}
-
-export interface IAdminOrderRow extends IDonateOrder {
-  username: string | null;
-  package_title: string | null;
-}
-
-export async function adminListOrders(filter: {
-  status?: TOrderStatus | "";
-  provider?: TPaymentProviderId | "";
-  search?: string;
-  page?: number;
-}): Promise<{ rows: IAdminOrderRow[]; total: number; error?: string } | null> {
-  if (!(await getVerifiedAdmin())) return null;
-  const supabase = getServiceSupabase();
-  const page = int(filter.page ?? 1, 1, 100000) ?? 1;
-  const pageSize = 25;
-  let query = supabase.from("donate_orders").select("*", { count: "exact" });
-  if (filter.status && ORDER_STATUSES.includes(filter.status)) query = query.eq("status", filter.status);
-  if (filter.provider && isProviderId(filter.provider)) query = query.eq("provider", filter.provider);
-  const search = (filter.search ?? "").trim();
-  if (search) {
-    if (isUuid(search)) query = query.or(`id.eq.${search},user_id.eq.${search}`);
-    else if (/^\d{1,12}$/.test(search)) query = query.eq("order_no", Number(search));
-    else query = query.eq("provider_tx_id", search);
-  }
-  const { data, error, count } = await query
-    .order("created_at", { ascending: false })
-    .range((page - 1) * pageSize, page * pageSize - 1);
-  if (error) return { rows: [], total: 0, error: dbError(error, "Не удалось загрузить заказы") };
-
-  const rows = (data ?? []) as Record<string, unknown>[];
-  const userIds = Array.from(new Set(rows.map((r) => String(r.user_id))));
-  const pkgIds = Array.from(new Set(rows.map((r) => Number(r.package_id))));
-  const [profiles, packages] = await Promise.all([
-    userIds.length ? supabase.from("profiles").select("id, username").in("id", userIds) : Promise.resolve({ data: [] }),
-    pkgIds.length ? supabase.from("donate_packages").select("id, title").in("id", pkgIds) : Promise.resolve({ data: [] }),
-  ]);
-  const names = new Map((profiles.data ?? []).map((p: { id: string; username: string | null }) => [p.id, p.username]));
-  const titles = new Map((packages.data ?? []).map((p: { id: number; title: string }) => [p.id, p.title]));
-
-  return {
-    total: count ?? 0,
-    rows: rows.map((r) => ({
-      ...(r as unknown as IDonateOrder),
-      amount: n(r.amount),
-      order_no: n(r.order_no),
-      username: names.get(String(r.user_id)) ?? null,
-      package_title: titles.get(Number(r.package_id)) ?? null,
-    })),
-  };
-}
-
-export async function adminConfirmOrder(orderId: string): Promise<IAdminDonateResult> {
-  const admin = await getVerifiedAdmin();
-  if (!admin) return DENIED;
-  if (!isUuid(orderId)) return { success: false, error: "Некорректный заказ" };
-  try {
-    const result = await completeOrder(orderId, `manual:${admin.userId.slice(0, 8)}`);
-    return done(result.alreadyPaid ? "Заказ уже был оплачен" : "Оплата подтверждена, награда начислена");
-  } catch (err) {
-    return { success: false, error: err instanceof Error ? err.message : "Не удалось подтвердить" };
-  }
-}
-
-export async function adminCancelOrder(orderId: string): Promise<IAdminDonateResult> {
-  if (!(await getVerifiedAdmin())) return DENIED;
-  if (!isUuid(orderId)) return { success: false, error: "Некорректный заказ" };
-  try {
-    await revokeOrder(orderId, "admin");
-    return done("Заказ отменён");
-  } catch (err) {
-    return { success: false, error: err instanceof Error ? err.message : "Не удалось отменить" };
-  }
-}
-
 export async function adminListPackages(): Promise<{ rows: IDonatePackage[]; error?: string } | null> {
   if (!(await getVerifiedAdmin())) return null;
   const { data, error } = await getServiceSupabase().from("donate_packages").select("*").order("sort_order");
-  if (error) return { rows: [], error: dbError(error, "Не удалось загрузить пакеты") };
+  if (error) return { rows: [], error: dbError(error, "Не удалось загрузить наборы") };
   return {
-    rows: (data ?? []).map((r) => ({ ...r, price_uzs: n(r.price_uzs), price_usd: n(r.price_usd) })) as IDonatePackage[],
+    rows: (data ?? []).map((r) => ({
+      ...r,
+      gems_amount: n(r.gems_amount),
+      bonus_gems: n(r.bonus_gems),
+      vip_days: n(r.vip_days),
+    })) as IDonatePackage[],
   };
 }
 
@@ -193,17 +87,16 @@ export async function adminSavePackage(draft: Partial<IDonatePackage>): Promise<
   if (!(await getVerifiedAdmin())) return DENIED;
   const title = text(draft.title, 2, 60);
   if (!title) return { success: false, error: "Название: 2–60 символов" };
-  if (!draft.type || !PACKAGE_TYPES.includes(draft.type)) return { success: false, error: "Некорректный тип пакета" };
+  if (!draft.type || !PACKAGE_TYPES.includes(draft.type)) return { success: false, error: "Некорректный тип набора" };
   const gems = int(draft.gems_amount ?? 0, 0, 10_000_000);
   const bonus = int(draft.bonus_gems ?? 0, 0, 10_000_000);
   const vip = int(draft.vip_days ?? 0, 0, 3650);
-  const uzs = dec(draft.price_uzs ?? 0, 0, 1e11);
-  const usd = dec(draft.price_usd ?? 0, 0, 1e7);
   const sort = int(draft.sort_order ?? 0, -1000, 100000);
-  if (gems === null || bonus === null || vip === null || uzs === null || usd === null || sort === null) {
+  if (gems === null || bonus === null || vip === null || sort === null) {
     return { success: false, error: "Проверьте числовые поля" };
   }
-  if (uzs <= 0 && usd <= 0) return { success: false, error: "Укажите цену хотя бы в одной валюте" };
+  const includesPass = draft.type === "season_pass" ? true : Boolean(draft.includes_pass);
+  if (gems + bonus === 0 && vip === 0 && !includesPass) return { success: false, error: "Набор должен что-то давать" };
   const row = {
     title,
     description: typeof draft.description === "string" ? draft.description.trim().slice(0, 200) : "",
@@ -211,9 +104,7 @@ export async function adminSavePackage(draft: Partial<IDonatePackage>): Promise<
     gems_amount: gems,
     bonus_gems: bonus,
     vip_days: vip,
-    includes_pass: draft.type === "season_pass" ? true : Boolean(draft.includes_pass),
-    price_uzs: uzs,
-    price_usd: usd,
+    includes_pass: includesPass,
     is_active: draft.is_active !== false,
     is_popular: Boolean(draft.is_popular),
     sort_order: sort,
@@ -223,38 +114,76 @@ export async function adminSavePackage(draft: Partial<IDonatePackage>): Promise<
   const { error } = id
     ? await supabase.from("donate_packages").update(row).eq("id", id)
     : await supabase.from("donate_packages").insert(row);
-  if (error) return { success: false, error: dbError(error, "Не удалось сохранить пакет") };
-  return done(id ? "Пакет обновлён" : "Пакет создан");
+  if (error) return { success: false, error: dbError(error, "Не удалось сохранить набор") };
+  return done(id ? "Набор обновлён" : "Набор создан");
+}
+
+function normalizePromo(r: Record<string, unknown>): IPromoCode {
+  return {
+    code: String(r.code),
+    title: typeof r.title === "string" ? r.title : "",
+    gems: n(r.gems),
+    ovk: n(r.ovk),
+    vip_days: n(r.vip_days),
+    season_pass: Boolean(r.season_pass),
+    package_id: r.package_id === null || r.package_id === undefined ? null : n(r.package_id),
+    max_activations: r.max_activations === null || r.max_activations === undefined ? null : n(r.max_activations),
+    activations: n(r.activations),
+    expires_at: (r.expires_at as string | null) ?? null,
+    is_active: Boolean(r.is_active),
+    created_at: typeof r.created_at === "string" ? r.created_at : undefined,
+  };
 }
 
 export async function adminListPromos(): Promise<{ rows: IPromoCode[]; error?: string } | null> {
   if (!(await getVerifiedAdmin())) return null;
-  const { data, error } = await getServiceSupabase().from("promo_codes").select("*").order("created_at", { ascending: false }).limit(200);
+  const { data, error } = await getServiceSupabase().from("promo_codes").select("*").order("created_at", { ascending: false }).limit(300);
   if (error) return { rows: [], error: dbError(error, "Не удалось загрузить промокоды") };
-  return { rows: (data ?? []).map((r) => ({ ...r, ovk: n(r.ovk) })) as IPromoCode[] };
+  return { rows: (data ?? []).map((r) => normalizePromo(r as Record<string, unknown>)) };
 }
 
-export async function adminSavePromo(draft: {
+export interface IAdminPromoDraft {
   code: string;
-  gems: number;
-  ovk: number;
-  vip_days: number;
+  title: string;
+  kind: TPromoRewardKind;
+  amount: number;
+  package_id: number | null;
   max_activations: number | null;
   expires_at: string | null;
   is_active: boolean;
-}): Promise<IAdminDonateResult> {
+}
+
+export async function adminSavePromo(draft: IAdminPromoDraft): Promise<IAdminDonateResult> {
   if (!(await getVerifiedAdmin())) return DENIED;
   const code = typeof draft.code === "string" ? draft.code.trim().toUpperCase() : "";
   if (!/^[A-Z0-9_-]{3,32}$/.test(code)) return { success: false, error: "Код: 3–32 символа A-Z, 0-9, _ или -" };
-  const gems = int(draft.gems ?? 0, 0, 10_000_000);
-  const ovk = Number(draft.ovk ?? 0);
-  const vip = int(draft.vip_days ?? 0, 0, 365);
-  const max = draft.max_activations === null || draft.max_activations === undefined || Number(draft.max_activations) === 0
-    ? null
-    : int(draft.max_activations, 1, 10_000_000);
-  if (gems === null || vip === null || !Number.isFinite(ovk) || ovk < 0 || ovk > 1e13) return { success: false, error: "Проверьте награды" };
-  if (draft.max_activations && max === null) return { success: false, error: "Некорректный лимит активаций" };
-  if (gems === 0 && ovk === 0 && vip === 0) return { success: false, error: "Промокод должен что-то давать" };
+  const title = typeof draft.title === "string" ? draft.title.trim().slice(0, 60) : "";
+  if (!PROMO_REWARD_KINDS.some((k) => k.kind === draft.kind)) return { success: false, error: "Выберите тип награды" };
+
+  const reward = { gems: 0, ovk: 0, vip_days: 0, season_pass: false, package_id: null as number | null };
+  if (draft.kind === "gems") {
+    const v = int(draft.amount, 1, 10_000_000);
+    if (v === null) return { success: false, error: "Gems: целое число от 1 до 10 000 000" };
+    reward.gems = v;
+  } else if (draft.kind === "vip") {
+    const v = int(draft.amount, 1, 365);
+    if (v === null) return { success: false, error: "VIP: от 1 до 365 дней" };
+    reward.vip_days = v;
+  } else if (draft.kind === "ovk") {
+    const v = dec(draft.amount, 0.01, 1e13);
+    if (v === null) return { success: false, error: "OVK: число больше 0" };
+    reward.ovk = v;
+  } else if (draft.kind === "season_pass") {
+    reward.season_pass = true;
+  } else {
+    const v = int(draft.package_id, 1, 1e9);
+    if (v === null) return { success: false, error: "Выберите набор" };
+    reward.package_id = v;
+  }
+
+  const rawMax = draft.max_activations;
+  const max = rawMax === null || rawMax === undefined || Number(rawMax) === 0 ? null : int(rawMax, 1, 10_000_000);
+  if (rawMax && max === null) return { success: false, error: "Некорректный лимит активаций" };
   let expires: string | null = null;
   if (draft.expires_at) {
     const at = Date.parse(draft.expires_at);
@@ -263,8 +192,14 @@ export async function adminSavePromo(draft: {
   }
   const { error } = await getServiceSupabase()
     .from("promo_codes")
-    .upsert({ code, gems, ovk, vip_days: vip, max_activations: max, expires_at: expires, is_active: draft.is_active !== false }, { onConflict: "code" });
-  if (error) return { success: false, error: dbError(error, "Не удалось сохранить промокод") };
+    .upsert(
+      { code, title, ...reward, max_activations: max, expires_at: expires, is_active: draft.is_active !== false },
+      { onConflict: "code" }
+    );
+  if (error) {
+    if (["42703", "PGRST204"].includes(error.code ?? "")) return { success: false, error: PROMO_MIGRATION };
+    return { success: false, error: dbError(error, "Не удалось сохранить промокод") };
+  }
   return done(`Промокод ${code} сохранён`);
 }
 
@@ -275,12 +210,64 @@ export async function adminTogglePromo(code: string, active: boolean): Promise<I
   return done(active ? "Промокод включён" : "Промокод отключён");
 }
 
+export interface IAdminPromoActivation {
+  code: string;
+  user_id: string;
+  username: string | null;
+  activated_at: string;
+  grant: IPromoGrant | null;
+}
+
+export async function adminListPromoActivations(filter: { code?: string; page?: number }): Promise<
+  { rows: IAdminPromoActivation[]; total: number; error?: string } | null
+> {
+  if (!(await getVerifiedAdmin())) return null;
+  const supabase = getServiceSupabase();
+  const page = int(filter.page ?? 1, 1, 100000) ?? 1;
+  const pageSize = 25;
+  let query = supabase.from("promo_activations").select("*", { count: "exact" });
+  const code = (filter.code ?? "").trim().toUpperCase();
+  if (code) query = query.eq("code", code);
+  const { data, error, count } = await query
+    .order("activated_at", { ascending: false })
+    .range((page - 1) * pageSize, page * pageSize - 1);
+  if (error) return { rows: [], total: 0, error: dbError(error, "Не удалось загрузить историю активаций") };
+  const rows = (data ?? []) as Record<string, unknown>[];
+  const userIds = Array.from(new Set(rows.map((r) => String(r.user_id))));
+  const { data: profiles } = userIds.length
+    ? await supabase.from("profiles").select("id, username").in("id", userIds)
+    : { data: [] as { id: string; username: string | null }[] };
+  const names = new Map((profiles ?? []).map((p: { id: string; username: string | null }) => [p.id, p.username]));
+  return {
+    total: count ?? 0,
+    rows: rows.map((r) => {
+      const g = r.granted as Record<string, unknown> | null | undefined;
+      return {
+        code: String(r.code),
+        user_id: String(r.user_id),
+        username: names.get(String(r.user_id)) ?? null,
+        activated_at: String(r.activated_at),
+        grant:
+          g && Object.keys(g).length > 0
+            ? {
+                gems: n(g.gems),
+                ovk: n(g.ovk),
+                vip_days: n(g.vip_days),
+                season_pass: Boolean(g.season_pass),
+                package_title: typeof g.package_title === "string" ? g.package_title : null,
+              }
+            : null,
+      };
+    }),
+  };
+}
+
 export async function adminListSeasons(): Promise<{ rows: ISeason[]; error?: string } | null> {
   if (!(await getVerifiedAdmin())) return null;
   const { data, error } = await getServiceSupabase().from("seasons").select("*").order("id", { ascending: false });
   if (error) return { rows: [], error: dbError(error, "Не удалось загрузить сезоны") };
   return {
-    rows: (data ?? []).map((r) => ({ ...r, pass_price_uzs: n(r.pass_price_uzs), pass_price_usd: n(r.pass_price_usd) })) as ISeason[],
+    rows: (data ?? []).map((r) => ({ ...r, pass_price_gems: n(r.pass_price_gems), points_per_level: n(r.points_per_level) })) as ISeason[],
   };
 }
 
@@ -305,22 +292,20 @@ export async function adminActivateSeason(id: number): Promise<IAdminDonateResul
 
 export async function adminUpdateSeason(
   id: number,
-  patch: { title: string; ends_at: string; pass_price_gems: number; pass_price_uzs: number; pass_price_usd: number; points_per_level: number }
+  patch: { title: string; ends_at: string; pass_price_gems: number; points_per_level: number }
 ): Promise<IAdminDonateResult> {
   if (!(await getVerifiedAdmin())) return DENIED;
   const v = int(id, 1, 1e9);
   const title = text(patch.title, 2, 60);
   const gems = int(patch.pass_price_gems, 0, 10_000_000);
-  const uzs = dec(patch.pass_price_uzs, 0, 1e11);
-  const usd = dec(patch.pass_price_usd, 0, 1e7);
   const ppl = int(patch.points_per_level, 1, 100000);
   const ends = Date.parse(patch.ends_at);
-  if (v === null || !title || gems === null || uzs === null || usd === null || ppl === null || !Number.isFinite(ends)) {
+  if (v === null || !title || gems === null || ppl === null || !Number.isFinite(ends)) {
     return { success: false, error: "Проверьте поля сезона" };
   }
   const { error } = await getServiceSupabase()
     .from("seasons")
-    .update({ title, ends_at: new Date(ends).toISOString(), pass_price_gems: gems, pass_price_uzs: uzs, pass_price_usd: usd, points_per_level: ppl })
+    .update({ title, ends_at: new Date(ends).toISOString(), pass_price_gems: gems, points_per_level: ppl })
     .eq("id", v);
   if (error) return { success: false, error: dbError(error, "Не удалось сохранить сезон") };
   return done("Сезон сохранён");
@@ -453,7 +438,7 @@ export interface IPlayerDonateInfo {
   vipUntil: string | null;
   hasPass: boolean;
   seasonPoints: number;
-  paidOrders: number;
+  promoActivations: number;
 }
 
 export async function adminGetPlayerDonate(userId: string): Promise<IPlayerDonateInfo | { error: string } | null> {
@@ -475,13 +460,13 @@ export async function adminGetPlayerDonate(userId: string): Promise<IPlayerDonat
     hasPass = Boolean((progress as { has_vip_pass?: boolean } | null)?.has_vip_pass);
     seasonPoints = n((progress as { points?: number } | null)?.points);
   }
-  const { count } = await supabase.from("donate_orders").select("id", { count: "exact", head: true }).eq("user_id", userId).eq("status", "paid");
+  const { count } = await supabase.from("promo_activations").select("code", { count: "exact", head: true }).eq("user_id", userId);
   return {
     gems: n((profile as { gems?: number } | null)?.gems),
     vipUntil: ((profile as { vip_until?: string | null } | null)?.vip_until ?? null),
     hasPass,
     seasonPoints,
-    paidOrders: count ?? 0,
+    promoActivations: count ?? 0,
   };
 }
 

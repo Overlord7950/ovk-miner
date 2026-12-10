@@ -13,6 +13,7 @@ export const SUPABASE_MIGRATION_ORDER = [
   "office-systems-migration.sql",
   "catalog-delete-migration.sql",
   "donate-migration.sql",
+  "promo-only-migration.sql",
   "bloom-core-sprite.sql",
 ] as const;
 

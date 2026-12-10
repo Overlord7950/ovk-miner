@@ -46,7 +46,7 @@ export function AdminPlayerDonate({ playerId }: { playerId: string }) {
           <div className={info.hasPass ? "text-purple-400" : "text-gray-500"}>
             {info.hasPass ? "VIP-пропуск активен" : "Без VIP-пропуска"} · {info.seasonPoints} очк.
           </div>
-          <div className="text-gray-400">Оплаченных заказов: {info.paidOrders}</div>
+          <div className="text-gray-400">Активировано промокодов: {info.promoActivations}</div>
         </div>
       )}
 

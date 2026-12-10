@@ -1,14 +1,9 @@
-export const PAYMENT_PROVIDER_IDS = ["payme", "click", "uzum", "visa_mc"] as const;
-export type TPaymentProviderId = (typeof PAYMENT_PROVIDER_IDS)[number];
-export type TCurrency = "UZS" | "USD";
 export type TPackageType = "gems" | "vip" | "season_pass" | "bundle";
-export type TOrderStatus = "pending" | "paid" | "canceled" | "failed";
 export type TRewardType = "none" | "ovk" | "gems" | "parts" | "miner" | "vip_days";
 export type TLootItemType = "miner" | "parts" | "gems" | "ovk";
 export type TBoosterKind = "ovk_hour" | "ovk_day" | "parts_pack";
 
 export const PACKAGE_TYPES: TPackageType[] = ["gems", "vip", "season_pass", "bundle"];
-export const ORDER_STATUSES: TOrderStatus[] = ["pending", "paid", "canceled", "failed"];
 export const REWARD_TYPES: TRewardType[] = ["none", "ovk", "gems", "parts", "miner", "vip_days"];
 export const LOOT_ITEM_TYPES: TLootItemType[] = ["miner", "parts", "gems", "ovk"];
 export const LOOT_BOX_COLORS = ["cyan", "green", "purple", "yellow", "red"] as const;
@@ -24,25 +19,24 @@ export const SEASON_POINTS = {
   merge: 10,
 } as const;
 
+export const PASS_EXP_REWARDS = {
+  daily: 20,
+  weekly: 60,
+  monthly: 150,
+  achievement: 50,
+} as const;
+
+export type TPassExpSource = keyof typeof PASS_EXP_REWARDS;
+
+export function passExpFor(source: TPassExpSource): number {
+  return PASS_EXP_REWARDS[source];
+}
+
 export const GEM_BOOSTERS: { kind: TBoosterKind; title: string; description: string; cost: number }[] = [
   { kind: "ovk_hour", title: "Час добычи", description: "Мгновенно +60 минут дохода офиса", cost: 20 },
   { kind: "parts_pack", title: "Ящик деталей", description: "+100 деталей для апгрейдов", cost: 25 },
   { kind: "ovk_day", title: "Сутки добычи", description: "Мгновенно +24 часа дохода офиса", cost: 300 },
 ];
-
-export const PROVIDER_LABELS: Record<TPaymentProviderId, string> = {
-  payme: "Payme",
-  click: "Click",
-  uzum: "Uzum",
-  visa_mc: "Visa / Mastercard",
-};
-
-export const STATUS_LABELS: Record<TOrderStatus, string> = {
-  pending: "Ожидает",
-  paid: "Оплачен",
-  canceled: "Отменён",
-  failed: "Ошибка",
-};
 
 export const REWARD_LABELS: Record<TRewardType, string> = {
   none: "—",
@@ -53,15 +47,6 @@ export const REWARD_LABELS: Record<TRewardType, string> = {
   vip_days: "VIP дн.",
 };
 
-export interface IPaymentProvider {
-  id: TPaymentProviderId;
-  name: string;
-  currency: TCurrency;
-  is_enabled: boolean;
-  min_amount: number;
-  sort_order: number;
-}
-
 export interface IDonatePackage {
   id: number;
   title: string;
@@ -71,37 +56,60 @@ export interface IDonatePackage {
   bonus_gems: number;
   vip_days: number;
   includes_pass: boolean;
-  price_uzs: number;
-  price_usd: number;
   is_active: boolean;
   is_popular: boolean;
   sort_order: number;
 }
 
-export interface IDonateOrder {
-  id: string;
-  order_no: number;
-  user_id: string;
-  package_id: number;
-  provider: TPaymentProviderId;
-  amount: number;
-  currency: TCurrency;
-  status: TOrderStatus;
-  provider_tx_id: string | null;
-  metadata: Record<string, unknown>;
-  created_at: string;
-  paid_at: string | null;
-}
+export type TPromoRewardKind = "gems" | "vip" | "season_pass" | "ovk" | "package";
+
+export const PROMO_REWARD_KINDS: { kind: TPromoRewardKind; label: string; amountLabel: string; defaultAmount: number }[] = [
+  { kind: "gems", label: "Gems", amountLabel: "Количество Gems", defaultAmount: 100 },
+  { kind: "vip", label: "VIP-статус", amountLabel: "Дней VIP", defaultAmount: 30 },
+  { kind: "season_pass", label: "Season Pass VIP", amountLabel: "", defaultAmount: 0 },
+  { kind: "ovk", label: "OVK", amountLabel: "Количество OVK", defaultAmount: 1000 },
+  { kind: "package", label: "Набор", amountLabel: "", defaultAmount: 0 },
+];
 
 export interface IPromoCode {
   code: string;
+  title: string;
   gems: number;
   ovk: number;
   vip_days: number;
+  season_pass: boolean;
+  package_id: number | null;
   max_activations: number | null;
   activations: number;
   expires_at: string | null;
   is_active: boolean;
+  created_at?: string;
+}
+
+export interface IPromoGrant {
+  gems: number;
+  ovk: number;
+  vip_days: number;
+  season_pass: boolean;
+  package_title?: string | null;
+}
+
+export function promoRewardKind(p: Pick<IPromoCode, "gems" | "ovk" | "vip_days" | "season_pass" | "package_id">): TPromoRewardKind {
+  if (p.package_id) return "package";
+  if (p.season_pass) return "season_pass";
+  if (p.vip_days > 0) return "vip";
+  if (p.ovk > 0) return "ovk";
+  return "gems";
+}
+
+export function promoGrantParts(g: IPromoGrant): string[] {
+  return [
+    g.package_title ? `Набор «${g.package_title}»` : "",
+    g.gems > 0 ? `+${g.gems.toLocaleString("ru-RU")} Gems` : "",
+    g.ovk > 0 ? `+${formatShort(g.ovk)} OVK` : "",
+    g.vip_days > 0 ? `VIP +${g.vip_days} дн.` : "",
+    g.season_pass ? "VIP-дорожка Сезонного пропуска" : "",
+  ].filter(Boolean);
 }
 
 export interface ISeason {
@@ -111,8 +119,6 @@ export interface ISeason {
   ends_at: string;
   is_active?: boolean;
   pass_price_gems: number;
-  pass_price_uzs: number;
-  pass_price_usd: number;
   points_per_level: number;
 }
 
@@ -158,25 +164,10 @@ export interface ILootBox {
   items: ILootBoxItem[];
 }
 
-export function isProviderId(value: unknown): value is TPaymentProviderId {
-  return typeof value === "string" && (PAYMENT_PROVIDER_IDS as readonly string[]).includes(value);
-}
-
 export function isVipActive(vipUntil: string | null | undefined, now = Date.now()): boolean {
   if (!vipUntil) return false;
   const at = Date.parse(vipUntil);
   return Number.isFinite(at) && at > now;
-}
-
-export function packagePrice(pkg: Pick<IDonatePackage, "price_uzs" | "price_usd">, currency: TCurrency): number {
-  return Number(currency === "UZS" ? pkg.price_uzs : pkg.price_usd);
-}
-
-export function formatMoney(amount: number, currency: TCurrency): string {
-  if (currency === "UZS") {
-    return `${Math.round(amount).toLocaleString("ru-RU")} сум`;
-  }
-  return `$${amount.toFixed(2)}`;
 }
 
 export function seasonLevelFor(points: number, perLevel: number): number {

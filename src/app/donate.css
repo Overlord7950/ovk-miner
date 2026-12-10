@@ -551,3 +551,153 @@ html[data-motion="on"] .lb-result {
 .adm-status-paid { background: rgba(62, 224, 122, 0.15); color: var(--px-green); }
 .adm-status-canceled { background: rgba(138, 144, 184, 0.2); color: var(--px-muted); }
 .adm-status-failed { background: rgba(255, 77, 94, 0.15); color: var(--px-red); }
+
+
+.adm-nav {
+  position: sticky;
+  top: 76px;
+  z-index: 40;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 20px;
+  padding: 6px;
+  background: var(--px-panel);
+  border: 3px solid var(--px-outline);
+  box-shadow: inset 0 2px 0 var(--px-panel-hi), 0 3px 0 var(--px-outline);
+}
+
+.adm-nav .px-tab {
+  flex: 1 1 auto;
+  justify-content: center;
+}
+
+.sp-reward-art {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  background: var(--px-outline);
+  box-shadow: inset 0 0 0 2px var(--px-panel-hi);
+}
+
+.sp-cell-vip .sp-reward-art {
+  box-shadow: inset 0 0 0 2px var(--px-purple-dk);
+}
+
+.reward-sprite {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  shape-rendering: crispEdges;
+}
+
+.adm-promo-builder {
+  padding: 12px;
+  background: var(--px-panel-2);
+  border: 3px solid var(--px-outline);
+  box-shadow: inset 0 2px 0 var(--px-panel-hi), 0 3px 0 var(--px-outline);
+}
+
+.adm-icon-btn {
+  flex: none;
+  width: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--px-text);
+  background: var(--px-panel);
+  border: 2px solid var(--px-outline);
+}
+
+.adm-icon-btn:hover {
+  background: var(--px-panel-hi);
+}
+
+.adm-kind-btn {
+  padding: 6px 10px;
+  font-family: var(--px-font);
+  font-size: 8px;
+  color: var(--px-muted);
+  background: var(--px-panel);
+  border: 2px solid var(--px-outline);
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.3);
+}
+
+.adm-kind-btn:hover {
+  color: var(--px-text);
+}
+
+.adm-kind-btn-on {
+  color: var(--px-outline);
+  background: var(--px-yellow);
+  box-shadow: inset 0 -2px 0 var(--px-yellow-dk);
+}
+
+.dn-promo-hero {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  background: var(--px-panel);
+  border: 3px solid var(--px-outline);
+  box-shadow: inset 0 2px 0 var(--px-panel-hi), 0 4px 0 var(--px-outline);
+}
+
+.dn-promo-perks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.dn-promo-perk {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  font-family: var(--px-font);
+  font-size: 7px;
+  line-height: 1.5;
+  color: var(--px-text);
+  background: var(--px-panel-2);
+  border: 2px solid var(--px-outline);
+}
+
+.dn-promo-result {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  background: #1d3a2b;
+  border: 3px solid var(--px-outline);
+  box-shadow: inset 0 0 0 2px var(--px-green-dk, #1f9e50);
+}
+
+.dn-promo-result-title {
+  font-family: var(--px-font);
+  font-size: 9px;
+  color: var(--px-green);
+}
+
+.dn-promo-grants {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dn-promo-grant {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  font-family: var(--px-font);
+  font-size: 8px;
+  color: var(--px-text);
+  background: var(--px-outline);
+  border: 2px solid var(--px-panel-hi);
+}
+
+.dn-promo-history {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--px-muted);
+}

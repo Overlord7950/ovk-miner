@@ -715,6 +715,18 @@ export function PixelRoom() {
 
   return (
     <>
+      <OfficeHud
+        stats={stats}
+        buffer={buffer}
+        now={Date.now()}
+        isBoosting={boosting}
+        onBoost={() => void handleBoost()}
+        onClaim={() => void handleClaim()}
+        isClaiming={claiming}
+        systems={systems}
+        onHeat={scrollToSystems}
+      />
+
       <div className="rc-room-wrapper" ref={containerRef}>
         <div
           ref={setRoomEl}
@@ -849,18 +861,6 @@ export function PixelRoom() {
               <span>{offMiners} × −50% · NO PWR</span>
             </div>
           )}
-
-          <OfficeHud
-            stats={stats}
-            buffer={buffer}
-            now={Date.now()}
-            isBoosting={boosting}
-            onBoost={() => void handleBoost()}
-            onClaim={() => void handleClaim()}
-            isClaiming={claiming}
-            systems={systems}
-            onHeat={scrollToSystems}
-          />
 
           {settings.roomEvents && roomEvents.length > 0 && (
             <div className="rc-events" onClick={(e) => e.stopPropagation()}>

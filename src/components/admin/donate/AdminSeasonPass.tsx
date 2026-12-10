@@ -123,8 +123,6 @@ export function AdminSeasonPass() {
             />
           </label>
           <NumField label="VIP-пропуск, Gems" value={edit.pass_price_gems} onChange={(v) => setEdit({ ...edit, pass_price_gems: v })} />
-          <NumField label="VIP-пропуск, UZS" value={edit.pass_price_uzs} onChange={(v) => setEdit({ ...edit, pass_price_uzs: v })} />
-          <NumField label="VIP-пропуск, USD" value={edit.pass_price_usd} onChange={(v) => setEdit({ ...edit, pass_price_usd: v })} />
           <NumField label="Очков на уровень" value={edit.points_per_level} onChange={(v) => setEdit({ ...edit, points_per_level: v })} />
           <div className="col-span-2 md:col-span-5 flex justify-end">
             <Button
@@ -137,8 +135,6 @@ export function AdminSeasonPass() {
                       title: edit.title,
                       ends_at: new Date(edit.ends_at).toISOString(),
                       pass_price_gems: edit.pass_price_gems,
-                      pass_price_uzs: edit.pass_price_uzs,
-                      pass_price_usd: edit.pass_price_usd,
                       points_per_level: edit.points_per_level,
                     }),
                   loadSeasons
