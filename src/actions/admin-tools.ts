@@ -74,7 +74,12 @@ export async function getGameSettings(): Promise<{ rows: IGameSettingRow[]; erro
   const session = await getAdminSession();
   if (!session) return null;
   const supabase = getServiceSupabase();
-  const { data, error } = await supabase.from("game_settings").select("key, value, updated_at").order("key");
+  let { data, error } = await supabase.from("game_settings").select("key, value, updated_at").order("key");
+  if (error && (error.code === "42703" || error.code === "PGRST204")) {
+    const plain = await supabase.from("game_settings").select("key, value").order("key");
+    data = (plain.data ?? []).map((r: { key: string; value: string }) => ({ ...r, updated_at: null }));
+    error = plain.error;
+  }
   if (error) return { rows: [], error: dbError(error, "Не удалось загрузить game_settings") };
   return {
     rows: (data ?? []).map((r: { key: string; value: string; updated_at: string | null }) => ({
@@ -93,9 +98,12 @@ export async function saveGameSetting(rawKey: string, rawValue: string): Promise
   const value = validateSettingValue(key.value, rawValue);
   if (!value.ok) return { success: false, error: value.error };
   const supabase = getServiceSupabase();
-  const { error } = await supabase
+  let { error } = await supabase
     .from("game_settings")
     .upsert({ key: key.value, value: value.value, updated_at: new Date().toISOString() }, { onConflict: "key" });
+  if (error && (error.code === "42703" || error.code === "PGRST204")) {
+    ({ error } = await supabase.from("game_settings").upsert({ key: key.value, value: value.value }, { onConflict: "key" }));
+  }
   if (error) return { success: false, error: dbError(error, "Не удалось сохранить настройку") };
   revalidateGame();
   return { success: true, message: `Настройка ${key.value} сохранена` };

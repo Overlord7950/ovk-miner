@@ -29,7 +29,8 @@ npm install
    12. `donate-migration.sql` — Gems и VIP в профиле, наборы, промокоды, сезонный пропуск на 30 уровней, кейсы Mystery Rigs и RPC `complete_donate_order`. Файл можно выполнять повторно
    13. `promo-only-migration.sql` — после donate-migration: донат только через промокоды. Промокод получает название, может выдавать VIP-доступ к Сезонному пропуску и целый набор, история активаций хранит, что было начислено; внешние шлюзы отключаются. Файл можно выполнять повторно
    14. `growth-migration.sql` — после promo-only: открытие комнат 2 и 3 по уровню, за OVK или Gems (`unlock_room_v2`), слияние 3 копий с расходом деталей, P2P-биржа (`market_listings`, комиссия 5%, атомарные `market_create_listing`, `market_buy_listing`, `market_cancel_listing`), призы топ-10 лидерборда (`leaderboard_awards`, `award_leaderboard`) и расширенная карточка игрока. Файл можно выполнять повторно
-   15. `bloom-core-sprite.sql` — **самой последней**: ставит майнерам Bloom Core 33-кадровую анимацию `/miners/bloom-core.png#strip=33` (кадры из `info/BloomCore`) и показывает обновлённые строки. Файл можно выполнять повторно
+   15. `rooms-social-migration.sql` — после growth: отдельные стеллажи и слоты для каждой комнаты (комнаты 2 и 3 начинаются пустыми, `buy_room_rack`), декор привязан к комнате и новый слот «Стол», одноразовые социальные миссии (`social_missions`, `claim_social_mission`) и недостающие колонки `game_settings` для настроек музыки. Файл можно выполнять повторно
+   16. `bloom-core-sprite.sql` — **самой последней**: ставит майнерам Bloom Core 33-кадровую анимацию `/miners/bloom-core.png#strip=33` (кадры из `info/BloomCore`) и показывает обновлённые строки. Файл можно выполнять повторно
 
    Если какой-то шаг пропущен, игра покажет, какой именно файл нужно выполнить (например «Таблица user_generators не найдена. Выполните supabase/admin-catalog-migration.sql»).
 3. Скопируйте `.env.local.example` в `.env.local`:

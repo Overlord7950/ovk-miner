@@ -5,12 +5,12 @@ import { Button } from "@/components/ui/Button";
 import { useGame } from "@/context/GameContext";
 import { buyDecor, setDecorEquipped } from "@/actions/decor";
 
-import { DECOR_KINDS, DECOR_KIND_LABELS } from "@/lib/game/decor";
+import { DECOR_KINDS, DECOR_KIND_LABELS, getDecorRoom } from "@/lib/game/decor";
 import { MAX_DECOR_PERCENT } from "@/lib/game/economy";
 import { formatOVK, cn } from "@/lib/utils";
 import { useSfx } from "@/hooks/useSfx";
 import { Sparkles, Check, ShoppingCart } from "lucide-react";
-import type { DecorItem } from "@/types/game";
+import type { DecorItem, UserDecor } from "@/types/game";
 import { SpriteImage } from "@/components/ui/SpriteImage";
 
 export function DecorShopSection() {
@@ -22,6 +22,8 @@ export function DecorShopSection() {
   if (!profile) return null;
 
   const owned = new Map(userDecor.map((ud) => [ud.decor_key, ud]));
+  const room = Math.min(3, Math.max(1, Number(profile.current_room ?? 1)));
+  const inRoom = (ud: UserDecor) => ud.equipped && getDecorRoom(ud) === room;
 
   const handleBuy = async (item: DecorItem) => {
     if (busyKey || owned.has(item.key)) return;
@@ -36,16 +38,17 @@ export function DecorShopSection() {
             decorCatalog.filter((d) => d.kind === item.kind).map((d) => d.key)
           );
           return [
-            ...prev.map((ud) => (sameKind.has(ud.decor_key) ? { ...ud, equipped: false } : ud)),
+            ...prev.map((ud) => (sameKind.has(ud.decor_key) && inRoom(ud) ? { ...ud, equipped: false, room_index: null } : ud)),
             {
               user_id: profile.id,
               decor_key: item.key,
               equipped: true,
+              room_index: room,
               purchased_at: new Date().toISOString(),
             },
           ];
         });
-        setMessage({ ok: true, text: `${item.name}: куплено и установлено в комнате` });
+        setMessage({ ok: true, text: `${item.name}: куплено и установлено в комнате ${room}` });
         void refreshDecor();
       } else {
         sfx("error");
@@ -65,7 +68,7 @@ export function DecorShopSection() {
     setBusyKey(item.key);
     setMessage(null);
     try {
-      const result = await setDecorEquipped(item.key, equip);
+      const result = await setDecorEquipped(item.key, equip, room);
       if (result.success) {
         sfx(equip ? "equip" : "click");
         const sameKind = new Set(
@@ -73,8 +76,8 @@ export function DecorShopSection() {
         );
         setUserDecor((prev) =>
           prev.map((ud) => {
-            if (ud.decor_key === item.key) return { ...ud, equipped: equip };
-            if (equip && sameKind.has(ud.decor_key)) return { ...ud, equipped: false };
+            if (ud.decor_key === item.key) return { ...ud, equipped: equip, room_index: equip ? room : null };
+            if (equip && sameKind.has(ud.decor_key) && inRoom(ud)) return { ...ud, equipped: false, room_index: null };
             return ud;
           })
         );
@@ -94,7 +97,7 @@ export function DecorShopSection() {
           <Sparkles className="w-4 h-4" />
         </span>
         <div className="flex-1">
-          <div className="px-label">Бонус декора к мощности</div>
+          <div className="px-label">Бонус декора всех комнат · ставите в комнату {room}</div>
           <div className="px-value" style={{ "--px-value": "var(--px-purple)" } as React.CSSProperties}>
             +{(stats?.decorPercent ?? 0).toFixed(1)}% / {MAX_DECOR_PERCENT}%
           </div>
@@ -153,6 +156,17 @@ export function DecorShopSection() {
                             <ShoppingCart className="w-3 h-3" />
                             {formatOVK(item.price_ovk)} OVK
                           </Button>
+                        ) : own.equipped && getDecorRoom(own) !== room ? (
+                          <Button
+                            size="sm"
+                            variant="purple"
+                            className="w-full"
+                            onClick={() => handleToggle(item, true)}
+                            disabled={busyKey !== null}
+                            isLoading={isBusy}
+                          >
+                            В комнате {getDecorRoom(own)} · перенести сюда
+                          </Button>
                         ) : own.equipped ? (
                           <Button
                             size="sm"
@@ -163,7 +177,7 @@ export function DecorShopSection() {
                             isLoading={isBusy}
                           >
                             <Check className="w-3 h-3" />
-                            Установлено · снять
+                            Комната {room} · снять на склад
                           </Button>
                         ) : (
                           <Button

@@ -37,8 +37,11 @@ import {
   getFreeSlots,
   getMinerStatus,
   getMinerCapacity,
-  getRackIndex,
-  getRackSlotRanges,
+  getRackNumberInRoom,
+  getRoomOfSlot,
+  getRoomSlotOffset,
+  getRoomActiveSlots,
+  getAllRackRanges,
 } from "@/lib/game/placement";
 import { useBlockTimer, BLOCK_SECONDS } from "@/hooks/useBlockTimer";
 import { useSfx } from "@/hooks/useSfx";
@@ -270,10 +273,10 @@ export function PixelRoom() {
     ])
   );
 
-  const equippedDecor = getEquippedDecor(userDecor, decorCatalog);
+  const equippedDecor = getEquippedDecor(userDecor, decorCatalog, currentRoom);
   const offMiners = stats.usedSlots - stats.poweredMinerIds.size;
 
-  const freeSlots = getFreeSlots(userMiners, usableSlots);
+  const freeSlots = getFreeSlots(userMiners, getRoomActiveSlots(profile, currentRoom));
   const activeId = draggingId ?? armedId;
   const armedMiner = activeId ? userMiners.find((um) => um.id === activeId) : undefined;
   const targetSlots = armedMiner ? new Set(freeSlots) : EMPTY_TARGETS;
@@ -393,7 +396,7 @@ export function PixelRoom() {
   const slotLabelOf = (um: UserMiner) =>
     um.slot_index === null
       ? "инвентарь"
-      : `стеллаж #${getRackIndex(um.slot_index, profile) + 1}, слот #${um.slot_index + 1}`;
+      : `комната ${getRoomOfSlot(um.slot_index)}, стеллаж #${getRackNumberInRoom(um.slot_index, profile) + 1}, слот #${um.slot_index - getRoomSlotOffset(getRoomOfSlot(um.slot_index)) + 1}`;
 
   const buildMergePreview = (plan: IMergePlan): IMergePreview | null => {
     if (!plan.target) return null;
@@ -835,6 +838,7 @@ export function PixelRoom() {
             scene={scene}
             blockFloat={blockFloat && settings.animations ? blockFloat : null}
             onNotify={placement.notify}
+            room={currentRoom}
           />
 
           <div className="rc-floor-gens-area">
@@ -1163,7 +1167,7 @@ export function PixelRoom() {
                     openInventory();
                   }}
                 >
-                  Стойки · {getRackSlotRanges(profile).length}
+                  Стойки · {getAllRackRanges(profile).length}
                 </button>
               </div>
               <button type="button" className="px-btn px-btn-ghost px-btn-icon ml-auto" onClick={closeDrawer} aria-label="Закрыть инвентарь">

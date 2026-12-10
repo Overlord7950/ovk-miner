@@ -10,7 +10,8 @@ import {
   MAX_RACKS,
   SLOTS_PER_RACK,
   getRackColumns,
-  getRackSlotRanges,
+  getRoomRackCost,
+  getRoomRackRanges,
   type IRackSlotRange,
 } from "@/lib/game/placement";
 import { cn, formatOVK } from "@/lib/utils";
@@ -23,6 +24,7 @@ interface RoomRacksProps {
   scene: ISlotScene;
   blockFloat: { key: number; text: string } | null;
   onNotify: (ok: boolean, text: string) => void;
+  room: number;
 }
 
 interface IRackOffer {
@@ -110,7 +112,7 @@ function SceneRack({
   );
 }
 
-export function RoomRacks({ scene, blockFloat, onNotify }: RoomRacksProps) {
+export function RoomRacks({ scene, blockFloat, onNotify, room }: RoomRacksProps) {
   const { profile, rackCatalog, updateProfile, refreshProfile, runBalanceOp, systems } = useGame();
   const sfx = useSfx();
   const [shopOpen, setShopOpen] = useState(false);
@@ -118,10 +120,10 @@ export function RoomRacks({ scene, blockFloat, onNotify }: RoomRacksProps) {
 
   if (!profile) return null;
 
-  const ranges = getRackSlotRanges(profile);
+  const ranges = getRoomRackRanges(profile, room);
   const owned = ranges.length;
   const canBuyMore = owned < MAX_RACKS;
-  const standardCost = getRackCost(owned);
+  const standardCost = room === 1 ? getRackCost(owned) : getRoomRackCost(room, owned);
 
   const offers: IRackOffer[] = [
     ...(standardCost !== null
@@ -150,14 +152,20 @@ export function RoomRacks({ scene, blockFloat, onNotify }: RoomRacksProps) {
     if (buyingKey || !canBuyMore || profile.balance_ovk < offer.price) return;
     setBuyingKey(offer.key);
     try {
-      const result = await runBalanceOp(() => buyRack(offer.id));
+      const result = await runBalanceOp(() => buyRack(offer.id, room));
       if (result.success && "newRacks" in result && result.newRacks !== undefined) {
         sfx("buy");
-        updateProfile({
-          rack_count: result.newRacks,
-          office_slots: result.newSlots ?? profile.office_slots,
-          rack_layout: result.newLayout ?? profile.rack_layout,
-        });
+        if (room === 1) {
+          updateProfile({
+            rack_count: result.newRacks,
+            office_slots: result.newSlots ?? profile.office_slots,
+            rack_layout: result.newLayout ?? profile.rack_layout,
+          });
+        } else if (room === 2) {
+          updateProfile({ rack_count_2: result.newRacks, rack_layout_2: result.newLayout ?? profile.rack_layout_2 });
+        } else {
+          updateProfile({ rack_count_3: result.newRacks, rack_layout_3: result.newLayout ?? profile.rack_layout_3 });
+        }
         onNotify(true, result.message);
         setShopOpen(false);
       } else {
@@ -176,6 +184,9 @@ export function RoomRacks({ scene, blockFloat, onNotify }: RoomRacksProps) {
   return (
     <>
       <div className="rc-racks-row">
+        {owned === 0 && (
+          <div className="rc-room-empty">Комната пуста — купите первый стеллаж</div>
+        )}
         {ranges.map((range) => (
           <SceneRack
             key={range.index}

@@ -9,6 +9,7 @@ import { validateDecorDraft, validateMinerDraft } from "@/lib/admin/catalog";
 const read = (name: string) => readFileSync(new URL(`../supabase/${name}`, import.meta.url), "utf8");
 const catalog = read("admin-catalog-migration.sql");
 const racks = read("racks-decor-migration.sql");
+const roomsSocial = read("rooms-social-migration.sql");
 const progression = read("progression-migration.sql");
 
 function assertIdempotent(sql: string) {
@@ -57,7 +58,7 @@ describe("catalog and decor migrations", () => {
   });
 
   it("decor kinds, bonus cap and rack bounds match the frontend", () => {
-    const kinds = catalog.match(/kind IN \(([^)]+)\)/)?.[1].replace(/'/g, "").split(", ") ?? [];
+    const kinds = roomsSocial.match(/kind IN \(([^)]+)\)/)?.[1].replace(/'/g, "").split(", ") ?? [];
     assert.deepEqual([...kinds].sort(), [...DECOR_KINDS].sort());
     assert.ok(racks.includes(`LEAST(COALESCE(SUM(di.bonus_percent), 0), ${MAX_DECOR_PERCENT})`));
     assert.match(catalog, new RegExp(`capacity BETWEEN ${MIN_RACK_CAPACITY} AND ${MAX_RACK_CAPACITY}`));

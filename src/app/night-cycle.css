@@ -2491,3 +2491,139 @@ html[data-effects="low"] .inspect-stage-grid {
     animation: none;
   }
 }
+
+.dc-sprite-desk,
+.dc-desk {
+  position: absolute;
+  left: 11%;
+  bottom: 27%;
+  width: 4%;
+  height: 7%;
+  z-index: 12;
+  pointer-events: auto;
+}
+
+.dc-desk {
+  image-rendering: pixelated;
+}
+
+.dc-desk > span {
+  position: absolute;
+  display: block;
+}
+
+.dc-desk_mug .dc-desk-a {
+  left: 20%;
+  bottom: 0;
+  width: 55%;
+  height: 65%;
+  background: #e8e2d0;
+  border: 2px solid var(--px-outline);
+  box-shadow: inset 0 -3px 0 #b9b19a;
+}
+
+.dc-desk_mug .dc-desk-b {
+  right: 2%;
+  bottom: 18%;
+  width: 22%;
+  height: 30%;
+  border: 2px solid var(--px-outline);
+  border-left: none;
+}
+
+.dc-desk_mug.dc-desk-anim .dc-desk-a::before {
+  content: "";
+  position: absolute;
+  left: 30%;
+  top: -60%;
+  width: 3px;
+  height: 45%;
+  background: rgba(255, 255, 255, 0.45);
+  animation: dc-steam 1.6s steps(3) infinite;
+}
+
+.dc-desk_cactus .dc-desk-a {
+  left: 25%;
+  bottom: 0;
+  width: 50%;
+  height: 35%;
+  background: #b5652c;
+  border: 2px solid var(--px-outline);
+}
+
+.dc-desk_cactus .dc-desk-b {
+  left: 35%;
+  bottom: 33%;
+  width: 30%;
+  height: 65%;
+  background: var(--px-green);
+  border: 2px solid var(--px-outline);
+  box-shadow: inset -3px 0 0 var(--px-green-dk);
+}
+
+.dc-desk_lamp .dc-desk-a {
+  left: 15%;
+  bottom: 0;
+  width: 70%;
+  height: 18%;
+  background: #3a3a48;
+  border: 2px solid var(--px-outline);
+}
+
+.dc-desk_lamp .dc-desk-b {
+  left: 30%;
+  bottom: 18%;
+  width: 40%;
+  height: 75%;
+  background: #ff4fd8;
+  border: 2px solid var(--px-outline);
+  box-shadow: 0 0 8px #ff4fd8;
+}
+
+.dc-desk_lamp.dc-desk-anim .dc-desk-b {
+  animation: dc-lamp 2.4s steps(4) infinite;
+}
+
+.dc-desk_trophy .dc-desk-a {
+  left: 25%;
+  bottom: 0;
+  width: 50%;
+  height: 22%;
+  background: #6b4a1f;
+  border: 2px solid var(--px-outline);
+}
+
+.dc-desk_trophy .dc-desk-b {
+  left: 15%;
+  bottom: 20%;
+  width: 70%;
+  height: 72%;
+  background: var(--px-yellow);
+  border: 2px solid var(--px-outline);
+  box-shadow: inset -4px 0 0 #c99a1e, inset 3px 3px 0 #fff3b0;
+}
+
+@keyframes dc-steam {
+  50% {
+    transform: translateY(-3px);
+    opacity: 0.2;
+  }
+}
+
+@keyframes dc-lamp {
+  0%,
+  100% {
+    box-shadow: 0 0 8px #ff4fd8;
+  }
+  50% {
+    box-shadow: 0 0 14px #4fe3ff;
+    background: #4fe3ff;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dc-desk * ,
+  .dc-desk *::before {
+    animation: none !important;
+  }
+}

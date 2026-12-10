@@ -16,6 +16,7 @@ import {
   MAX_RACKS,
   SLOTS_PER_RACK,
   getMinerCapacity,
+  getAllActiveSlots,
   getRackCount,
   getRackLayout,
   type IRackLayoutEntry,
@@ -209,7 +210,7 @@ async function applyPlacement(
     userMiners,
     userMinerId,
     targetSlot,
-    getMinerCapacity(profile),
+    getAllActiveSlots(profile),
     mode
   );
 
@@ -365,10 +366,11 @@ export async function sellMiner(userMinerId: string): Promise<SellMinerResult> {
   };
 }
 
-export async function buyRack(rackItemId: number | null = null): Promise<UpgradeResult> {
+export async function buyRack(rackItemId: number | null = null, room = 1): Promise<UpgradeResult> {
   if (rackItemId !== null && (!Number.isInteger(rackItemId) || rackItemId <= 0)) {
     return { success: false, message: "Некорректный стеллаж" };
   }
+  if (room === 2 || room === 3) return buyRoomRack(rackItemId, room);
   const supabase = await createClient();
   const {
     data: { user },
@@ -773,5 +775,32 @@ async function legacyUnlockRoom(
     success: true,
     message: `Комната ${roomNumber} разблокирована!`,
     newBalance,
+  };
+}
+
+async function buyRoomRack(rackItemId: number | null, room: number): Promise<UpgradeResult> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return { success: false, message: "Необходимо войти в аккаунт" };
+  }
+  const { data, error } = await supabase.rpc("buy_room_rack", { p_rack_item_id: rackItemId, p_room: room });
+  if (isMissingRpc(error)) {
+    return { success: false, message: "Стеллажи комнат 2 и 3 не включены. Выполните supabase/rooms-social-migration.sql" };
+  }
+  if (error) return { success: false, message: rpcErrorMessage(error, "Ошибка покупки стеллажа") };
+  const row = firstRow<{ new_balance: number | string; new_racks: number; new_slots: number; new_layout: unknown }>(data);
+  if (!row) return { success: false, message: "Ошибка покупки стеллажа" };
+  revalidatePath("/office");
+  const layout = Array.isArray(row.new_layout) ? (row.new_layout as Array<{ id: number | null; cap: number }>) : undefined;
+  return {
+    success: true,
+    message: `Комната ${room}: стеллаж #${row.new_racks} установлен!`,
+    newBalance: Number(row.new_balance),
+    newRacks: Number(row.new_racks),
+    newSlots: Number(row.new_slots),
+    newLayout: layout,
   };
 }

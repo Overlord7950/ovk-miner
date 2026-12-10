@@ -14,7 +14,7 @@ import { UpgradeBadge } from "@/components/miners/UpgradeBadge";
 import { getUserMinerIncome } from "@/lib/game/upgrades";
 import { Button } from "@/components/ui/Button";
 import { getMergeOptions, MERGE_COUNT } from "@/lib/game/merge";
-import { getFreeSlots, getMinerCapacity, previewPlacementPower } from "@/lib/game/placement";
+import { getFreeSlots, getRoomActiveSlots, previewPlacementPower } from "@/lib/game/placement";
 import { useSfx } from "@/hooks/useSfx";
 import { useMinerPlacement, type TMinerPlacement } from "@/hooks/useMinerPlacement";
 import { MINER_DRAG_TYPE } from "./MinerSlot2D";
@@ -107,7 +107,7 @@ export function RoomInventory({
           return (ma?.id ?? 0) - (mb?.id ?? 0);
       }
     });
-  const freeSlots = getFreeSlots(userMiners, getMinerCapacity(profile));
+  const freeSlots = getFreeSlots(userMiners, getRoomActiveSlots(profile, profile?.current_room ?? 1));
   const previewSlot = selectedSlot ?? freeSlots[0] ?? null;
   const placingId = placement.pendingId;
 

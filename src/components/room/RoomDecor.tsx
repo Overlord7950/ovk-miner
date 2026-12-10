@@ -17,7 +17,7 @@ function DecorSprite({ item, className }: { item: DecorItem; className: string }
 }
 
 export function RoomDecor({ equipped, animate }: RoomDecorProps) {
-  const { poster, neon } = equipped;
+  const { poster, neon, desk } = equipped;
 
   return (
     <>
@@ -55,6 +55,13 @@ export function RoomDecor({ equipped, animate }: RoomDecorProps) {
         </div>
       )}
 
+      {desk?.image_url && <DecorSprite item={desk} className="dc-sprite-desk" />}
+      {desk && !desk.image_url && (
+        <div className={`dc-desk dc-${desk.key} ${animate ? "dc-desk-anim" : ""}`} title={desk.name}>
+          <span className="dc-desk-a" />
+          <span className="dc-desk-b" />
+        </div>
+      )}
     </>
   );
 }

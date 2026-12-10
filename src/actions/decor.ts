@@ -34,8 +34,12 @@ export async function buyDecor(
 
 export async function setDecorEquipped(
   key: string,
-  equipped: boolean
+  equipped: boolean,
+  room?: number
 ): Promise<SlotActionResult> {
+  if (room !== undefined && ![1, 2, 3].includes(room)) {
+    return { success: false, message: "Неверная комната" };
+  }
   if (!KEY_RE.test(key)) {
     return { success: false, message: "Предмет не найден" };
   }
@@ -48,14 +52,18 @@ export async function setDecorEquipped(
     return { success: false, message: "Необходимо войти в аккаунт" };
   }
 
-  const { error } = await supabase.rpc("set_decor_equipped", {
+  let { error } = await supabase.rpc("set_decor_in_room", {
     p_key: key,
     p_equipped: equipped,
+    p_room: room ?? 1,
   });
+  if (error && (error.code === "PGRST202" || error.code === "42883")) {
+    ({ error } = await supabase.rpc("set_decor_equipped", { p_key: key, p_equipped: equipped }));
+  }
   if (error) {
     return { success: false, message: rpcErrorMessage(error, "Ошибка изменения декора") };
   }
 
   revalidatePath("/office");
-  return { success: true, message: equipped ? "Установлено" : "Убрано" };
+  return { success: true, message: equipped ? `Установлено в комнате ${room ?? 1}` : "Убрано на склад" };
 }

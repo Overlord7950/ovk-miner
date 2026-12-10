@@ -8,7 +8,7 @@ import {
   PLACEMENT_ERROR_MESSAGES,
   validatePlacement,
   type TPlacementMode,
-  getMinerCapacity,
+  getAllActiveSlots,
 } from "@/lib/game/placement";
 
 export interface IPlacementNotice {
@@ -51,7 +51,7 @@ export function useMinerPlacement() {
         userMiners,
         userMinerId,
         targetSlot,
-        getMinerCapacity(profile),
+        getAllActiveSlots(profile),
         mode
       );
       if (localError) {

@@ -445,6 +445,9 @@ function describeGameSettingsError(code: string | undefined): string {
   if (code === "42501") {
     return "Permission denied on game_settings. Check service key / grants.";
   }
+  if (code === "42703" || code === "PGRST204") {
+    return "game_settings: не хватает колонки. Выполните supabase/rooms-social-migration.sql.";
+  }
   return `Database error (${code || "unknown"}). Check server logs.`;
 }
 
@@ -491,18 +494,44 @@ export async function updateMusicConfig(
     }
 
     const serviceSupabase = getServiceSupabase();
-    const { data, error } = await serviceSupabase
+    const payload = JSON.stringify(validation.config);
+    const missingColumn = (code: string | undefined) => code === "42703" || code === "PGRST204";
+    let { data, error } = await serviceSupabase
       .from("game_settings")
       .upsert(
         {
           key: "music_config",
-          value: JSON.stringify(validation.config),
+          value: payload,
           updated_at: new Date().toISOString(),
         },
         { onConflict: "key" }
       )
       .select("value")
       .single();
+
+    if (error && missingColumn(error.code)) {
+      const retry = await serviceSupabase
+        .from("game_settings")
+        .upsert({ key: "music_config", value: payload }, { onConflict: "key" })
+        .select("value")
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
+
+    if (error && missingColumn(error.code)) {
+      const updated = await serviceSupabase.from("game_settings").update({ value: payload }).eq("key", "music_config").select("value");
+      if (!updated.error && Array.isArray(updated.data) && updated.data.length > 0) {
+        data = updated.data[0];
+        error = null;
+      } else if (!updated.error) {
+        const inserted = await serviceSupabase.from("game_settings").insert({ key: "music_config", value: payload }).select("value").single();
+        data = inserted.data;
+        error = inserted.error;
+      } else {
+        error = updated.error;
+      }
+    }
 
     if (error) {
       console.error("MUSIC_CONFIG_WRITE_ERROR:", {

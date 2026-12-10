@@ -18,7 +18,7 @@ import {
 import { useGame } from "@/context/GameContext";
 import { useSfx } from "@/hooks/useSfx";
 import { cn, formatOVK, formatOVKRate } from "@/lib/utils";
-import { getFreeSlots, getMinerCapacity } from "@/lib/game/placement";
+import { getAllActiveSlots, getFreeSlots } from "@/lib/game/placement";
 import {
   MAX_COOLING_LEVEL,
   MAX_PRESTIGE,
@@ -95,7 +95,7 @@ export function OfficeSystemsPanel({ onClose }: OfficeSystemsPanelProps) {
     }
   };
 
-  const freeSlots = getFreeSlots(userMiners, getMinerCapacity(profile)).length;
+  const freeSlots = getFreeSlots(userMiners, getAllActiveSlots(profile)).length;
   const heat = getHeatState(systems.temp);
   const modeLeft = cooldownLeft(systems.poolModeAt, POOL_MODE_COOLDOWN_MS, now);
   const serviceLeft = cooldownLeft(systems.servicedAt, SERVICE_COOLDOWN_MS, now);

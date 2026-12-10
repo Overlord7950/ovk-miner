@@ -7,9 +7,10 @@ export const DECOR_KIND_LABELS: Record<DecorKind, string> = {
   neon: "Неон",
   wall: "Стены",
   floor: "Пол",
+  desk: "Стол",
 };
 
-export const DECOR_KINDS: DecorKind[] = ["poster", "neon", "rug", "wall", "floor"];
+export const DECOR_KINDS: DecorKind[] = ["poster", "neon", "rug", "wall", "floor", "desk"];
 
 type TDecorSeed = [key: string, name: string, kind: DecorKind, price: number, bonus: number, description: string, sort: number];
 
@@ -29,6 +30,10 @@ const DECOR_SEED: TDecorSeed[] = [
   ["floor_tiles", "Плитка", "floor", 25, 0.5, "Чёрно-белая шахматка", 50],
   ["floor_metal", "Металлический пол", "floor", 650, 1.5, "Рифлёный пол технозоны", 51],
   ["floor_grid", "Неоновая сетка", "floor", 8000, 2.0, "Светящаяся сетка киберпространства", 52],
+  ["desk_mug", "Кружка «OVK»", "desk", 15, 0.5, "Горячий кофе для ночного майнинга", 60],
+  ["desk_cactus", "Кактус-биткоин", "desk", 300, 1.0, "Колючий талисман на удачу", 61],
+  ["desk_lamp", "Неоновая лампа", "desk", 2500, 1.5, "Светится в такт хешрейту", 62],
+  ["desk_trophy", "Золотой кубок", "desk", 20000, 2.0, "Награда лучшему майнеру", 63],
 ];
 
 export const DEFAULT_DECOR_CATALOG: DecorItem[] = DECOR_SEED.map(
@@ -43,13 +48,20 @@ export const DEFAULT_DECOR_CATALOG: DecorItem[] = DECOR_SEED.map(
   })
 );
 
+export function getDecorRoom(ud: UserDecor): number {
+  const r = Math.floor(Number(ud.room_index ?? 1));
+  return r >= 1 && r <= 3 ? r : 1;
+}
+
 export function getEquippedDecor(
   userDecor: UserDecor[],
-  catalog: DecorItem[]
+  catalog: DecorItem[],
+  room?: number
 ): Partial<Record<DecorKind, DecorItem>> {
   const result: Partial<Record<DecorKind, DecorItem>> = {};
   for (const ud of userDecor) {
     if (!ud.equipped) continue;
+    if (room !== undefined && getDecorRoom(ud) !== room) continue;
     const item = catalog.find((d) => d.key === ud.decor_key);
     if (item) result[item.kind] = item;
   }
@@ -57,10 +69,9 @@ export function getEquippedDecor(
 }
 
 export function getDecorBonusPercent(userDecor: UserDecor[], catalog: DecorItem[]): number {
-  const equipped = getEquippedDecor(userDecor, catalog);
-  const total = Object.values(equipped).reduce(
-    (sum, item) => sum + Number(item?.bonus_percent ?? 0),
-    0
-  );
+  const total = [1, 2, 3].reduce((sum, room) => {
+    const equipped = getEquippedDecor(userDecor, catalog, room);
+    return sum + Object.values(equipped).reduce((s, item) => s + Number(item?.bonus_percent ?? 0), 0);
+  }, 0);
   return Math.min(total, MAX_DECOR_PERCENT);
 }

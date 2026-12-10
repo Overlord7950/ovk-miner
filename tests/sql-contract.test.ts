@@ -58,7 +58,8 @@ describe("night-cycle-migration.sql contract", () => {
   });
 
   it("decor kinds and bonus cap match", () => {
-    const kinds = match(/kind IN \(([^)]+)\)/, "decor kinds");
+    const kinds = readFileSync(new URL("../supabase/rooms-social-migration.sql", import.meta.url), "utf8").match(/kind IN \(([^)]+)\)/);
+    assert.ok(kinds, "decor kinds");
     const sqlKinds = kinds[1].split(",").map((s) => s.trim().replace(/'/g, ""));
     assert.deepEqual([...sqlKinds].sort(), [...DECOR_KINDS].sort());
 

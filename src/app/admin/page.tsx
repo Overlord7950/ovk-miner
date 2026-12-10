@@ -24,6 +24,7 @@ import { AdminPromoCodes } from "@/components/admin/donate/AdminPromoCodes";
 import { AdminPackages } from "@/components/admin/donate/AdminPackages";
 import { AdminSeasonPass } from "@/components/admin/donate/AdminSeasonPass";
 import { AdminLeaderboardAwards } from "@/components/admin/AdminLeaderboardAwards";
+import { AdminSocialMissions } from "@/components/admin/AdminSocialMissions";
 import { AdminLootBoxes } from "@/components/admin/donate/AdminLootBoxes";
 import { AdminPlayerDonate } from "@/components/admin/donate/AdminPlayerDonate";
 import { cn } from "@/lib/utils";
@@ -51,14 +52,16 @@ import {
   Sparkles,
   Settings,
   ShieldAlert,
+  Share2,
 } from "lucide-react";
 
-type TAdminTab = "players" | "promo" | "season" | "boxes" | "content" | "game" | "security";
+type TAdminTab = "players" | "promo" | "season" | "social" | "boxes" | "content" | "game" | "security";
 
 const ADMIN_TABS: { key: TAdminTab; label: string; icon: typeof Users }[] = [
   { key: "players", label: "Игроки", icon: Users },
   { key: "promo", label: "Промокоды и донат", icon: Gift },
   { key: "season", label: "Сезонный пропуск", icon: Ticket },
+  { key: "social", label: "Социальные миссии", icon: Share2 },
   { key: "boxes", label: "Кейсы и пакеты", icon: Box },
   { key: "content", label: "Контент", icon: Sparkles },
   { key: "game", label: "Игра и музыка", icon: Settings },
@@ -351,6 +354,11 @@ export default function AdminPage() {
             <div className="mt-6">
               <AdminLeaderboardAwards />
             </div>
+          </section>
+        )}
+        {tab === "social" && (
+          <section className="mb-8 px-panel p-3 md:p-6">
+            <AdminSocialMissions />
           </section>
         )}
         {tab === "boxes" && (

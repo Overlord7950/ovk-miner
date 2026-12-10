@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import type { Miner, UserMiner } from "@/types/game";
 import { calculateROI, cn, formatDuration, formatOVK, formatOVKRate, formatPower, getTierColor } from "@/lib/utils";
 import { MinerVisual, getRarityLabel, resolveRarity } from "@/components/miners/MinerVisual";
-import { getRackIndex, type TMinerStatus } from "@/lib/game/placement";
+import { getRackNumberInRoom, getRoomOfSlot, type TMinerStatus } from "@/lib/game/placement";
 import { Button } from "@/components/ui/Button";
 import { useGame } from "@/context/GameContext";
 import { ArrowUpCircle, BadgeDollarSign, ChevronsUp, Coins, Info, Move, PackageOpen, Repeat, X, Zap, ZapOff } from "lucide-react";
@@ -120,7 +120,7 @@ export function MinerInfoCard({
   if (!miner || userMiner.slot_index === null) return null;
 
   const slot = userMiner.slot_index;
-  const zone = `Стеллаж #${getRackIndex(slot, profile) + 1}`;
+  const zone = `Комната ${getRoomOfSlot(slot)} · стеллаж #${getRackNumberInRoom(slot, profile) + 1}`;
   const statusView = STATUS_VIEW[status];
   const level = clampUpgradeLevel(userMiner.upgrade_level);
   const levelIncome = getMinerIncome(miner, level);

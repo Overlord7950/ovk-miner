@@ -15,6 +15,7 @@ export const SUPABASE_MIGRATION_ORDER = [
   "donate-migration.sql",
   "promo-only-migration.sql",
   "growth-migration.sql",
+  "rooms-social-migration.sql",
   "bloom-core-sprite.sql",
 ] as const;
 
@@ -47,6 +48,8 @@ export const TABLE_SOURCES: Record<string, TMigrationFile> = {
   loot_box_opens: "donate-migration.sql",
   market_listings: "growth-migration.sql",
   leaderboard_awards: "growth-migration.sql",
+  social_missions: "rooms-social-migration.sql",
+  user_social_missions: "rooms-social-migration.sql",
 };
 
 export const RPC_SOURCES: Record<string, TMigrationFile> = {
@@ -113,6 +116,11 @@ export const RPC_SOURCES: Record<string, TMigrationFile> = {
   get_market_listings: "growth-migration.sql",
   award_leaderboard: "growth-migration.sql",
   award_weekly_leaderboard_if_due: "growth-migration.sql",
+  buy_room_rack: "rooms-social-migration.sql",
+  set_decor_in_room: "rooms-social-migration.sql",
+  get_social_missions: "rooms-social-migration.sql",
+  open_social_mission: "rooms-social-migration.sql",
+  claim_social_mission: "rooms-social-migration.sql",
 };
 
 export interface ISupabaseErrorLike {

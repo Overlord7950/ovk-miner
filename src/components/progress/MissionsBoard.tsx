@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Award, CalendarClock, CheckCircle2, Crown, Gift, Loader2, RefreshCw, Star, Target, Trophy } from "lucide-react";
+import { Award, CalendarClock, CheckCircle2, Crown, Gift, Loader2, RefreshCw, Share2, Star, Target, Trophy } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { useGame } from "@/context/GameContext";
 import { useSfx } from "@/hooks/useSfx";
@@ -31,10 +31,11 @@ import {
 import { passExpFor } from "@/lib/donate/catalog";
 import { LevelBar } from "./LevelBar";
 import { PlayerCardModal } from "./PlayerCardModal";
+import { SocialMissions } from "./SocialMissions";
 import { weeklyPrizeFor } from "@/lib/game/leaderboard";
 import { useProgress } from "@/context/ProgressContext";
 
-type TTab = TMissionCycle | "achievements" | "levels" | "rating";
+type TTab = TMissionCycle | "achievements" | "levels" | "rating" | "social";
 
 const TABS: { key: TTab; label: string; icon: typeof Target }[] = [
   { key: "daily", label: "День", icon: CalendarClock },
@@ -43,6 +44,7 @@ const TABS: { key: TTab; label: string; icon: typeof Target }[] = [
   { key: "achievements", label: "Достижения", icon: Trophy },
   { key: "levels", label: "Уровни", icon: Star },
   { key: "rating", label: "Рейтинг", icon: Crown },
+  { key: "social", label: "Социальные", icon: Share2 },
 ];
 
 function ProgressRow({ value, target }: { value: number; target: number }) {
@@ -386,9 +388,9 @@ export function MissionsBoard() {
             {notice.text}
           </div>
         )}
-        {loadError && tab !== "rating" ? (
+        {loadError && tab !== "rating" && tab !== "social" ? (
           <div className="text-xs text-px-red">{loadError}</div>
-        ) : !snapshot && tab !== "rating" ? (
+        ) : !snapshot && tab !== "rating" && tab !== "social" ? (
           <Loader2 className="w-5 h-5 animate-spin mx-auto" />
         ) : (
           <>
@@ -396,6 +398,7 @@ export function MissionsBoard() {
             {tab === "achievements" && renderAchievements()}
             {tab === "levels" && renderLevels()}
             {tab === "rating" && renderRating()}
+            {tab === "social" && <SocialMissions />}
           </>
         )}
       </div>

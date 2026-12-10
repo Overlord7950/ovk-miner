@@ -55,6 +55,10 @@ export interface Profile {
   office_slots: number;
   rack_count?: number | null;
   rack_layout?: unknown;
+  rack_count_2?: number | null;
+  rack_layout_2?: unknown;
+  rack_count_3?: number | null;
+  rack_layout_3?: unknown;
   unlocked_gen_slots: number;
   free_name_change_used: boolean;
   player_level: number;
@@ -141,7 +145,7 @@ export interface ActiveBoost {
   boost_expires_at: string;
 }
 
-export type DecorKind = "poster" | "rug" | "neon" | "wall" | "floor";
+export type DecorKind = "poster" | "rug" | "neon" | "wall" | "floor" | "desk";
 
 export interface DecorItem {
   is_active?: boolean | null;
@@ -169,6 +173,7 @@ export interface UserDecor {
   user_id: string;
   decor_key: string;
   equipped: boolean;
+  room_index?: number | null;
   purchased_at: string;
 }
 

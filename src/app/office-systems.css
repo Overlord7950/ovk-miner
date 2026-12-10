@@ -1719,3 +1719,62 @@ input.adm-frames {
     max-width: 100%;
   }
 }
+
+.social-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.social-card-done {
+  opacity: 0.6;
+}
+
+.social-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  font-family: var(--px-font);
+  font-size: 9px;
+  color: #0b0f18;
+  border: 3px solid var(--px-outline);
+  box-shadow: inset -3px -3px 0 rgba(0, 0, 0, 0.25);
+}
+
+.social-reward {
+  font-family: var(--px-font);
+  font-size: 8px;
+  padding: 2px 5px;
+  border: 2px solid var(--px-outline);
+  background: var(--px-panel-2);
+}
+
+.social-actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-left: auto;
+}
+
+.social-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--px-green);
+}
+
+@media (max-width: 480px) {
+  .social-actions {
+    width: 100%;
+  }
+
+  .social-actions > * {
+    flex: 1;
+    justify-content: center;
+  }
+}

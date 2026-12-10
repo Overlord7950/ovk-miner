@@ -3,13 +3,13 @@
 import { Server } from "lucide-react";
 import { useGame } from "@/context/GameContext";
 import { cn } from "@/lib/utils";
-import { getRackSlotRanges } from "@/lib/game/placement";
+import { getAllRackRanges } from "@/lib/game/placement";
 import { resolveRarity } from "@/components/miners/MinerVisual";
 
 export function RackInventoryList() {
   const { profile, userMiners, rackCatalog, systems } = useGame();
   if (!profile) return null;
-  const ranges = getRackSlotRanges(profile);
+  const ranges = getAllRackRanges(profile);
 
   return (
     <div className="rinv">

@@ -75,10 +75,7 @@ export function getRackCount(owner: IRackOwner | null | undefined): number {
 }
 
 export function getMinerCapacity(owner: IRackOwner | null | undefined): number {
-  return Math.min(
-    getRackLayout(owner).reduce((sum, entry) => sum + entry.cap, 0),
-    MAX_OFFICE_SLOTS
-  );
+  return getAllRackRanges(owner).reduce((sum, range) => sum + range.cap, 0);
 }
 
 export function getRackIndex(slotIndex: number, owner?: IRackOwner | null): number {
@@ -98,7 +95,10 @@ export function getUsableSlotCount(officeSlots: number): number {
   return Math.max(0, Math.min(Math.floor(officeSlots), MAX_OFFICE_SLOTS));
 }
 
-export function isSlotInBounds(slotIndex: number, officeSlots: number): boolean {
+export type TSlotBounds = number | readonly number[];
+
+export function isSlotInBounds(slotIndex: number, officeSlots: TSlotBounds): boolean {
+  if (typeof officeSlots !== "number") return Number.isInteger(slotIndex) && officeSlots.includes(slotIndex);
   return (
     Number.isInteger(slotIndex) &&
     slotIndex >= 0 &&
@@ -131,7 +131,7 @@ export function validatePlacement(
   userMiners: UserMiner[],
   userMinerId: string,
   targetSlot: number,
-  officeSlots: number,
+  officeSlots: TSlotBounds,
   mode: TPlacementMode
 ): TPlacementError | null {
   if (!Number.isInteger(targetSlot) || targetSlot < 0) return "invalid_slot";
@@ -152,10 +152,11 @@ export function validatePlacement(
   return null;
 }
 
-export function getFreeSlots(userMiners: UserMiner[], officeSlots: number): number[] {
+export function getFreeSlots(userMiners: UserMiner[], officeSlots: TSlotBounds): number[] {
   const used = new Set(
     userMiners.filter((m) => m.slot_index !== null).map((m) => m.slot_index as number)
   );
+  if (typeof officeSlots !== "number") return officeSlots.filter((s) => !used.has(s));
   const free: number[] = [];
   for (let i = 0; i < getUsableSlotCount(officeSlots); i++) {
     if (!used.has(i)) free.push(i);
@@ -196,3 +197,80 @@ export function getMinerStatus(userMinerId: string, poweredIds: Set<string>): TM
 }
 
 export const PG_UNIQUE_VIOLATION = "23505";
+
+export const ROOM_COUNT = 3;
+export const ROOM_SLOT_STRIDE = MAX_OFFICE_SLOTS;
+export const ROOM_RACK_PRICES: Record<number, readonly number[]> = {
+  2: [5_000, 20_000, 80_000, 250_000],
+  3: [50_000, 200_000, 800_000, 2_500_000],
+};
+
+export interface IRoomRackOwner extends IRackOwner {
+  rack_count_2?: number | null;
+  rack_layout_2?: unknown;
+  rack_count_3?: number | null;
+  rack_layout_3?: unknown;
+}
+
+export function clampRoom(room: number | null | undefined): number {
+  const r = Math.floor(Number(room));
+  return r >= 1 && r <= ROOM_COUNT ? r : 1;
+}
+
+export function getRoomOfSlot(slotIndex: number): number {
+  return clampRoom(Math.floor(slotIndex / ROOM_SLOT_STRIDE) + 1);
+}
+
+export function getRoomSlotOffset(room: number): number {
+  return (clampRoom(room) - 1) * ROOM_SLOT_STRIDE;
+}
+
+export function getRoomRackLayout(owner: IRoomRackOwner | null | undefined, room: number): IRackLayoutEntry[] {
+  const r = clampRoom(room);
+  if (r === 1) return getRackLayout(owner);
+  const rawCount = Number(r === 2 ? owner?.rack_count_2 : owner?.rack_count_3);
+  const count = Number.isFinite(rawCount) ? Math.max(0, Math.min(MAX_RACKS, Math.floor(rawCount))) : 0;
+  const rawLayout = r === 2 ? owner?.rack_layout_2 : owner?.rack_layout_3;
+  const raw = Array.isArray(rawLayout) ? (rawLayout as unknown[]) : [];
+  return Array.from({ length: count }, (_, i) => parseLayoutEntry(raw[i]) ?? { id: null, cap: SLOTS_PER_RACK });
+}
+
+export function getRoomRackRanges(owner: IRoomRackOwner | null | undefined, room: number): IRackSlotRange[] {
+  const r = clampRoom(room);
+  let start = getRoomSlotOffset(r);
+  const limit = start + ROOM_SLOT_STRIDE;
+  const base = (r - 1) * MAX_RACKS;
+  return getRoomRackLayout(owner, r)
+    .map((entry, i) => {
+      const range = { ...entry, index: base + i, start };
+      start += entry.cap;
+      return range;
+    })
+    .filter((range) => range.start < limit)
+    .map((range) => ({ ...range, cap: Math.min(range.cap, limit - range.start) }));
+}
+
+export function getAllRackRanges(owner: IRoomRackOwner | null | undefined): IRackSlotRange[] {
+  return [1, 2, 3].flatMap((room) => getRoomRackRanges(owner, room));
+}
+
+export function getRoomActiveSlots(owner: IRoomRackOwner | null | undefined, room: number): number[] {
+  return getRoomRackRanges(owner, room).flatMap((range) => Array.from({ length: range.cap }, (_, i) => range.start + i));
+}
+
+export function getAllActiveSlots(owner: IRoomRackOwner | null | undefined): number[] {
+  return [1, 2, 3].flatMap((room) => getRoomActiveSlots(owner, room));
+}
+
+export function getRoomRackCost(room: number, ownedInRoom: number): number | null {
+  const prices = ROOM_RACK_PRICES[clampRoom(room)];
+  if (!prices) return null;
+  const owned = Math.max(0, Math.floor(ownedInRoom));
+  return owned < prices.length ? prices[owned] : null;
+}
+
+export function getRackNumberInRoom(slotIndex: number, owner?: IRoomRackOwner | null): number {
+  const room = getRoomOfSlot(slotIndex);
+  const found = getRoomRackRanges(owner ?? null, room).find((r) => slotIndex >= r.start && slotIndex < r.start + r.cap);
+  return found ? found.index - (room - 1) * MAX_RACKS : 0;
+}
