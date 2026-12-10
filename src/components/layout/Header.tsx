@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import { formatOVK, formatOVKRate } from "@/lib/utils";
 import { useGame } from "@/context/GameContext";
 import { useSettings } from "@/context/SettingsContext";
-import { Building2, Store, User, LogOut, Settings, Cpu, Target, Server, Ticket, Gem } from "lucide-react";
+import { Building2, Store, User, LogOut, Settings, Cpu, Target, Server, Ticket, Gem, ArrowLeftRight } from "lucide-react";
 import { PixelGem, VipBadge } from "@/components/donate/PixelIcons";
 import { useOfficeUi } from "@/context/OfficeUiContext";
 import { useDatacenterAlerts } from "@/hooks/useDatacenterAlerts";
@@ -36,6 +36,7 @@ export function Header() {
     { href: "/shop", label: "Магазин", icon: Store },
     { href: "/missions", label: "Миссии", icon: Target },
     { href: "/pass", label: "Пропуск", icon: Ticket },
+    { href: "/market", label: "Биржа", icon: ArrowLeftRight },
     { href: "/donate", label: "Донат", icon: Gem },
   ];
 

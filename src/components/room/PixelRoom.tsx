@@ -17,6 +17,8 @@ import { RoomDecor } from "./RoomDecor";
 import { SceneSlot, type ISlotScene } from "./SceneSlot";
 import { MinerInfoCard } from "./MinerInfoCard";
 import { MergeConfirmDialog, type IMergePreview } from "./MergeConfirmDialog";
+import { RoomUnlockDialog } from "./RoomUnlockDialog";
+import { getRoomInfo, type TRoomUnlockMethod } from "@/lib/game/rooms";
 import { GeneratorInfoCard } from "./GeneratorInfoCard";
 import { cn } from "@/lib/utils";
 import { formatOVK, formatPower, formatOVKRate } from "@/lib/utils";
@@ -26,7 +28,8 @@ import { FloorGenerator } from "@/components/generators/FloorGenerator";
 import { placeMiner, switchRoom, unlockRoom } from "@/actions/miners";
 import { upgradeGeneratorSlots } from "@/actions/generators";
 import { getGeneratorSlotUpgradeCost } from "@/lib/game/economy";
-import { getMergePlan, type IMergePlan } from "@/lib/game/merge";
+import { getMergePartsCost, getMergePlan, type IMergePlan } from "@/lib/game/merge";
+import { getBufferCap } from "@/lib/game/buffer";
 import { getDecorBonusPercent, getEquippedDecor } from "@/lib/game/decor";
 import { getOfficeStats } from "@/lib/game/economy";
 import { getUserMinerIncome } from "@/lib/game/upgrades";
@@ -119,7 +122,7 @@ export function PixelRoom() {
   const [genBusy, setGenBusy] = useState(false);
   const [genSellError, setGenSellError] = useState<string | null>(null);
   const [sellError, setSellError] = useState<string | null>(null);
-  const [unlockingRoom, setUnlockingRoom] = useState<number | null>(null);
+  const [unlockDialog, setUnlockDialog] = useState<{ room: number; busy: TRoomUnlockMethod | null; error: string | null } | null>(null);
   const [animFrame, setAnimFrame] = useState(0);
   const [floatSlot, setFloatSlot] = useState<{ slotIndex: number; key: number; text: string } | null>(null);
   const [blockFloat, setBlockFloat] = useState<{ key: number; text: string } | null>(null);
@@ -188,8 +191,7 @@ export function PixelRoom() {
 
   const canAccessRoom2 = room2Unlocked;
   const canAccessRoom3 = room3Unlocked;
-  const canUnlockRoom2 = playerLevel >= 50 && !room2Unlocked;
-  const canUnlockRoom3 = playerLevel >= 100 && !room3Unlocked;
+  const roomInfo = getRoomInfo(currentRoom);
 
   useEffect(() => {
     if (!settings.animations) return;
@@ -214,25 +216,25 @@ export function PixelRoom() {
     }
   }
 
-  async function handleUnlockRoom(roomNum: number) {
-    if (unlockingRoom) return;
+  async function handleUnlockRoom(roomNum: number, method: TRoomUnlockMethod) {
+    if (unlockDialog?.busy) return;
 
-    setUnlockingRoom(roomNum);
-    const result = await runBalanceOp(() => unlockRoom(roomNum));
-    setUnlockingRoom(null);
+    setUnlockDialog({ room: roomNum, busy: method, error: null });
+    const result = await runBalanceOp(() => unlockRoom(roomNum, method));
 
     if (result.success) {
-      if (roomNum === 2) {
-        updateProfile({
-          current_room: roomNum,
-          room_2_unlocked: true,
-        });
-      } else {
-        updateProfile({
-          current_room: roomNum,
-          room_3_unlocked: true,
-        });
-      }
+      const gemsAfter = "newGems" in result && typeof result.newGems === "number" ? { gems: result.newGems } : {};
+      sfx("block");
+      placement.notify(true, result.message);
+      setUnlockDialog(null);
+      updateProfile({
+        ...gemsAfter,
+        current_room: roomNum,
+        ...(roomNum === 2 ? { room_2_unlocked: true } : { room_3_unlocked: true }),
+      });
+    } else {
+      sfx("error");
+      setUnlockDialog({ room: roomNum, busy: null, error: result.message });
     }
   }
 
@@ -415,6 +417,8 @@ export function PixelRoom() {
       mainPoweredAfter: plan.main.slot_index === null || next.poweredMinerIds.has(plan.main.id),
       offBefore: stats.usedSlots - stats.poweredMinerIds.size,
       offAfter: next.usedSlots - next.poweredMinerIds.size,
+      bufferCapBefore: getBufferCap(stats.effectiveOvkPerMinute),
+      bufferCapAfter: getBufferCap(next.effectiveOvkPerMinute),
     };
   };
 
@@ -429,6 +433,23 @@ export function PixelRoom() {
     setMergeDialog({ mainId: um.id, donorIds: plan.donors.map((d) => d.id) });
   };
 
+  const withChosenDonors = (plan: IMergePlan, chosen: string[]): IMergePlan => {
+    const donors = chosen
+      .map((id) => plan.candidates.find((c) => c.id === id))
+      .filter((c): c is UserMiner => Boolean(c));
+    return { ...plan, donors, ready: Boolean(plan.target) && donors.length === 2 };
+  };
+
+  const toggleMergeDonor = (id: string) => {
+    setMergeError(null);
+    setMergeDialog((prev) => {
+      if (!prev) return prev;
+      if (prev.donorIds.includes(id)) return { ...prev, donorIds: prev.donorIds.filter((d) => d !== id) };
+      if (prev.donorIds.length >= 2) return { ...prev, donorIds: [prev.donorIds[1], id] };
+      return { ...prev, donorIds: [...prev.donorIds, id] };
+    });
+  };
+
   const handleMergeConfirm = async () => {
     if (!mergeDialog || merging) return;
     const main = userMiners.find((um) => um.id === mergeDialog.mainId);
@@ -436,11 +457,15 @@ export function PixelRoom() {
       setMergeDialog(null);
       return;
     }
-    const plan = getPlanFor(main);
+    const plan = withChosenDonors(getPlanFor(main), mergeDialog.donorIds);
     const donorIds = plan.donors.map((d) => d.id);
-    if (!plan.ready || !plan.target || donorIds.join() !== mergeDialog.donorIds.join()) {
-      setMergeError("Состав доноров изменился — проверьте и подтвердите ещё раз");
-      setMergeDialog({ mainId: main.id, donorIds });
+    if (!plan.target || donorIds.length !== 2 || donorIds.join() !== mergeDialog.donorIds.join()) {
+      setMergeError("Выберите ровно 2 донора той же модели");
+      return;
+    }
+    const cost = getMergePartsCost(plan.target.id).total;
+    if (Number(systems.parts ?? 0) < cost) {
+      setMergeError(`Не хватает деталей: нужно ${cost}`);
       return;
     }
     setMerging(true);
@@ -449,7 +474,7 @@ export function PixelRoom() {
       const result = await mergeUserMiner(main.id, donorIds);
       if (result.success) {
         sfx("merge");
-        placement.notify(true, `Слияние: ${plan.target.name}`);
+        placement.notify(true, result.message.replace("Слияние выполнено!", `Слияние: ${plan.target.name}`));
         setMergeDialog(null);
         setFocusedId(main.slot_index !== null ? main.id : null);
       } else {
@@ -731,6 +756,7 @@ export function PixelRoom() {
           ref={setRoomEl}
           className={cn("rc-room", armedMiner && "rc-room-targeting")}
           data-frame={animFrame}
+          data-room={currentRoom}
           data-wall={equippedDecor.wall?.key}
           data-floor={equippedDecor.floor?.key}
         >
@@ -892,7 +918,6 @@ export function PixelRoom() {
             <div className="rc-nav-dots">
               {[1, 2, 3].map((roomNum) => {
                 const isLocked = (roomNum === 2 && !canAccessRoom2) || (roomNum === 3 && !canAccessRoom3);
-                const canUnlock = (roomNum === 2 && canUnlockRoom2) || (roomNum === 3 && canUnlockRoom3);
                 const isCurrent = roomNum === currentRoom;
 
                 return (
@@ -905,13 +930,15 @@ export function PixelRoom() {
                     )}
                     onClick={(e) => {
                       e.stopPropagation();
-                      if (canUnlock) {
-                        handleUnlockRoom(roomNum);
-                      } else if (!isLocked) {
+                      if (isLocked) {
+                        sfx("click");
+                        setUnlockDialog({ room: roomNum, busy: null, error: null });
+                      } else {
                         handleSwitchRoom(roomNum);
                       }
                     }}
-                    disabled={roomSwitching || unlockingRoom === roomNum}
+                    disabled={roomSwitching}
+                    title={isLocked ? `Открыть: ${getRoomInfo(roomNum).name}` : getRoomInfo(roomNum).name}
                   >
                     {isLocked ? <Lock className="w-2 h-2" /> : roomNum}
                   </button>
@@ -939,7 +966,12 @@ export function PixelRoom() {
             </button>
           </div>
 
-          <div className="rc-room-label">Room {currentRoom}</div>
+          <div className="rc-room-label">Room {currentRoom} · {roomInfo.name}</div>
+          <div className={cn("rc-room-theme", `room-theme-${roomInfo.theme}`)} aria-hidden="true">
+            <span className="rc-theme-a" />
+            <span className="rc-theme-b" />
+            <span className="rc-theme-c" />
+          </div>
 
           {armedMiner && (
             <div className="rc-place-banner" role="status">
@@ -1000,18 +1032,51 @@ export function PixelRoom() {
         />
       )}
 
+      {buffer.claimable && (
+        <button
+          type="button"
+          className="office-fab-claim md:hidden"
+          onClick={() => void handleClaim()}
+          disabled={claiming}
+          aria-label="Собрать весь буфер"
+        >
+          <span className="px-coin px-coin-sm" aria-hidden />
+          {claiming ? "…" : `Собрать ${formatOVKRate(unclaimed)}`}
+        </button>
+      )}
+
+      {unlockDialog && (
+        <RoomUnlockDialog
+          room={unlockDialog.room}
+          level={playerLevel}
+          balance={Number(profile.balance_ovk)}
+          gems={Number(profile?.gems ?? 0)}
+          room2={room2Unlocked}
+          room3={room3Unlocked}
+          busy={unlockDialog.busy}
+          error={unlockDialog.error}
+          onUnlock={(method) => void handleUnlockRoom(unlockDialog.room, method)}
+          onClose={() => {
+            if (!unlockDialog.busy) setUnlockDialog(null);
+          }}
+        />
+      )}
+
       {mergeDialog &&
         (() => {
           const main = userMiners.find((um) => um.id === mergeDialog.mainId);
           if (!main) return null;
-          const plan = getPlanFor(main);
+          const plan = withChosenDonors(getPlanFor(main), mergeDialog.donorIds);
           const preview = buildMergePreview(plan);
-          if (!plan.target || !preview || plan.donors.length === 0) return null;
+          if (!plan.target || !preview) return null;
           return (
             <MergeConfirmDialog
               plan={plan}
               target={plan.target}
               preview={preview}
+              parts={Number(systems.parts ?? 0)}
+              partsCost={getMergePartsCost(plan.target.id)}
+              onToggleDonor={toggleMergeDonor}
               isMerging={merging}
               error={mergeError}
               slotLabel={slotLabelOf}

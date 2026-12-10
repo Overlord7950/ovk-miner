@@ -44,6 +44,9 @@ export interface IMergeIntoResult extends SlotActionResult {
   slotIndex?: number | null;
   exp?: number;
   level?: number;
+  newParts?: number;
+  partsSpent?: number;
+  passExp?: number;
 }
 
 export async function mergeIntoMiner(mainId: string, donorIds: string[]): Promise<IMergeIntoResult> {
@@ -74,26 +77,30 @@ export async function mergeIntoMiner(mainId: string, donorIds: string[]): Promis
   });
   if (error) {
     if (error.code === "PGRST202" || error.code === "42883") {
-      return { success: false, message: "Слияние не включено на сервере. Выполните supabase/progression-migration.sql" };
+      return { success: false, message: "Слияние не включено на сервере. Выполните supabase/growth-migration.sql" };
     }
     return { success: false, message: rpcErrorMessage(error, "Ошибка слияния майнеров") };
   }
   const row = (Array.isArray(data) ? data[0] : data) as
-    | { main_id: string; new_miner_id: number; slot_index: number | null; new_exp: number; new_level: number }
+    | { main_id: string; new_miner_id: number; slot_index: number | null; new_exp: number; new_level: number; new_parts?: number | null; parts_spent?: number | null }
     | undefined;
   if (!row) {
     return { success: false, message: "Ошибка слияния майнеров" };
   }
 
-  await awardSeasonPoints(user.id, SEASON_POINTS.merge);
+  const passAwarded = await awardSeasonPoints(user.id, SEASON_POINTS.merge);
+  const partsSpent = row.parts_spent === null || row.parts_spent === undefined ? undefined : Number(row.parts_spent);
   revalidatePath("/office");
   return {
     success: true,
-    message: "Слияние выполнено!",
+    message: `Слияние выполнено!${partsSpent ? ` · −${partsSpent} деталей` : ""}${passAwarded ? ` · +${SEASON_POINTS.merge} Pass EXP` : ""}`,
     mainId: row.main_id,
     newMinerId: Number(row.new_miner_id),
     slotIndex: row.slot_index === null ? null : Number(row.slot_index),
     exp: Number(row.new_exp),
     level: Number(row.new_level),
+    newParts: row.new_parts === null || row.new_parts === undefined ? undefined : Number(row.new_parts),
+    partsSpent,
+    passExp: passAwarded ? SEASON_POINTS.merge : 0,
   };
 }

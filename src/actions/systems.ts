@@ -60,6 +60,10 @@ export interface IPlayerCard {
   rooms: number;
   joinedAt: string | null;
   isMe: boolean;
+  currentRoom: number;
+  powerWatts: number;
+  vipUntil: string | null;
+  awards: number;
 }
 
 export async function getOfficeSystems(): Promise<{ data?: IOfficeSystems; error?: string }> {
@@ -234,6 +238,10 @@ export async function getPlayerCard(rank: number): Promise<{ data?: IPlayerCard;
       rooms: num(row.rooms, 1),
       joinedAt: (row.joined_at as string | null) ?? null,
       isMe: Boolean(row.is_me),
+      currentRoom: num(row.current_room, 1),
+      powerWatts: num(row.power_watts, 0),
+      vipUntil: (row.vip_until as string | null | undefined) ?? null,
+      awards: num(row.awards, 0),
     },
   };
 }

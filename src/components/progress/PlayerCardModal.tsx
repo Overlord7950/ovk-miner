@@ -4,7 +4,10 @@ import { useEffect, useState } from "react";
 import { Crown, Cpu, Loader2, Star, X, Zap } from "lucide-react";
 import { getPlayerCard, type IPlayerCard } from "@/actions/systems";
 import { MinerVisual, getRarityLabel, resolveRarity } from "@/components/miners/MinerVisual";
-import { cn, formatOVK, formatOVKRate } from "@/lib/utils";
+import { cn, formatOVK, formatOVKRate, formatPower } from "@/lib/utils";
+import { VipBadge } from "@/components/donate/PixelIcons";
+import { isVipActive } from "@/lib/donate/catalog";
+import { getRoomInfo } from "@/lib/game/rooms";
 
 interface PlayerCardModalProps {
   rank: number;
@@ -41,7 +44,7 @@ export function PlayerCardModal({ rank, onClose }: PlayerCardModalProps) {
 
   return (
     <div className="pcard-backdrop" onClick={onClose} role="presentation">
-      <div className="px-panel pcard" role="dialog" aria-label="Карточка игрока" onClick={(e) => e.stopPropagation()}>
+      <div className={cn("px-panel pcard", card && isVipActive(card.vipUntil) && "pcard-vip")} role="dialog" aria-label="Карточка игрока" onClick={(e) => e.stopPropagation()}>
         <div className="px-panel-head">
           <span className="px-title text-[10px] flex items-center gap-2">
             <Crown className="w-4 h-4 text-px-yellow" /> Игрок #{rank}
@@ -70,6 +73,7 @@ export function PlayerCardModal({ rank, onClose }: PlayerCardModalProps) {
                 <div className="text-sm font-bold text-px-text truncate">
                   {card.username}
                   {card.isMe && <span className="px-label ml-2">это вы</span>}
+                  <VipBadge vipUntil={card.vipUntil} className="ml-2" />
                 </div>
                 <div className="flex items-center gap-2 mt-1 flex-wrap">
                   <span className="font-pixel text-[9px] text-px-yellow">LV {card.level}</span>
@@ -98,7 +102,13 @@ export function PlayerCardModal({ rank, onClose }: PlayerCardModalProps) {
                   : "—"}
               </dd>
               <dt>Комнаты</dt>
-              <dd>{card.rooms}/3</dd>
+              <dd>
+                {card.rooms}/3 · сейчас: {getRoomInfo(card.currentRoom).name}
+              </dd>
+              <dt>Мощность</dt>
+              <dd className="text-yellow-400">{formatPower(card.powerWatts)}</dd>
+              <dt>Призы топ-10</dt>
+              <dd>{card.awards > 0 ? `${card.awards} раз` : "—"}</dd>
               <dt>В игре с</dt>
               <dd>{card.joinedAt ? new Date(card.joinedAt).toLocaleDateString("ru-RU") : "—"}</dd>
             </dl>

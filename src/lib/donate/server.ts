@@ -56,3 +56,20 @@ export async function applyVipClaimBonus(userId: string, amount: number, exp: nu
     return none;
   }
 }
+
+export async function awardWeeklyLeaderboardIfDue(): Promise<number> {
+  if (!readSupabaseServiceEnv().isValid) return 0;
+  try {
+    const { data, error } = await getServiceSupabase().rpc("award_weekly_leaderboard_if_due");
+    if (error) {
+      if (error.code !== "PGRST202" && error.code !== "42883" && error.code !== "42P01") {
+        console.error("LEADERBOARD_AWARD_ERROR:", error.code, error.message);
+      }
+      return 0;
+    }
+    return Number(data ?? 0);
+  } catch (err) {
+    console.error("LEADERBOARD_AWARD_EXCEPTION:", err instanceof Error ? err.message : String(err));
+    return 0;
+  }
+}

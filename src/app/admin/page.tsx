@@ -23,6 +23,7 @@ import { AdminSecurityLog } from "@/components/admin/AdminSecurityLog";
 import { AdminPromoCodes } from "@/components/admin/donate/AdminPromoCodes";
 import { AdminPackages } from "@/components/admin/donate/AdminPackages";
 import { AdminSeasonPass } from "@/components/admin/donate/AdminSeasonPass";
+import { AdminLeaderboardAwards } from "@/components/admin/AdminLeaderboardAwards";
 import { AdminLootBoxes } from "@/components/admin/donate/AdminLootBoxes";
 import { AdminPlayerDonate } from "@/components/admin/donate/AdminPlayerDonate";
 import { cn } from "@/lib/utils";
@@ -335,7 +336,7 @@ export default function AdminPage() {
         </nav>
 
         {tab === "promo" && (
-          <section className="mb-8 px-panel p-6">
+          <section className="mb-8 px-panel p-3 md:p-6">
             <h2 className="px-title text-[10px] mb-1">Промокоды и донат</h2>
             <p className="text-xs text-gray-400 mb-4">
               Промокод — единственный способ получить Gems, VIP, VIP-пропуск и наборы. Внешние платёжные шлюзы отключены.
@@ -344,9 +345,12 @@ export default function AdminPage() {
           </section>
         )}
         {tab === "season" && (
-          <section className="mb-8 px-panel p-6">
+          <section className="mb-8 px-panel p-3 md:p-6">
             <h2 className="px-title text-[10px] mb-4">Сезонный пропуск</h2>
             <AdminSeasonPass />
+            <div className="mt-6">
+              <AdminLeaderboardAwards />
+            </div>
           </section>
         )}
         {tab === "boxes" && (

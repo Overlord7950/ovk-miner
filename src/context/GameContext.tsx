@@ -947,6 +947,8 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
             )
         );
         applyLevel(result.exp, result.level);
+        const partsLeft = result.newParts;
+        if (typeof partsLeft === "number") setProfile((p) => (p ? { ...p, parts: partsLeft } : p));
       }
       if (userIdRef.current) void fetchUserMiners(userIdRef.current);
       return result;

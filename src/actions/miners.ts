@@ -11,6 +11,7 @@ import { formatOVK } from "@/lib/utils";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 import { isShowcaseMiner } from "@/lib/game/showcase";
+import type { TRoomUnlockMethod } from "@/lib/game/rooms";
 import {
   MAX_RACKS,
   SLOTS_PER_RACK,
@@ -651,10 +652,14 @@ export async function switchRoom(
 }
 
 export async function unlockRoom(
-  roomNumber: number
-): Promise<UpgradeResult> {
+  roomNumber: number,
+  method: TRoomUnlockMethod = "level"
+): Promise<UpgradeResult & { newGems?: number }> {
   if (roomNumber !== 2 && roomNumber !== 3) {
     return { success: false, message: "Неверный номер комнаты" };
+  }
+  if (method !== "level" && method !== "ovk" && method !== "gems") {
+    return { success: false, message: "Неверный способ разблокировки" };
   }
   const supabase = await createClient();
   const {
@@ -663,15 +668,30 @@ export async function unlockRoom(
   if (!user) {
     return { success: false, message: "Необходимо войти в аккаунт" };
   }
-  const { data, error } = await supabase.rpc("unlock_room", { p_room: roomNumber });
-  if (isMissingRpc(error)) return legacyUnlockRoom(roomNumber);
+  const { data, error } = await supabase.rpc("unlock_room_v2", { p_room: roomNumber, p_method: method });
+  if (isMissingRpc(error)) {
+    if (method === "gems") {
+      return { success: false, message: "Открытие за Gems не включено. Выполните supabase/growth-migration.sql" };
+    }
+    const old = await supabase.rpc("unlock_room", { p_room: roomNumber });
+    if (isMissingRpc(old.error)) return legacyUnlockRoom(roomNumber);
+    if (old.error) return { success: false, message: rpcErrorMessage(old.error, "Ошибка разблокировки комнаты") };
+    const oldRow = firstRow<{ new_balance: number | string }>(old.data);
+    revalidatePath("/office");
+    return {
+      success: true,
+      message: `Комната ${roomNumber} разблокирована!`,
+      newBalance: oldRow ? Number(oldRow.new_balance) : undefined,
+    };
+  }
   if (error) return { success: false, message: rpcErrorMessage(error, "Ошибка разблокировки комнаты") };
-  const row = firstRow<{ new_balance: number | string }>(data);
+  const row = (data ?? {}) as { new_balance?: number | string; new_gems?: number | string };
   revalidatePath("/office");
   return {
     success: true,
     message: `Комната ${roomNumber} разблокирована!`,
-    newBalance: row ? Number(row.new_balance) : undefined,
+    newBalance: row.new_balance !== undefined ? Number(row.new_balance) : undefined,
+    newGems: row.new_gems !== undefined ? Number(row.new_gems) : undefined,
   };
 }
 

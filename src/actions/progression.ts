@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { rpcErrorMessage } from "./rpc-errors";
 import { formatOVK } from "@/lib/utils";
-import { awardSeasonPoints } from "@/lib/donate/server";
+import { awardSeasonPoints, awardWeeklyLeaderboardIfDue } from "@/lib/donate/server";
 import { SEASON_POINTS, passExpFor } from "@/lib/donate/catalog";
 import { MISSIONS } from "@/lib/game/progression-data";
 
@@ -181,6 +181,7 @@ export async function getProgression(): Promise<{ data?: IProgressionSnapshot; e
 export async function getLeaderboard(): Promise<{ rows: ILeaderboardRow[]; error?: string }> {
   const { supabase, user } = await authed();
   if (!user) return { rows: [], error: "Необходимо войти в аккаунт" };
+  await awardWeeklyLeaderboardIfDue();
   const { data, error } = await supabase.rpc("get_leaderboard", { p_limit: 20 });
   if (error) return { rows: [], error: describe(error, "Не удалось загрузить рейтинг") };
   return {

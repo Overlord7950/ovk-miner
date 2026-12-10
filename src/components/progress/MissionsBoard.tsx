@@ -31,6 +31,7 @@ import {
 import { passExpFor } from "@/lib/donate/catalog";
 import { LevelBar } from "./LevelBar";
 import { PlayerCardModal } from "./PlayerCardModal";
+import { weeklyPrizeFor } from "@/lib/game/leaderboard";
 import { useProgress } from "@/context/ProgressContext";
 
 type TTab = TMissionCycle | "achievements" | "levels" | "rating";
@@ -319,6 +320,7 @@ export function MissionsBoard() {
 
   const renderRating = () => (
     <div className="flex flex-col gap-2">
+      <p className="rating-prize-note">Топ-10 каждую неделю получают Gems: 1 место 500, 2 — 300, 3 — 200, 4–5 — 100, 6–10 — 50. Нажмите на игрока, чтобы открыть карточку.</p>
       {ratingError && <p className="text-xs text-px-red">{ratingError}</p>}
       {rating === null && !ratingError && <Loader2 className="w-5 h-5 animate-spin mx-auto" />}
       {rating?.map((r) => (
@@ -338,7 +340,8 @@ export function MissionsBoard() {
             {r.isMe && <span className="px-label ml-2">это вы</span>}
           </span>
           <span className="font-pixel text-[9px] text-px-yellow">LV {r.level}</span>
-          <span className="px-label w-20 text-right">{formatOVK(r.exp)} EXP</span>
+          <span className="px-label w-20 text-right rating-exp">{formatOVK(r.exp)} EXP</span>
+          {weeklyPrizeFor(r.rank) > 0 && <span className="rating-prize">+{weeklyPrizeFor(r.rank)}💎</span>}
         </button>
       ))}
       {cardRank !== null && <PlayerCardModal rank={cardRank} onClose={() => setCardRank(null)} />}

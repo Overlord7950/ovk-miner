@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { useGame } from "@/context/GameContext";
 import { useProgress } from "@/context/ProgressContext";
-import { Building2, Store, Package, Target } from "lucide-react";
+import { ArrowLeftRight, Building2, Store, Package, Target, Ticket } from "lucide-react";
 import { useOfficeUi } from "@/context/OfficeUiContext";
 
 const authRoutes = ["/login", "/register"];
@@ -40,6 +40,18 @@ export function MobileNav() {
       badge: null,
     },
     {
+      href: "/market",
+      label: "Биржа",
+      icon: ArrowLeftRight,
+      badge: null,
+    },
+    {
+      href: "/pass",
+      label: "Пропуск",
+      icon: Ticket,
+      badge: null,
+    },
+    {
       href: "/office?inventory",
       label: "Инвентарь",
       icon: Package,
@@ -49,7 +61,7 @@ export function MobileNav() {
 
   return (
     <nav className="px-mobile-nav md:hidden">
-      <div className="flex items-center justify-around h-16 px-1">
+      <div className="px-mobile-nav-row">
         {navItems.map((item) => {
           const Icon = item.icon;
           const isInventory = item.href === "/office?inventory";

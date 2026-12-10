@@ -97,3 +97,18 @@ export function getMergePlan(
     ready: Boolean(target) && donors.length === MERGE_DONORS,
   };
 }
+
+export interface IMergePartsCost {
+  total: number;
+  fans: number;
+  boards: number;
+  wires: number;
+}
+
+export function getMergePartsCost(targetMinerId: number): IMergePartsCost {
+  const tier = Math.max(1, Math.ceil(targetMinerId / 10));
+  const total = 10 * tier;
+  const fans = Math.round(total * 0.4);
+  const boards = Math.round(total * 0.3);
+  return { total, fans, boards, wires: total - fans - boards };
+}

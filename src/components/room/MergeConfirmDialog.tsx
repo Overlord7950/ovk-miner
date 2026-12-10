@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect } from "react";
-import { AlertTriangle, ArrowRight, Combine, X } from "lucide-react";
+import { AlertTriangle, ArrowRight, Cable, CircuitBoard, Combine, Fan, X } from "lucide-react";
 import type { Miner, UserMiner } from "@/types/game";
 import { Button } from "@/components/ui/Button";
 import { MinerVisual } from "@/components/miners/MinerVisual";
 import { UpgradeBadge } from "@/components/miners/UpgradeBadge";
 import { cn, formatOVKRate, formatPower, getTierColor } from "@/lib/utils";
 import { getUserMinerIncome } from "@/lib/game/upgrades";
-import { MERGE_COUNT, type IMergePlan } from "@/lib/game/merge";
+import { MERGE_COUNT, type IMergePartsCost, type IMergePlan } from "@/lib/game/merge";
 
 export interface IMergePreview {
   rateBefore: number;
@@ -19,12 +19,17 @@ export interface IMergePreview {
   mainPoweredAfter: boolean;
   offBefore: number;
   offAfter: number;
+  bufferCapBefore: number;
+  bufferCapAfter: number;
 }
 
 interface MergeConfirmDialogProps {
   plan: IMergePlan;
   target: Miner;
   preview: IMergePreview;
+  parts: number;
+  partsCost: IMergePartsCost;
+  onToggleDonor: (id: string) => void;
   isMerging: boolean;
   error?: string | null;
   slotLabel: (um: UserMiner) => string;
@@ -69,6 +74,9 @@ export function MergeConfirmDialog({
   plan,
   target,
   preview,
+  parts,
+  partsCost,
+  onToggleDonor,
   isMerging,
   error,
   slotLabel,
@@ -88,7 +96,10 @@ export function MergeConfirmDialog({
   const mainLevel = plan.main.upgrade_level ?? 0;
   const rateDelta = preview.rateAfter - preview.rateBefore;
   const powerDelta = preview.powerAfter - preview.powerBefore;
-  const bufferDelta = rateDelta * 60;
+  const bufferDelta = preview.bufferCapAfter - preview.bufferCapBefore;
+  const enoughParts = parts >= partsCost.total;
+  const chosen = new Set(plan.donors.map((d) => d.id));
+  const canMerge = plan.donors.length === 2 && enoughParts;
 
   return (
     <div className="merge-overlay" role="presentation" onClick={() => !isMerging && onCancel()}>
@@ -111,9 +122,45 @@ export function MergeConfirmDialog({
 
         <div className="p-3 flex flex-col gap-2">
           <MinerRow um={plan.main} role="Основной" slotLabel={slotLabel} />
-          {plan.donors.map((d, i) => (
-            <MinerRow key={d.id} um={d} role={`Донор ${i + 1}`} slotLabel={slotLabel} />
-          ))}
+          <div className="merge-pick-head px-label">
+            Выберите 2 донора · выбрано {plan.donors.length}/2
+          </div>
+          <div className="merge-pick-list">
+            {plan.candidates.map((d) => {
+              const on = chosen.has(d.id);
+              return (
+                <button
+                  key={d.id}
+                  type="button"
+                  className={cn("merge-pick", on && "merge-pick-on")}
+                  onClick={() => onToggleDonor(d.id)}
+                  disabled={isMerging}
+                  aria-pressed={on}
+                >
+                  <MinerRow
+                    um={d}
+                    role={on ? `Донор ${plan.donors.findIndex((x) => x.id === d.id) + 1}` : "Кандидат"}
+                    slotLabel={slotLabel}
+                  />
+                </button>
+              );
+            })}
+          </div>
+
+          <div className={cn("merge-parts", !enoughParts && "merge-parts-low")}>
+            <span className="merge-part">
+              <Fan className="w-3.5 h-3.5" /> Вентиляторы {partsCost.fans}
+            </span>
+            <span className="merge-part">
+              <CircuitBoard className="w-3.5 h-3.5" /> Платы {partsCost.boards}
+            </span>
+            <span className="merge-part">
+              <Cable className="w-3.5 h-3.5" /> Провода {partsCost.wires}
+            </span>
+            <span className="px-label ml-auto whitespace-nowrap">
+              деталей {partsCost.total} / есть {parts}
+            </span>
+          </div>
 
           <div className="merge-result">
             <ArrowRight className="w-4 h-4 text-px-green shrink-0" />
@@ -132,8 +179,10 @@ export function MergeConfirmDialog({
               {formatPower(preview.powerBefore)} → {formatPower(preview.powerAfter)} ({signed(powerDelta, formatPower)}) из{" "}
               {formatPower(preview.availablePower)}
             </dd>
-            <dt>Буфер/час</dt>
-            <dd className={bufferDelta >= 0 ? "text-px-green" : "text-px-red"}>{signed(bufferDelta, formatOVKRate)} OVK</dd>
+            <dt>Буфер</dt>
+            <dd className={bufferDelta >= 0 ? "text-px-green" : "text-px-red"}>
+              {formatOVKRate(preview.bufferCapBefore)} → {formatOVKRate(preview.bufferCapAfter)} OVK ({signed(bufferDelta, formatOVKRate)})
+            </dd>
           </dl>
 
           {(upgradedDonors.length > 0 || mainLevel > 0) && (
@@ -170,6 +219,12 @@ export function MergeConfirmDialog({
               <span>Без питания станет майнеров: {preview.offAfter}.</span>
             </p>
           )}
+          {!enoughParts && (
+            <p className="merge-warn">
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+              <span>Не хватает {partsCost.total - parts} деталей. Детали дают разборка майнеров, пул и бустеры.</span>
+            </p>
+          )}
           {error && <p className="text-xs text-px-red">{error}</p>}
         </div>
 
@@ -182,7 +237,7 @@ export function MergeConfirmDialog({
             variant="purple"
             onClick={onConfirm}
             isLoading={isMerging}
-            disabled={isMerging}
+            disabled={isMerging || !canMerge}
             className="miner-action-half flex items-center justify-center gap-1"
           >
             <Combine className="w-4 h-4" />

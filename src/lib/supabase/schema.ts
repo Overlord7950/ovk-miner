@@ -14,6 +14,7 @@ export const SUPABASE_MIGRATION_ORDER = [
   "catalog-delete-migration.sql",
   "donate-migration.sql",
   "promo-only-migration.sql",
+  "growth-migration.sql",
   "bloom-core-sprite.sql",
 ] as const;
 
@@ -44,6 +45,8 @@ export const TABLE_SOURCES: Record<string, TMigrationFile> = {
   loot_boxes: "donate-migration.sql",
   loot_box_items: "donate-migration.sql",
   loot_box_opens: "donate-migration.sql",
+  market_listings: "growth-migration.sql",
+  leaderboard_awards: "growth-migration.sql",
 };
 
 export const RPC_SOURCES: Record<string, TMigrationFile> = {
@@ -54,7 +57,7 @@ export const RPC_SOURCES: Record<string, TMigrationFile> = {
   sell_user_miner: "sell-miner-migration.sql",
   get_leaderboard: "progression-migration.sql",
   get_progression: "progression-migration.sql",
-  merge_into_miner: "progression-migration.sql",
+  merge_into_miner: "growth-migration.sql",
   merge_miners: "progression-migration.sql",
   sell_user_generator: "progression-migration.sql",
   track_player_event: "progression-migration.sql",
@@ -84,7 +87,7 @@ export const RPC_SOURCES: Record<string, TMigrationFile> = {
   upgrade_miner_with_parts: "office-systems-migration.sql",
   auto_fill_slots: "office-systems-migration.sql",
   prestige_migrate: "office-systems-migration.sql",
-  get_player_card: "office-systems-migration.sql",
+  get_player_card: "growth-migration.sql",
   admin_set_systems: "office-systems-migration.sql",
   admin_catalog_usage: "catalog-delete-migration.sql",
   admin_delete_catalog_item: "catalog-delete-migration.sql",
@@ -103,6 +106,13 @@ export const RPC_SOURCES: Record<string, TMigrationFile> = {
   admin_set_season_pass: "donate-migration.sql",
   admin_activate_season: "donate-migration.sql",
   admin_create_season: "donate-migration.sql",
+  unlock_room_v2: "growth-migration.sql",
+  market_create_listing: "growth-migration.sql",
+  market_cancel_listing: "growth-migration.sql",
+  market_buy_listing: "growth-migration.sql",
+  get_market_listings: "growth-migration.sql",
+  award_leaderboard: "growth-migration.sql",
+  award_weekly_leaderboard_if_due: "growth-migration.sql",
 };
 
 export interface ISupabaseErrorLike {
