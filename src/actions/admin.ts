@@ -11,10 +11,10 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import {
   DEFAULT_MUSIC_CONFIG,
-  parseMusicConfig,
   validateMusicConfigInput,
   type IMusicConfig,
 } from "@/lib/game/music-config";
+import { readMusicConfig, writeMusicConfig } from "@/lib/game/music-settings-store";
 
 interface AdminAuthResult {
   success: boolean;
@@ -457,13 +457,7 @@ export async function getMusicConfig(): Promise<(IMusicConfig & { error?: string
     return null;
   }
 
-  const serviceSupabase = getServiceSupabase();
-  const { data, error } = await serviceSupabase
-    .from("game_settings")
-    .select("value")
-    .eq("key", "music_config")
-    .maybeSingle();
-
+  const { config, error } = await readMusicConfig(getServiceSupabase());
   if (error) {
     console.error("MUSIC_CONFIG_READ_ERROR:", {
       table: "game_settings",
@@ -475,7 +469,7 @@ export async function getMusicConfig(): Promise<(IMusicConfig & { error?: string
     return { ...DEFAULT_MUSIC_CONFIG, error: describeGameSettingsError(error.code) };
   }
 
-  return parseMusicConfig(data?.value);
+  return config ?? { ...DEFAULT_MUSIC_CONFIG };
 }
 
 export async function updateMusicConfig(
@@ -493,60 +487,22 @@ export async function updateMusicConfig(
       return { success: false, error: validation.error };
     }
 
-    const serviceSupabase = getServiceSupabase();
-    const payload = JSON.stringify(validation.config);
-    const missingColumn = (code: string | undefined) => code === "42703" || code === "PGRST204";
-    let { data, error } = await serviceSupabase
-      .from("game_settings")
-      .upsert(
-        {
-          key: "music_config",
-          value: payload,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: "key" }
-      )
-      .select("value")
-      .single();
+    const { config, error } = await writeMusicConfig(getServiceSupabase(), validation.config);
 
-    if (error && missingColumn(error.code)) {
-      const retry = await serviceSupabase
-        .from("game_settings")
-        .upsert({ key: "music_config", value: payload }, { onConflict: "key" })
-        .select("value")
-        .single();
-      data = retry.data;
-      error = retry.error;
-    }
-
-    if (error && missingColumn(error.code)) {
-      const updated = await serviceSupabase.from("game_settings").update({ value: payload }).eq("key", "music_config").select("value");
-      if (!updated.error && Array.isArray(updated.data) && updated.data.length > 0) {
-        data = updated.data[0];
-        error = null;
-      } else if (!updated.error) {
-        const inserted = await serviceSupabase.from("game_settings").insert({ key: "music_config", value: payload }).select("value").single();
-        data = inserted.data;
-        error = inserted.error;
-      } else {
-        error = updated.error;
-      }
-    }
-
-    if (error) {
+    if (error || !config) {
       console.error("MUSIC_CONFIG_WRITE_ERROR:", {
         table: "game_settings",
         adminId: session.userId,
-        code: error.code,
-        message: error.message,
-        details: error.details,
-        hint: error.hint,
+        code: error?.code,
+        message: error?.message,
+        details: error?.details,
+        hint: error?.hint,
       });
-      return { success: false, error: describeGameSettingsError(error.code) };
+      return { success: false, error: describeGameSettingsError(error?.code) };
     }
 
     revalidatePath("/admin");
-    return { success: true, config: parseMusicConfig(data?.value) };
+    return { success: true, config };
   } catch (err) {
     console.error("MUSIC_CONFIG_UPDATE_ERROR:", {
       error: err instanceof Error ? err.message : String(err),

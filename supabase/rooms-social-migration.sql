@@ -5,16 +5,45 @@ CREATE TABLE IF NOT EXISTS public.game_settings (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-ALTER TABLE public.game_settings ADD COLUMN IF NOT EXISTS value TEXT;
+ALTER TABLE public.game_settings ADD COLUMN IF NOT EXISTS music_preset TEXT NOT NULL DEFAULT 'chiptune1';
+ALTER TABLE public.game_settings ADD COLUMN IF NOT EXISTS custom_audio_url TEXT NOT NULL DEFAULT '';
 ALTER TABLE public.game_settings ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
 ALTER TABLE public.game_settings ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
 
-INSERT INTO public.game_settings (key, value)
-VALUES ('music_config', '{"preset":"chiptune1","customUrl":""}')
-ON CONFLICT (key) DO NOTHING;
+DO $$
+DECLARE
+    v_has_key BOOLEAN;
+    v_has_value BOOLEAN;
+BEGIN
+    SELECT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'game_settings' AND column_name = 'key'
+    ) INTO v_has_key;
+    SELECT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'game_settings' AND column_name = 'value'
+    ) INTO v_has_value;
 
-UPDATE public.game_settings SET value = '{"preset":"chiptune1","customUrl":""}'
-WHERE key = 'music_config' AND (value IS NULL OR btrim(value) = '');
+    IF v_has_key AND v_has_value THEN
+        BEGIN
+            EXECUTE $q$
+                INSERT INTO public.game_settings (key, value)
+                VALUES ('music_config', '{"preset":"chiptune1","customUrl":""}')
+                ON CONFLICT (key) DO NOTHING
+            $q$;
+        EXCEPTION WHEN others THEN
+            IF NOT EXISTS (SELECT 1 FROM public.game_settings) THEN
+                RAISE NOTICE 'game_settings: music_config row not seeded (%)', SQLERRM;
+            END IF;
+        END;
+    ELSIF NOT EXISTS (SELECT 1 FROM public.game_settings) THEN
+        BEGIN
+            EXECUTE 'INSERT INTO public.game_settings DEFAULT VALUES';
+        EXCEPTION WHEN others THEN
+            RAISE NOTICE 'game_settings: default row not inserted (%)', SQLERRM;
+        END;
+    END IF;
+END $$;
 
 GRANT ALL ON public.game_settings TO service_role;
 GRANT SELECT ON public.game_settings TO authenticated, anon;

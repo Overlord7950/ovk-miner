@@ -17,9 +17,19 @@ CREATE POLICY "Anyone can view game settings"
     TO authenticated, anon
     USING (true);
 
-INSERT INTO public.game_settings (key, value)
-VALUES ('music_config', '{"preset":"chiptune1","customUrl":""}')
-ON CONFLICT (key) DO NOTHING;
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'game_settings' AND column_name = 'key'
+    ) THEN
+        EXECUTE $q$
+            INSERT INTO public.game_settings (key, value)
+            VALUES ('music_config', '{"preset":"chiptune1","customUrl":""}')
+            ON CONFLICT (key) DO NOTHING
+        $q$;
+    END IF;
+END $$;
 
 ALTER TABLE public.profiles
 ADD COLUMN IF NOT EXISTS free_name_change_used BOOLEAN NOT NULL DEFAULT FALSE;
