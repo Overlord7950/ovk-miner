@@ -1303,3 +1303,122 @@ input.adm-frames {
     height: 132px;
   }
 }
+
+.pxs.pxs-clean-miner,
+.pxs.pxs-clean-miner.pxs-active,
+.pxs.pxs-clean-miner.pxs-deficit,
+.pxs.pxs-clean-miner.pxs-focused,
+.pxs.pxs-clean-miner.pxs-moving,
+.pxs.pxs-clean-miner.pxs-buffer-full,
+.pxs.pxs-clean-miner:focus-visible {
+  background: transparent;
+  background-image: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  outline: none;
+}
+
+.pxs.pxs-clean-miner {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  overflow: visible;
+  image-rendering: pixelated;
+}
+
+.pxs.pxs-clean-miner.pxs-active {
+  transform: translateY(-1px);
+}
+
+.pxs-clean-miner > .pmv-wrapper {
+  width: 100%;
+  height: 100%;
+  align-items: flex-end;
+  justify-content: center;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+.pxs-clean-miner .pmv-sprite > .px-sprite-img,
+.pxs-clean-miner .pmv-pixel .pmv-pixel-sprite {
+  object-position: center bottom;
+  filter: none;
+}
+
+.pxs-clean-miner .pmv-underglow {
+  display: none;
+}
+
+.pmv-sprite > .px-sprite-img {
+  filter: none;
+}
+
+.pmv-sprite.pmv-rgb > .px-sprite-img {
+  filter: drop-shadow(0 0 1px #ff3b6b);
+}
+
+.pmv-pixel.pmv-rgb,
+.pmv-pixel.pmv-rgb-anim {
+  box-shadow: none;
+  animation: none;
+}
+
+.pmv-pixel.pmv-rgb .pmv-pixel-sprite {
+  filter: drop-shadow(0 0 1px #ff3b6b);
+}
+
+.pxs-clean-miner.pxs-active > .pmv-wrapper {
+  filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.85));
+}
+
+.pxs-clean-miner.pxs-focused > .pmv-wrapper,
+.pxs-clean-miner:focus-visible > .pmv-wrapper,
+.pxs-clean-miner.pxs-moving > .pmv-wrapper {
+  filter: drop-shadow(1px 0 0 var(--px-yellow)) drop-shadow(-1px 0 0 var(--px-yellow)) drop-shadow(0 -1px 0 var(--px-yellow));
+}
+
+.pxs-clean-miner.pxs-buffer-full > .pmv-wrapper {
+  filter: drop-shadow(0 0 1px var(--px-yellow)) drop-shadow(0 0 1px var(--px-yellow));
+}
+
+.pxs-clean-miner.pxs-buffer-full-anim {
+  animation: none;
+}
+
+.pxs-clean-miner.pxs-buffer-full-anim > .pmv-wrapper {
+  animation: pxs-full-glow 1s steps(2) infinite;
+}
+
+@keyframes pxs-full-glow {
+  0%, 100% { filter: drop-shadow(0 0 1px var(--px-yellow)) drop-shadow(0 0 1px var(--px-yellow)); }
+  50% { filter: none; }
+}
+
+.inspect-stage:has(.pmv-wrapper) {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+.inspect-stage:has(.pmv-wrapper) .inspect-stage-grid,
+.inspect-stage:has(.pmv-wrapper) .inspect-stage-plinth {
+  display: none;
+}
+
+.inspect-stage:has(.pmv-wrapper) .inspect-stage-sprite {
+  margin-bottom: 12px;
+}
+
+.inspect-stage .pmv-wrapper {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pxs-clean-miner.pxs-buffer-full-anim > .pmv-wrapper {
+    animation: none;
+  }
+}

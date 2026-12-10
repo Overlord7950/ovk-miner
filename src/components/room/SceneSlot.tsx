@@ -16,7 +16,6 @@ export interface ISlotScene {
   floatSlot: { slotIndex: number; key: number; text: string } | null;
   onEmptyClick: (slotIndex: number) => void;
   onMinerClick: (userMiner: UserMiner) => void;
-  onRemove: (userMiner: UserMiner) => void;
   onDropMiner: (userMinerId: string, slotIndex: number) => void;
   onDragStartMiner: (userMinerId: string) => void;
   onDragEndMiner: () => void;
@@ -47,7 +46,6 @@ export function SceneSlot({ scene, slotIndex, isLocked }: SceneSlotProps) {
         landedKey={landedKey}
         onPlaceClick={scene.onEmptyClick}
         onMinerClick={scene.onMinerClick}
-        onRemove={scene.onRemove}
         onDropMiner={scene.onDropMiner}
         onDragStartMiner={scene.onDragStartMiner}
         onDragEndMiner={scene.onDragEndMiner}

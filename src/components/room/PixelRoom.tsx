@@ -684,7 +684,6 @@ export function PixelRoom() {
     floatSlot: settings.animations ? floatSlot : null,
     onEmptyClick: handleEmptyClick,
     onMinerClick: handleMinerClick,
-    onRemove: handleRemove,
     onDropMiner: handleDrop,
     onDragStartMiner: handleDragStart,
     onDragEndMiner: () => setDraggingId(null),
